@@ -19,7 +19,14 @@ var bossOpponent = null;
 // --- Setup/Selection ---
 function ai_setupProfile(profileIdOrObj) {
     if (typeof profileIdOrObj === "string") {
-        var found = aiProfiles.find(p => p.id === profileIdOrObj) || aiProfiles[0];
+        var found = null;
+        for (var i = 0; i < aiProfiles.length; i++) {
+            if (aiProfiles[i].id === profileIdOrObj) {
+                found = aiProfiles[i];
+                break;
+            }
+        }
+        if (!found) found = aiProfiles[0];
         activeOpponentAI = { profile: found, state: {} };
     } else {
         // If passing custom profile or tuning object

@@ -6,10 +6,10 @@
 // --- State ---
 var raceBucks = 0;
 var playerSponsorContracts = [];
-var carGarage = []; // Each car: { id, name, upgrades: [], rentedUntil: timestamp }
-var carRentalOffers = []; // Each: { carId, cost, expires }
+var carGarage = []; // Each car: { id: ..., name: ..., upgrades: [], rentedUntil: ... }
+var carRentalOffers = []; // Each: { carId: ..., cost: ..., expires: ... }
 var lastDailyBonusDate = null;
-var tradeOffers = []; // { myCarId, partnerCarId, partnerId }
+var tradeOffers = []; // { myCarId: ..., partnerCarId: ..., partnerId: ... }
 
 // --- Currency ---
 function economy_earn(amount) {
@@ -32,7 +32,13 @@ function economy_awardDailyLoginBonus(player) {
 
 // --- Sponsor Contracts ---
 function economy_completeSponsorContract(contractId, player) {
-    var contract = playerSponsorContracts.find(c => c.id === contractId);
+    var contract = null;
+    for(var i=0; i<playerSponsorContracts.length; i++) {
+        if(playerSponsorContracts[i].id === contractId) {
+            contract = playerSponsorContracts[i];
+            break;
+        }
+    }
     if (contract && !contract.completed) {
         contract.completed = true;
         economy_earn(contract.reward);
@@ -48,7 +54,13 @@ function economy_addCarToGarage(carObj) {
     carGarage.push(carObj);
 }
 function economy_rentCar(carId, durationSec) {
-    var car = carGarage.find(c => c.id === carId);
+    var car = null;
+    for(var i=0; i<carGarage.length; i++) {
+        if(carGarage[i].id === carId) {
+            car = carGarage[i];
+            break;
+        }
+    }
     if (car) {
         car.rentedUntil = Date.now() + (durationSec * 1000);
         return true;
@@ -59,12 +71,22 @@ function economy_rentCar(carId, durationSec) {
 
 function economy_tradeCar(myCarId, partnerCarId, partnerId) {
     // Placeholder: Would actually move car ownership between players
-    tradeOffers.push({ myCarId, partnerCarId, partnerId });
+    tradeOffers.push({
+        myCarId: myCarId,
+        partnerCarId: partnerCarId,
+        partnerId: partnerId
+    });
 }
 
 // --- Upgrades and Purchases ---
 function economy_selectUpgradePath(carId, upgrades) {
-    var car = carGarage.find(c => c.id === carId);
+    var car = null;
+    for(var i=0; i<carGarage.length; i++) {
+        if(carGarage[i].id === carId) {
+            car = carGarage[i];
+            break;
+        }
+    }
     if (car) {
         car.upgrades = upgrades.slice();
     }

@@ -35,11 +35,16 @@ function powerups_spawnAll(trackLen, lanes) {
     // Place random pads/items on track
     trackPowerUps = [];
     var types = ["oilSlick", "shield", "magnet", "repairKit", "speedBoostPad"];
-    for (var i = 0; i < Math.max(6, Math.floor(trackLen/12)); i++) {
+    for (var i = 0; i < Math.max(6, Math.floor(trackLen / 12)); i++) {
         var seg = Math.floor(Math.random() * trackLen);
         var lane = Math.floor(Math.random() * lanes);
         var type = types[Math.floor(Math.random() * types.length)];
-        trackPowerUps.push({ type, seg, lane, collected: false });
+        trackPowerUps.push({
+            type: type,
+            seg: seg,
+            lane: lane,
+            collected: false
+        });
     }
 }
 
@@ -49,7 +54,9 @@ function powerups_collect(segment, lane) {
         var pu = trackPowerUps[i];
         if (!pu.collected && Math.abs(pu.seg - segment) < 1 && lane === pu.lane) {
             pu.collected = true;
-            if (playerPowerUpInventory[pu.type] !== undefined) playerPowerUpInventory[pu.type]++;
+            if (playerPowerUpInventory[pu.type] !== undefined) {
+                playerPowerUpInventory[pu.type]++;
+            }
             // Optionally auto-activate on pickup
         }
     }
@@ -57,7 +64,13 @@ function powerups_collect(segment, lane) {
 
 function powerups_canActivate(type) {
     var now = Date.now();
-    var entry = availablePowerUps.find(p => p.type === type);
+    var entry = null;
+    for (var i = 0; i < availablePowerUps.length; i++) {
+        if (availablePowerUps[i].type === type) {
+            entry = availablePowerUps[i];
+            break;
+        }
+    }
     if (!entry) return false;
     if (playerPowerUpInventory[type] <= 0) return false;
     if (powerUpStatus.lastActivated[type] && (now - powerUpStatus.lastActivated[type]) < entry.cooldown)
@@ -68,14 +81,20 @@ function powerups_canActivate(type) {
 // Activate a power-up if available/not cooling down
 function powerups_activate(type, segment, lane) {
     if (!powerups_canActivate(type)) return false;
-    var entry = availablePowerUps.find(p => p.type === type);
+    var entry = null;
+    for (var i = 0; i < availablePowerUps.length; i++) {
+        if (availablePowerUps[i].type === type) {
+            entry = availablePowerUps[i];
+            break;
+        }
+    }
     var now = Date.now();
     playerPowerUpInventory[type]--;
     powerUpStatus.lastActivated[type] = now;
 
     if (type === "oilSlick") {
         // Return hazard to be placed on track behind player
-        return { type: "oilSlick", seg: segment-1, lane: lane };
+        return { type: "oilSlick", seg: segment - 1, lane: lane };
     }
     if (type === "shield") {
         powerUpStatus.shieldActive = true;
@@ -112,15 +131,23 @@ function powerups_magnetCollect(segment, lane) {
         var pu = trackPowerUps[i];
         if (!pu.collected && Math.abs(pu.seg - segment) < 2 && Math.abs(pu.lane - lane) < 1) {
             pu.collected = true;
-            if (playerPowerUpInventory[pu.type] !== undefined) playerPowerUpInventory[pu.type]++;
+            if (playerPowerUpInventory[pu.type] !== undefined) {
+                playerPowerUpInventory[pu.type]++;
+            }
         }
     }
 }
 
 // Get current inventory and status for HUD display
 function powerups_getHUDStatus() {
+    var inv = {};
+    for (var k in playerPowerUpInventory) {
+        if (playerPowerUpInventory.hasOwnProperty(k)) {
+            inv[k] = playerPowerUpInventory[k];
+        }
+    }
     return {
-        inventory: Object.assign({}, playerPowerUpInventory),
+        inventory: inv,
         shield: powerUpStatus.shieldActive,
         magnet: powerUpStatus.magnetActive
     };

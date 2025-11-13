@@ -582,6 +582,11 @@ function startRace(track, pdata, carFileName){
     // Calculate centering
     var frameX = Math.max(1, Math.floor((screenCols - frameWidth) / 2) + 1);
     var frameY = Math.max(1, Math.floor((screenRows - frameHeight) / 2) + 1);
+
+    // Stat tracking arrays
+    var speedHistory = [];
+    var comboHistory = [];
+    var maxCombo = 0;
     
     // Create main frame
     console.clear(LIGHTGRAY);
@@ -1547,155 +1552,118 @@ function startRace(track, pdata, carFileName){
     }
     
     // Main game loop
-    while(segment < track.length && bbs.online && !js.terminated && tireDamage < maxDamage){
-        
+    while (segment < track.length && bbs.online && !js.terminated && tireDamage < maxDamage) {
         spawnTraffic();
         updateTraffic();
         spawnAmmoPack();
         updateAmmoPacks();
         updateShots();
-        
-        ghost.push({ 
-            t: Date.now() - start - pauseTime, 
-            segment: Math.floor(segment), 
-            lane: Math.round(laneFloat), 
-            boost: (boost>0) 
+
+        ghost.push({
+            t: Date.now() - start - pauseTime,
+            segment: Math.floor(segment),
+            lane: Math.round(laneFloat),
+            boost: (boost > 0)
         });
-        
+
         drawFrame();
-        
-        if(mainFrame.cycle()){
+
+        if (mainFrame.cycle()) {
             console.gotoxy(console.screen_columns, console.screen_rows);
         }
-        
+
         var userInput = console.inkey(K_NONE, 5);
         var steeringInput = 0;
-        
-        if(userInput){
+
+        if (userInput) {
             var k = String(userInput);
             var kUpper = k.toUpperCase();
-            
-            if(kUpper === "A"){ 
-                laneTarget = Math.max(0, laneTarget - 1); 
-                steeringInput = -1; 
-            }
-            else if(kUpper === "D"){ 
-                laneTarget = Math.min(lanes - 1, laneTarget + 1); 
-                steeringInput = 1; 
-            }
-            else if(k === " "){
-                if(boost > 0){
+
+            if (kUpper === "A") {
+                laneTarget = Math.max(0, laneTarget - 1);
+                steeringInput = -1;
+            } else if (kUpper === "D") {
+                laneTarget = Math.min(lanes - 1, laneTarget + 1);
+                steeringInput = 1;
+            } else if (k === " ") {
+                if (boost > 0) {
                     playSound("boost");
                     boost = Math.max(0, boost - 2);
                     speed = Math.min(maxSpeed, speed + (speedInc * 3 * boostPower));
                     boostUsedCount++;
                 }
-            }
-            // Power-up activation
-            else if(kUpper === "O") {
+            } else if (kUpper === "O") {
                 var res = powerups_activate("oilSlick", segment, laneFloat);
-                if(res && res.type === "oilSlick" && track.obstacles) {
-                    track.obstacles.push({ segment: segment-1, lane: Math.round(laneFloat) });
+                if (res && res.type === "oilSlick" && track.obstacles) {
+                    track.obstacles.push({ segment: segment - 1, lane: Math.round(laneFloat) });
                 }
-            }
-            else if(kUpper === "E") {
+            } else if (kUpper === "E") {
                 powerups_activate("shield", segment, laneFloat);
-            }
-            else if(kUpper === "M") {
+            } else if (kUpper === "M") {
                 powerups_activate("magnet", segment, laneFloat);
-            }
-            else if(kUpper === "R") {
+            } else if (kUpper === "R") {
                 var heal = powerups_activate("repairKit", segment, laneFloat);
-                if(heal && heal.repair)
-                    tireDamage = Math.max(0, tireDamage - heal.repair);
-            }
-            else if(kUpper === "B") {
+                if (heal && heal.repair) tireDamage = Math.max(0, tireDamage - heal.repair);
+            } else if (kUpper === "B") {
                 powerups_activate("speedBoostPad", segment, laneFloat);
-            }
-
-            // Pause menu (see section 4 below)
-            else if(kUpper === "P") {
+            } else if (kUpper === "P") {
                 var gameState = {
                     trackName: track.name,
                     segment: Math.floor(segment),
-                    laps: 1, lapsPerRace: 1,
-                    score: score, tireDamage: tireDamage, maxDamage: maxDamage
+                    laps: 1,
+                    lapsPerRace: 1,
+                    score: score,
+                    tireDamage: tireDamage,
+                    maxDamage: maxDamage
                 };
                 var choice = qol_displayPauseMenu(gameState, console);
                 if (choice === "Q") {
                     aborted = true;
                     break;
                 }
-                // Otherwise resume automatically.
                 continue;
-            }
-            // Instant replay
-            else if(kUpper === "R") {
-                // Only show replay at end of race!
+            } else if (kUpper === "R") {
                 qol_showInstantReplay(track.id, ghost, console);
-            }
-
-            // Boss mode trigger
-            else if(kUpper === "!") { // Example: Shift+1 triggers boss race
+            } else if (kUpper === "!") {
                 ai_spawnBossRace("RIVAL 9000");
                 console.print(ai_getBossStatus());
-            }
-
-            // Colorblind/difficulty menu triggers (example letters, adapt as needed)
-            else if(kUpper === "C") {
+            } else if (kUpper === "C") {
                 qol_setColorblindMode(true);
                 console.print("Colorblind mode enabled.\n");
-            }
-            else if(kUpper === "H") {
+            } else if (kUpper === "H") {
                 qol_setDifficulty("Hard");
                 console.print("Difficulty now Hard.\n");
-            }
-
-            // Team join (not typical as gameplay key, FYI for menu)
-            // multiplayer_joinTeam(pdata.alias, "Night Owls");
-        }
-            // shooting
-            else if(kUpper === "W" || kUpper === "F"){
-                if(ammo > 0){
+            } else if (kUpper === "W" || kUpper === "F") {
+                if (ammo > 0) {
                     playSound("shoot");
                     ammo--;
                     shotsThisRace++;
                     pdata.totalShotsFired++;
-                    
                     var playerLaneInt = Math.round(laneFloat);
                     var playerLaneFloat = laneFloat;
                     var hit = false;
-                    
                     shotsFired.push({
                         segment: segment + 1,
                         lane: playerLaneInt,
                         life: 25
                     });
-                    
-                    // Check traffic with better tolerance
-                    for(var ti = 0; ti < trafficCars.length; ti++){
+                    for (var ti = 0; ti < trafficCars.length; ti++) {
                         var tcar = trafficCars[ti];
                         var laneDiff = Math.abs(tcar.lane - playerLaneFloat);
                         var segDiff = tcar.segment - segment;
-                        
-                        // Hit if within 1.2 lanes and 10 segments ahead
-                        if(laneDiff < 1.2 && segDiff > 0 && segDiff < 10){
+                        if (laneDiff < 1.2 && segDiff > 0 && segDiff < 10) {
                             trafficCars.splice(ti, 1);
                             score += 25;
                             hit = true;
                             break;
                         }
                     }
-                    
-                    // Check obstacles with better tolerance
-                    if(!hit && track.obstacles && track.obstacles.length){
-                        for(var oi = 0; oi < track.obstacles.length; oi++){
+                    if (!hit && track.obstacles && track.obstacles.length) {
+                        for (var oi = 0; oi < track.obstacles.length; oi++) {
                             var obs = track.obstacles[oi];
                             var laneDiff = Math.abs(obs.lane - playerLaneFloat);
                             var segDiff = obs.segment - segment;
-                            
-                            // Hit if within 1.2 lanes and 10 segments ahead
-                            if(laneDiff < 1.2 && segDiff > 0 && segDiff < 10){
+                            if (laneDiff < 1.2 && segDiff > 0 && segDiff < 10) {
                                 track.obstacles.splice(oi, 1);
                                 score += 50;
                                 hit = true;
@@ -1703,84 +1671,77 @@ function startRace(track, pdata, carFileName){
                             }
                         }
                     }
-                    
-                    if(hit){
+                    if (hit) {
                         boost = Math.min(100, boost + 10);
                     }
                 }
-            }
-            else if(kUpper === "Q"){ 
-                aborted = true; 
-                break; 
-            }
-            else if(kUpper === "P"){ 
-                if(showPauseScreen()){
-                    aborted = true;
-                    break;
-                }
-                continue;
-            }
-            else if(ascii(k) == 27){
+            } else if (kUpper === "Q") {
+                aborted = true;
+                break;
+            } else if (ascii(k) == 27) {
                 aborted = true;
                 break;
             }
         }
-        
+
         var currentCurve = curveAt(segment, trackLayout);
-        var curvePush = currentCurve * 0.015;  // Reduced even further from 0.035 to 0.015
-        
-        // Only apply curve push if not actively steering against it
-        if(curvePush < -0.01 && steeringInput !== 1){
-            laneTarget = Math.min(lanes - 1, laneTarget + 0.03);  // Reduced from 0.08 to 0.03
-        } else if(curvePush > 0.01 && steeringInput !== -1){
-            laneTarget = Math.max(0, laneTarget - 0.03);  // Reduced from 0.08 to 0.03
+        var curvePush = currentCurve * 0.015;
+        if (curvePush < -0.01 && steeringInput !== 1) {
+            laneTarget = Math.min(lanes - 1, laneTarget + 0.03);
+        } else if (curvePush > 0.01 && steeringInput !== -1) {
+            laneTarget = Math.max(0, laneTarget - 0.03);
         }
-        
+
         var damageSlowdown = tireDamage * 0.015;
-        if(speed > 0.25) speed = Math.max(0.25, speed - speedInc * 0.5 - damageSlowdown);
-        
-        // Steering
+        if (speed > 0.25)
+            speed = Math.max(0.25, speed - speedInc * 0.5 - damageSlowdown);
+
         var diff = laneTarget - laneFloat;
-        if(Math.abs(diff) > 0.01) {
-            laneFloat += diff * (steeringSmooth * 0.6);  // Multiply by 0.6 to slow it down
+        if (Math.abs(diff) > 0.01) {
+            laneFloat += diff * (steeringSmooth * 0.6);
         } else {
             laneFloat = laneTarget;
         }
-        
         laneFloat = clamp(laneFloat, 0, lanes - 1);
         laneTarget = clamp(laneTarget, 0, lanes - 1);
-        
+
         segment += speed;
         worldOffset += speed * 2.0;
-        
+
         var playerLaneInt = Math.round(laneFloat);
-        
+
         checkTrafficCollision();
-        
-        if(repairRate > 0) {
+
+        if (repairRate > 0) {
             var now = Date.now();
-            if(now - lastRepairTime > (5000 / repairRate)) {
-                if(tireDamage > 0) tireDamage--;
+            if (now - lastRepairTime > (5000 / repairRate)) {
+                if (tireDamage > 0) tireDamage--;
                 lastRepairTime = now;
             }
         }
-        
+
         var currentSeg = segment;
-        if(Math.floor(currentSeg) % 15 === 3 || Math.floor(currentSeg) % 17 === 5 || Math.floor(currentSeg) % 19 === 7){
+        if (
+            Math.floor(currentSeg) % 15 === 3 ||
+            Math.floor(currentSeg) % 17 === 5 ||
+            Math.floor(currentSeg) % 19 === 7
+        ) {
             var hazardLane = (Math.floor(currentSeg) * 7) % lanes;
-            if(playerLaneInt === hazardLane && (currentSeg % 1) < 0.5){
+            if (
+                playerLaneInt === hazardLane &&
+                (currentSeg % 1) < 0.5
+            ) {
                 tireDamage++;
                 lastDamageType = "tire";
                 segment = Math.max(0, segment - 2);
                 speed = speed * 0.6;
             }
         }
-        
-        if(track.obstacles && track.obstacles.length){
-            for(var i=0;i<track.obstacles.length;i++){
+        if (track.obstacles && track.obstacles.length) {
+            for (var i = 0; i < track.obstacles.length; i++) {
                 var o = track.obstacles[i];
                 var segDiff = Math.abs(segment - o.segment);
-                if(segDiff < 0.8 && o.lane === playerLaneInt){
+                if (segDiff < 0.8 && o.lane === playerLaneInt) {
                     tireDamage++;
                     lastDamageType = "crash";
                     segment = Math.max(0, segment - 3);
@@ -1789,13 +1750,49 @@ function startRace(track, pdata, carFileName){
                 }
             }
         }
-        
-        if(boost < 100 && Math.floor(worldOffset) % 40 === 0) boost = Math.min(100, boost + 1);
-        
+        if (boost < 100 && Math.floor(worldOffset) % 40 === 0)
+            boost = Math.min(100, boost + 1);
+
+        speedHistory.push(speed);
+        if (typeof comboHits !== "undefined") {
+            comboHistory.push(comboHits);
+            if (comboHits > maxCombo) maxCombo = comboHits;
+        }
+
         mswait(5);
-    
-    
-    if(carFrame){
+    }
+
+    // --- POST RACE ANALYSIS & UI ---
+    var avgSpeed = 0;
+    if (speedHistory.length > 0) {
+        var speedSum = 0;
+        for (var i = 0; i < speedHistory.length; i++) speedSum += speedHistory[i];
+        avgSpeed = speedSum / speedHistory.length;
+    }
+
+    maxCombo = 0;
+    if (comboHistory.length > 0) {
+        for (var i = 0; i < comboHistory.length; i++) {
+            if (comboHistory[i] > maxCombo) maxCombo = comboHistory[i];
+        }
+    }
+
+    qol_showAnalytics({
+        avgSpeed: avgSpeed,
+        maxCombo: maxCombo,
+        hitRate: shotsHit / Math.max(1, shotsThisRace),
+        favoriteTrack: pdata.favoriteTrack || track.name
+    }, console);
+
+    console.print("\r\n\x1b[1;36mPress \x1b[1;32mC\x1b[1;36m to continue...\x1b[0m\r\n");
+
+    while (true) {
+        var k = console.getkey();
+        if (k && k.toUpperCase() === "C") break;
+    // Ignore all other keys
+    }
+
+    if (carFrame) {
         carFrame.close();
         carFrame.delete();
         carFrame = null;
@@ -1803,25 +1800,20 @@ function startRace(track, pdata, carFileName){
     mainFrame.close();
     console.clear(attr);
     bbs.sys_status = sys_status;
-    
-    if(aborted){
+
+    if (aborted) {
         console.print("Run aborted.\r\n");
         return null;
     }
-    
+
     var finish = Date.now() - start - pauseTime;
-    
-    if(tireDamage >= maxDamage){
+
+    if (tireDamage >= maxDamage) {
         console.clear();
-        
-        // Determine wreck type based on last damage type
         var isFlatTires = (lastDamageType === "tire");
-        
-        // Try to load appropriate wreck screen
         var wreckPath = null;
         var wreckCandidates = [];
-        
-        if(isFlatTires) {
+        if (isFlatTires) {
             wreckCandidates = [
                 BASE_DIR + "flattire.ans",
                 BASE_DIR + "art\\flattire.ans",
@@ -1834,34 +1826,27 @@ function startRace(track, pdata, carFileName){
                 BASE_DIR + "..\\art\\wreck.ans"
             ];
         }
-        
-        for(var i = 0; i < wreckCandidates.length; i++){
-            if(file_exists(wreckCandidates[i])){
+        for (var i = 0; i < wreckCandidates.length; i++) {
+            if (file_exists(wreckCandidates[i])) {
                 wreckPath = wreckCandidates[i];
                 break;
             }
         }
-        
-        if(wreckPath){
-            try{
+        if (wreckPath) {
+            try {
                 console.clear();
                 console.home();
                 console.printfile(wreckPath);
-            }catch(e){
-                // Fallback to text
-            }
+            } catch (e) {}
         }
-        
         console.print("\r\n");
-        
-        if(isFlatTires){
+        if (isFlatTires) {
             console.print("\x1b[1;33mYour tires are completely shredded!\r\n");
             console.print("All 4 tires are flat - you cannot continue!\x1b[0m\r\n\r\n");
         } else {
             console.print("\x1b[1;31mYour car took too much damage!\r\n");
             console.print("The vehicle is too wrecked to continue!\x1b[0m\r\n\r\n");
         }
-        
         console.print("\x1b[0;37mSegment Reached: " + Math.floor(segment) + " / " + track.length + "\r\n");
         console.print("Time: " + race.formatTime(finish) + "\r\n");
         console.print("Cars Passed: " + carsPassed + "\r\n");
@@ -1872,33 +1857,26 @@ function startRace(track, pdata, carFileName){
         console.print("\x1b[1;36mPress any key to continue...\x1b[0m\r\n");
         console.getkey();
     } else {
-        // Race completed successfully - show trophy!
         console.clear();
-        
         var trophyPath = null;
         var trophyCandidates = [
             BASE_DIR + "trophy.ans",
             BASE_DIR + "art\\trophy.ans",
             BASE_DIR + "..\\art\\trophy.ans"
         ];
-        
-        for(var i = 0; i < trophyCandidates.length; i++){
-            if(file_exists(trophyCandidates[i])){
+        for (var i = 0; i < trophyCandidates.length; i++) {
+            if (file_exists(trophyCandidates[i])) {
                 trophyPath = trophyCandidates[i];
                 break;
             }
         }
-        
-        if(trophyPath){
-            try{
+        if (trophyPath) {
+            try {
                 console.clear();
                 console.home();
                 console.printfile(trophyPath);
-            }catch(e){
-                // Fallback if ANSI fails
-            }
+            } catch (e) {}
         }
-        
         console.print("\r\n");
         console.print("         RACE COMPLETE!                 \r\n");
         console.print("\x1b[1;37mTime: \x1b[1;33m" + race.formatTime(finish) + "\x1b[0m\r\n");
@@ -1910,12 +1888,12 @@ function startRace(track, pdata, carFileName){
         console.print("\x1b[1;36mPress any key to continue...\x1b[0m\r\n");
         console.getkey();
     }
-    
-    return { 
-        timeMs: finish, 
-        ghost: ghost, 
-        tireDamage: tireDamage, 
-        carsPassed: carsPassed, 
+
+    return {
+        timeMs: finish,
+        ghost: ghost,
+        tireDamage: tireDamage,
+        carsPassed: carsPassed,
         score: score,
         wrecked: (tireDamage >= maxDamage),
         completed: (segment >= track.length),
@@ -2794,13 +2772,17 @@ function showHUD(gameState) {
 
 function carCustomizationMenu(pdata) {
     console.clear();
-    console.print("Car Customization:\n");
-    console.print("1) Unlock Chrome Paint\n");
-    console.print("2) Add 'Super Charger' to garage\n");
-    console.print("3) Join team 'Night Owls'\n");
-    console.print("4) Enable Practice Mode\n");
-    console.print("Q) Quit\n");
-    console.print("Select: ");
+    console.print("\x1b[1;36m========================================\r\n");
+    console.print("\x1b[1;33m      CAR CUSTOMIZATION MENU           \x1b[0m\r\n");
+    console.print("\x1b[1;36m========================================\x1b[0m\r\n\r\n");
+
+    console.print("\x1b[1;37m  1) Unlock Chrome Paint\r\n");
+    console.print("\x1b[1;37m  2) Add 'Super Charger' to garage\r\n");
+    console.print("\x1b[1;37m  3) Join team 'Night Owls'\r\n");
+    console.print("\x1b[1;37m  4) Enable Practice Mode\r\n");
+    console.print("\x1b[1;37m  Q) Quit\r\n\r\n");
+
+    console.print("\x1b[1;33mSelect:\x1b[0m ");
     var sel = console.getkey();
     sel = String(sel).toUpperCase();
 
@@ -2841,16 +2823,6 @@ function endRace(raceResult, track, pdata) {
 
     savePlayer(pdata.userNumber, pdata);
 }
-
-// After race ends or in stats/performance menu
-qol_showAnalytics({
-    avgSpeed: avgSpeed, // you calculate during race
-    maxCombo: maxCombo, // e.g. from combo system
-    hitRate: shotsHit / Math.max(1, shotsThisRace),
-    favoriteTrack: pdata.favoriteTrack || track.name
-}, console);
-
-qol_showPerformanceGraph(speedHistory, console); // speedHistory: array from race
 
 /* ---------- Main menu ---------- */
 function mainMenu(){
@@ -2982,7 +2954,9 @@ function mainMenu(){
                 break;
             case "3": 
                 showLeaderboards(tracks);
-                console.print(multiplayer_getHUDString(track.id));
+                if (tracks && tracks.length > 0) {
+                    console.print(multiplayer_getHUDString(tracks[0].id));
+                }
                 console.print(multiplayer_getTeams());
                 break;
             case "4": 

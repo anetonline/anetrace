@@ -52,11 +52,11 @@ function qol_showInstantReplay(trackId, ghostData, consoleObj) {
 function qol_showAnalytics(stats, consoleObj) {
     if (!stats) return;
     var lines = [
-        "=== PERFORMANCE ===",
-        "Avg Speed: " + (stats.avgSpeed || 0).toFixed(2),
-        "Max Combo: " + (stats.maxCombo || 0),
-        "Hit Rate: " + (stats.hitRate || 0).toFixed(2),
-        "Favorite Track: " + (stats.favoriteTrack || "Unknown"),
+        "\x1b[1;36m=== PERFORMANCE ===\x1b[0m",
+        "\x1b[1;33mAvg Speed:\x1b[0m "       + "\x1b[1;32m" + (stats.avgSpeed || 0).toFixed(2) + "\x1b[0m",
+        "\x1b[1;33mMax Combo:\x1b[0m "       + "\x1b[1;32m" + (stats.maxCombo || 0)             + "\x1b[0m",
+        "\x1b[1;33mHit Rate:\x1b[0m "        + "\x1b[1;32m" + (stats.hitRate || 0).toFixed(2)   + "\x1b[0m",
+        "\x1b[1;33mFavorite Track:\x1b[0m "  + "\x1b[1;36m" + (stats.favoriteTrack || "Unknown") + "\x1b[0m",
         ""
     ];
     for (var i = 0; i < lines.length; i++) {
@@ -65,11 +65,20 @@ function qol_showAnalytics(stats, consoleObj) {
 }
 
 function qol_showPerformanceGraph(statList, consoleObj) {
-    // Simple ASCII chart for speed, score, etc.
+    // statList is an array of plain numbers (speeds)
     if (!statList || statList.length === 0) return;
     var graph = "Speed Graph:\n";
-    for (var i = 0; i < statList.length; i++) {
-        graph += "[" + repeatChar("#", Math.floor(statList[i].speed * 10)) + "]\n";
+    // Optionally plot at most 40 rows
+    var maxRows = Math.min(statList.length, 40);
+    var min = Math.min.apply(null, statList);
+    var max = Math.max.apply(null, statList);
+    var span = max - min || 1; // avoid division by zero
+
+    for (var i = 0; i < maxRows; i++) {
+        var v = statList[i];
+        // Normalize the row length
+        var barLen = Math.round((v - min) / span * 25);
+        graph += "[" + repeatChar("#", barLen) + repeatChar(" ", 25 - barLen) + "]\n";
     }
     if (consoleObj && consoleObj.putmsg) consoleObj.putmsg(graph);
 }

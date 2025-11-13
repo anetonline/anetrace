@@ -23,8 +23,15 @@ function trackfeatures_loadTrack(type) {
     currentTrackType = type;
     trackHazards = [];
     trackSpecials = [];
-    var env = trackEnvironments.find(tr => tr.type === type) || trackEnvironments[0];
-    // Spawn hazards and specials according to environment
+    var env = null;
+    for (var i = 0; i < trackEnvironments.length; i++) {
+        if (trackEnvironments[i].type === type) {
+            env = trackEnvironments[i];
+            break;
+        }
+    }
+    if (!env) env = trackEnvironments[0];
+
     // Place 5-8 hazards, 2-5 specials
     for (var i = 0; i < 6; i++) {
         trackHazards.push(spawnRandomHazard(env.hazards, i * 15 + 3, i % 3));
@@ -36,36 +43,36 @@ function trackfeatures_loadTrack(type) {
 
 function spawnRandomHazard(hazardList, seg, lane) {
     var type = hazardList[Math.floor(Math.random() * hazardList.length)];
-    return { type, seg, lane, effect: hazardEffect(type) };
+    return { type: type, seg: seg, lane: lane, effect: hazardEffect(type) };
 }
 
 function spawnRandomSpecial(specialList, seg, lane) {
     var type = specialList[Math.floor(Math.random() * specialList.length)];
-    return { type, seg, lane, effect: specialEffect(type) };
+    return { type: type, seg: seg, lane: lane, effect: specialEffect(type) };
 }
 
 // --- Hazard Effects Logic ---
 function hazardEffect(type) {
-    if (type === "sand")       return { slow: 0.88, damage: 1 };
-    if (type === "rocks")      return { slow: 0.8, damage: 2 };
-    if (type === "icePatch")   return { slip: true, damage: 3 };
-    if (type === "fallingRock")return { damage: 4 };
-    if (type === "debris")     return { damage: 2 };
-    if (type === "puddle")     return { slow: 0.9 };
-    if (type === "fallingDebris") return { damage: 3 };
+    if (type === "sand")           return { slow: 0.88, damage: 1 };
+    if (type === "rocks")          return { slow: 0.8, damage: 2 };
+    if (type === "icePatch")       return { slip: true, damage: 3 };
+    if (type === "fallingRock")    return { damage: 4 };
+    if (type === "debris")         return { damage: 2 };
+    if (type === "puddle")         return { slow: 0.9 };
+    if (type === "fallingDebris")  return { damage: 3 };
     if (type === "movingObstacle") return { damage: 2, block: true };
-    if (type === "electricBarrier") return { damage: 2, zap: true };
+    if (type === "electricBarrier")return { damage: 2, zap: true };
     // Default
     return {};
 }
 
 function specialEffect(type) {
-    if (type === "jump")     return { boost: true };
-    if (type === "ramp")     return { boost: true, risk: 1 };
-    if (type === "chicane")  return { combo: true };
-    if (type === "splitPath")return { choice: true };
-    if (type === "shortcut") return { shortcut: true, risk: 2 };
-    if (type === "teleport") return { skip: 10 }; // skips segments
+    if (type === "jump")      return { boost: true };
+    if (type === "ramp")      return { boost: true, risk: 1 };
+    if (type === "chicane")   return { combo: true };
+    if (type === "splitPath") return { choice: true };
+    if (type === "shortcut")  return { shortcut: true, risk: 2 };
+    if (type === "teleport")  return { skip: 10 }; // skips segments
     // Default
     return {};
 }
@@ -100,9 +107,17 @@ function trackfeatures_checkSpecialCollision(segment, lane, gameState) {
 }
 
 function trackfeatures_getHUDString() {
+    var hazardsList = [];
+    for (var i = 0; i < trackHazards.length; i++) {
+        hazardsList.push(trackHazards[i].type);
+    }
+    var specialsList = [];
+    for (var i = 0; i < trackSpecials.length; i++) {
+        specialsList.push(trackSpecials[i].type);
+    }
     return "Track: " + (currentTrackType || "Unknown") +
-        " | Hazards: " + trackHazards.map(h => h.type).join(", ") +
-        " | Specials: " + trackSpecials.map(s => s.type).join(", ");
+        " | Hazards: " + hazardsList.join(", ") +
+        " | Specials: " + specialsList.join(", ");
 }
 
 /* Usage:
