@@ -7,6 +7,14 @@
 load("sbbsdefs.js");
 load("frame.js");
 load("gameplay_mechanics.js");
+load("powerups.js");
+load("weather.js");
+load("progression.js");
+load("trackfeatures.js");
+load("multiplayer.js");
+load("economy.js");
+load("qol.js");
+load("ai.js");
 
 // Force CP437 mode
 try {
@@ -454,17 +462,38 @@ function showDailyChallenge() {
 
 // Main Game Loop & Draw Function
 
-function startRace() {
-    gameplay_setWeather();
-    gameplay_spawnPowerUps();
-    gameplay_loadTrack('Desert Highway');
-    lapCounter = 1;
-    // Other initializations...
-}
-
 function drawFrame() {
     // Render: player, AI, ghosts, HUD (weather/combo/power-ups/lap/leaderboard)
     // Render: track hazards, special effects, unlockables
+}
+
+function raceFrameUpdate(gameState) {
+    // Apply weather effects
+    weather_applyEffects(gameState);
+
+    // Power-up status update (for cooldowns, shield/magnet/etc.)
+    powerups_update();
+
+    // Magnet effect will auto-collect power-ups/pickups in proximity
+    powerups_magnetCollect(gameState.segment, gameState.lane);
+
+    // Check for hazard collisions (track content, obstacles)
+    trackfeatures_checkHazardCollision(gameState.segment, gameState.lane, gameState);
+
+    // Check for special/bonus features on track
+    trackfeatures_checkSpecialCollision(gameState.segment, gameState.lane, gameState);
+
+    // Activate AI opponent behavior
+    var aiBehavior = ai_getOpponentBehavior(gameState.segment);
+    // Apply as needed to opponent car(s), e.g., adjust AI speed, block, risk, etc.
+
+    // Multiplayer: compare ghosts/HUD splits (optional in race)
+    // multiplayer_compareGhosts(currentRace, callback);
+
+    // Economy: earn/spend bucks for feats, pickups, contracts, etc.
+    // economy_earn(amt), economy_spend(amt), etc.
+
+    // QOL: handle pause, replay, analytics triggers
 }
 
 // Updated control instructions for all new keys/features (not shown here)
@@ -472,7 +501,27 @@ function drawFrame() {
 
 /* ---------- Race using Synchronet Frame.js ---------- */
 function startRace(track, pdata, carFileName){
-    // Generate unique track layout for this race FIRST
+    // Set up track and environmental features
+    trackfeatures_loadTrack(track.type);
+
+    // Set weather (by track.id for consistency)
+    weather_setWeather(track.id);
+
+    // Spawn all power-ups for this track
+    powerups_spawnAll(track.length, track.lanes);
+
+    // Set up AI profile for opponent(s)
+    ai_setupProfile("random"); // Or "aggressive", "boss", etc.
+
+    // Prepare multiplayer ghost racers (if any exist)
+    multiplayer_loadGhosts([]); // You'd fetch ghost data from files/net, etc.
+
+    // Reset QOL pause menu state/settings
+    qol_setDifficulty("Normal");
+    qol_setColorblindMode(false);
+
+    // Economy: award daily login bonus if appropriate
+    economy_awardDailyLoginBonus(pdata);
     var raceSeed = Date.now() + (pdata.userNumber * 1000) + Math.floor(Math.random() * 10000);
     var trackLayout = generateTrackLayout(track.length, raceSeed);
     
@@ -1539,10 +1588,72 @@ function startRace(track, pdata, carFileName){
                     playSound("boost");
                     boost = Math.max(0, boost - 2);
                     speed = Math.min(maxSpeed, speed + (speedInc * 3 * boostPower));
-                    boostUsedCount++;  // ADD THIS
+                    boostUsedCount++;
                 }
             }
-            // shooting
+            // Power-up activation
+            else if(kUpper === "O") {
+                var res = powerups_activate("oilSlick", segment, laneFloat);
+                if(res && res.type === "oilSlick" && track.obstacles) {
+                    track.obstacles.push({ segment: segment-1, lane: Math.round(laneFloat) });
+                }
+            }
+            else if(kUpper === "E") {
+                powerups_activate("shield", segment, laneFloat);
+            }
+            else if(kUpper === "M") {
+                powerups_activate("magnet", segment, laneFloat);
+            }
+            else if(kUpper === "R") {
+                var heal = powerups_activate("repairKit", segment, laneFloat);
+                if(heal && heal.repair)
+                    tireDamage = Math.max(0, tireDamage - heal.repair);
+            }
+            else if(kUpper === "B") {
+                powerups_activate("speedBoostPad", segment, laneFloat);
+            }
+
+            // Pause menu (see section 4 below)
+            else if(kUpper === "P") {
+                var gameState = {
+                    trackName: track.name,
+                    segment: Math.floor(segment),
+                    laps: 1, lapsPerRace: 1,
+                    score: score, tireDamage: tireDamage, maxDamage: maxDamage
+                };
+                var choice = qol_displayPauseMenu(gameState, console);
+                if (choice === "Q") {
+                    aborted = true;
+                    break;
+                }
+                // Otherwise resume automatically.
+                continue;
+            }
+            // Instant replay
+            else if(kUpper === "R") {
+                // Only show replay at end of race!
+                qol_showInstantReplay(track.id, ghost, console);
+            }
+
+            // Boss mode trigger
+            else if(kUpper === "!") { // Example: Shift+1 triggers boss race
+                ai_spawnBossRace("RIVAL 9000");
+                console.print(ai_getBossStatus());
+            }
+
+            // Colorblind/difficulty menu triggers (example letters, adapt as needed)
+            else if(kUpper === "C") {
+                qol_setColorblindMode(true);
+                console.print("Colorblind mode enabled.\n");
+            }
+            else if(kUpper === "H") {
+                qol_setDifficulty("Hard");
+                console.print("Difficulty now Hard.\n");
+            }
+
+            // Team join (not typical as gameplay key, FYI for menu)
+            // multiplayer_joinTeam(pdata.alias, "Night Owls");
+        }
             // shooting
             else if(kUpper === "W" || kUpper === "F"){
                 if(ammo > 0){
@@ -1682,7 +1793,7 @@ function startRace(track, pdata, carFileName){
         if(boost < 100 && Math.floor(worldOffset) % 40 === 0) boost = Math.min(100, boost + 1);
         
         mswait(5);
-    }
+    
     
     if(carFrame){
         carFrame.close();
@@ -1808,8 +1919,8 @@ function startRace(track, pdata, carFileName){
         score: score,
         wrecked: (tireDamage >= maxDamage),
         completed: (segment >= track.length),
-        hits: shotsHit,  // ADD THIS
-        boostUsed: boostUsedCount  // ADD THIS
+        hits: shotsHit,
+        boostUsed: boostUsedCount
     };
 }
 
@@ -2642,6 +2753,7 @@ function showPerkMenu(pdata) {
         
         if(perkKey && pdata.perks[perkKey] < 3) {
             pdata.perks[perkKey]++;
+            progression_upgradePerk(pdata, perkKey);
             pdata.perkPoints--;
             savePlayer(pdata.userNumber, pdata);
             console.print("\r\n\x1b[1;32m+ " + perkName + " upgraded!\x1b[0m\r\n");
@@ -2652,6 +2764,93 @@ function showPerkMenu(pdata) {
         }
     }
 }
+
+function showHUD(gameState) {
+    // Weather
+    console.print(weather_getHUDString());
+
+    // Power-ups inventory/status
+    var pustr = JSON.stringify(powerups_getHUDStatus());
+    console.print("Power-Ups: " + pustr);
+
+    // Progression XP/level/perks
+    console.print(progression_getHUDString(pdata));
+
+    // Track environment/hazards
+    console.print(trackfeatures_getHUDString());
+
+    // Economy/currency
+    console.print(economy_getHUDString());
+
+    // Multiplayer/leaderboard
+    console.print(multiplayer_getHUDString(track.id));
+
+    // QOL accessibility/settings
+    console.print(qol_getHUDString());
+
+    // AI status
+    console.print(ai_getHUDString());
+}
+
+function carCustomizationMenu(pdata) {
+    console.clear();
+    console.print("Car Customization:\n");
+    console.print("1) Unlock Chrome Paint\n");
+    console.print("2) Add 'Super Charger' to garage\n");
+    console.print("3) Join team 'Night Owls'\n");
+    console.print("4) Enable Practice Mode\n");
+    console.print("Q) Quit\n");
+    console.print("Select: ");
+    var sel = console.getkey();
+    sel = String(sel).toUpperCase();
+
+    switch(sel) {
+        case "1":
+            progression_unlockItem(pdata, "paintJobs", 2); // Index 2 is Chrome
+            console.print("Paint job unlocked!\n");
+            break;
+        case "2":
+            economy_addCarToGarage({ id: "racecar4", name: "Super Charger", upgrades: [] });
+            console.print("Super Charger added to garage!\n");
+            break;
+        case "3":
+            multiplayer_joinTeam(pdata.alias, "Night Owls");
+            console.print("Joined the Night Owls team!\n");
+            break;
+        case "4":
+            qol_enablePracticeMode();
+            qol_enableTutorialMode();
+            console.print("Practice or tutorial mode enabled!\n");
+            break;
+        case "Q":
+            return;
+    }
+    mswait(1000);
+}
+
+function endRace(raceResult, track, pdata) {
+    var newAchievements = progression_checkAchievements(pdata, raceResult, track);
+    showAchievements(newAchievements, pdata);
+
+    var xpGained = calculateXPGain(raceResult, track, pdata);
+    var levelsGained = progression_awardXP(pdata, xpGained);
+
+    economy_earn(raceResult.score);
+    multiplayer_updateLeaderboard(track.id, pdata.alias, raceResult.timeMs);
+    multiplayer_recordGhost(pdata, raceResult);
+
+    savePlayer(pdata.userNumber, pdata);
+}
+
+// After race ends or in stats/performance menu
+qol_showAnalytics({
+    avgSpeed: avgSpeed, // you calculate during race
+    maxCombo: maxCombo, // e.g. from combo system
+    hitRate: shotsHit / Math.max(1, shotsThisRace),
+    favoriteTrack: pdata.favoriteTrack || track.name
+}, console);
+
+qol_showPerformanceGraph(speedHistory, console); // speedHistory: array from race
 
 /* ---------- Main menu ---------- */
 function mainMenu(){
@@ -2765,6 +2964,7 @@ function mainMenu(){
         console.print("\x1b[1;33m4)\x1b[1;37m My Best Times\x1b[0m\r\n");
         console.print("\x1b[1;35m5)\x1b[1;37m Upgrade Perks " + (pdata.perkPoints > 0 ? "[\x1b[1;33m" + pdata.perkPoints + " pts\x1b[1;35m]" : "") + "\x1b[0m\r\n");
         console.print("\x1b[1;32m6)\x1b[1;37m Help\x1b[0m\r\n");
+        console.print("\x1b[1;31m7)\x1b[1;37m Car Customization\x1b[0m\r\n");
         console.print("\x1b[1;31mQ)\x1b[1;37m Quit\x1b[0m\r\n\r\n");
         console.print("\x1b[1;36mSelect:\x1b[0m ");
         
@@ -2781,7 +2981,9 @@ function mainMenu(){
                 chooseTrackAndStart(tracks, pdata, chosenCarFile);
                 break;
             case "3": 
-                showLeaderboards(tracks); 
+                showLeaderboards(tracks);
+                console.print(multiplayer_getHUDString(track.id));
+                console.print(multiplayer_getTeams());
                 break;
             case "4": 
                 showMyBest(pdata, tracks); 
@@ -2795,9 +2997,17 @@ function mainMenu(){
                     console.getkey();
                 }
                 break;
-            case "6":
+            case "6": //6 or H for help menu
             case "H":
                 showHelp(); 
+                break;
+            case "7": //car customization
+                carCustomizationMenu(pdata);
+                break;
+            case "8": // boss race hidden
+                ai_spawnBossRace("RIVAL 9000");
+                console.print(ai_getBossStatus());
+                mswait(1000);
                 break;
             case "Q": 
             case "q":
