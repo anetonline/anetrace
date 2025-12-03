@@ -49,7 +49,7 @@ function httpRequest(urlStr, method, bodyObj, cb) {
             path: parsed.path,
             method: method || 'GET',
             headers: {
-                'User-Agent': 'chickendelivery/1.0',
+                'User-Agent': 'anetrace/1.0',
                 'Accept': 'application/json'
             },
             timeout: 8000

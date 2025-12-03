@@ -1,0 +1,16 @@
+{
+  "name": "anet-racing",
+  "bin": "anetrace.js",
+  "pkg": {
+    "targets": ["node18-win-x64"],
+    "outputPath": "dist",
+    "assets": [
+      "node_modules/**/*"
+    ],
+    "scripts": [
+      "anetrace.js",
+      "service.js",
+      "node_modules/**/*.js"
+    ]
+  }
+}
