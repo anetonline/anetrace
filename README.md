@@ -1,22 +1,21 @@
 # A-Net Race (anetrace)
 
-A-Net Race — a throwback BBS-style racing game inspired by Spy Hunter. This repository contains the game server/door and client code (Node.js) used to run the game, local multiplayer, and BBS integration.
+A-Net Race — a throwback BBS-style racing game inspired by Spy Hunter. This repository contains the game door and client code used to run the game, local multiplayer, and BBS integration.
 
 Author: Jerry Reed  
 License: MIT (see LICENSE)
 
 ## Highlights / Features
-- Node.js-based game engine (anetrace.js)
-- AI and multiplayer logic split into modular files (ai.js, multiplayer.js)
+- Modular game engine (anetrace.js)
+- AI and multiplayer logic split into separate files (ai.js, multiplayer.js)
 - Race, progression, powerups and track feature systems (race_logic.js, progression.js, powerups.js, trackfeatures.js)
 - Renderer and client logic (car_renderer.js)
 - Service/daemon and configuration support (service.js, server.ini)
 - Door/xtrn install support file included (anetrace_install-xtrn.ini)
-- Packaged build support via `pkg` (package.json configured for node18-win-x64)
 
 ## Repo layout (key files)
-- anetrace.js — main entry point / game binary script
-- service.js — background service wrapper for running server instances
+- anetrace.js — main entry point / game script
+- service.js — background service wrapper for running instances
 - ai.js — AI opponents
 - car_renderer.js — rendering helper for vehicles
 - multiplayer.js — multiplayer server logic
@@ -30,65 +29,68 @@ License: MIT (see LICENSE)
 - server.ini — basic runtime configuration
 - anetrace_install-xtrn.ini — example door integration metadata
 - art/ — artwork and assets (sprites, etc.)
-- package.json — packaging (pkg) config
 
 ## Requirements
-- Node.js 18.x (LTS recommended) — runtime for development and some deployments
-- npm — to install any dependencies
-- Optional (for Windows standalone builds): pkg (https://github.com/vercel/pkg)
+- A system capable of running the included game binary/script.
+- Synchronet BBS (or equivalent) to register the door via SCFG → External Programs.
 
-Note: package.json contains configuration for building a Windows x64 executable using pkg (target node18-win-x64). The repository does not currently include a prebuilt binary.
+## Installation (clone or ZIP)
+You can install anetrace by cloning the repository or by downloading and extracting the ZIP. The instructions below show both options and how to register the door in Synchronet SCFG (External Programs).
 
-## Quickstart (development)
-1. Clone the repository:
-   git clone https://github.com/anetonline/anetrace.git
-2. Enter the project directory:
-   cd anetrace
-3. Install dependencies (if any listed in package.json):
-   npm install
-4. Run the server/game:
-   - For a single-process run:
-     node anetrace.js
-   - To run the background service:
-     node service.js
+1) Option A — Clone the repo
+   - git clone https://github.com/anetonline/anetrace.git
+   - cd anetrace
 
-If your environment provides a global `anetrace` command (via `npm link` or packaged binary), you can use that instead.
+2) Option B — Download the ZIP
+   - Download the repository ZIP from GitHub and extract it.
+   - Place the extracted folder where you want to install the door.
 
-## Building a standalone Windows executable (optional)
-1. Install pkg (if you don't have it):
-   npm install -g pkg
-2. From the repository root run:
-   pkg package.json --targets node18-win-x64 --output dist/anetrace-win.exe
-3. The built executable will appear in dist/ (per package.json configuration).
+3) Install into your BBS external programs directory
+   - Move the repository files into your BBS external programs directory. Example UNIX path:
+     /sbbs/xtrn/anetrace
+   - On Windows, you might use a path like:
+     C:\sbbs\xtrn\anetrace
 
-The package.json already includes a `pkg` configuration section with assets and scripts used during packaging.
+4) Configure runtime files
+   - Edit server.ini to adjust host, ports, and other runtime settings.
+   - Edit anetrace_install-xtrn.ini for door registration metadata (node number, path, etc.).
 
-## Configuration
-- server.ini — edit to configure host, ports, limits, or any runtime settings used by service.js / anetrace.js.
-- anetrace_install-xtrn.ini — example file for door/xtrn registration with BBS software (example metadata). Edit the fields to match your BBS node and installation paths.
-- Any per-site or per-BBS integration should be done by copying the example INI and updating the values to your environment.
+5) Configure Synchronet (SCFG) — External Programs
+   - Open SCFG on your Synchronet system.
+   - Navigate to "External Programs".
+   - Add a new program and configure it to launch the door:
+     - Title: A-Net Race (anetrace)
+     - Command:
+       - If you have a packaged executable: full path to the executable (e.g. /sbbs/xtrn/anetrace/anetrace.exe)
+       - If running the script with an interpreter available on your system: full path to the interpreter and set Parameters to the script name (see Parameters below).
+     - Parameters:
+       - If using an interpreter as the command: anetrace.js
+       - If using a packaged executable: leave blank
+     - Start (Working) Directory: the installed folder (e.g. /sbbs/xtrn/anetrace)
+     - I/O Mode: choose the mode your BBS uses for doors (commonly a pipe-style I/O (stdin/stdout)). If your BBS is configured to use a socket or other capture method, set accordingly.
+     - Additional options: set any environment variables or user mapping required by your site.
+   - Save the External Program entry.
 
-## Running as a daemon/service
-- Linux: use a process manager such as systemd, pm2, or forever to keep the server running.
-  Example with pm2:
-    npm install -g pm2
-    pm2 start anetrace.js --name anetrace
-- Windows: run the packaged exe or create a Task Scheduler task to run node anetrace.js on startup.
+## Running & Service Management
+- Run directly by launching the door executable/script from the anetrace folder (or via your interpreter if required).
+- For continuous operation use a process manager or the OS service mechanism:
+  - Linux: systemd, supervisord, or another service manager.
+  - Windows: Scheduled Task or a service wrapper.
+- Ensure the process runs under an appropriate, unprivileged user account and that file permissions are correct.
 
-## BBS / Door Integration
-- Use the included anetrace_install-xtrn.ini as a template for xtrn/door registration (synchronet or other BBS software).
-- The door will typically call the packaged executable or run `node anetrace.js` with appropriate environment and STDIN/STDOUT mapped by the BBS.
-- Ensure server.ini settings match the door invocation environment (paths, user database mapping, logging).
+## BBS / Door Integration Notes
+- Use the anetrace_install-xtrn.ini example as a starting point for xtrn registration.
+- The BBS should launch the door with the proper working directory and I/O capture (stdin/stdout or the method your BBS uses).
+- If using a packaged executable, point the SCFG entry to that executable; if launching a script via an interpreter, set the command to the interpreter and parameters to the script name.
 
 ## Troubleshooting
-- If modules fail to load, re-run `npm install`.
-- For permission issues on UNIX systems, confirm execute bits on scripts or run with `node anetrace.js`.
-- Check server logs (wherever service.js or your process manager writes them) for stack traces and missing dependency messages.
+- Permission issues — ensure the BBS user can execute the script/executable and read/write necessary files.
+- I/O problems — verify you chose the correct I/O mode in SCFG (Pipe vs Socket) and that Synchronet captures stdin/stdout for the process.
+- Check BBS and door logs for errors and stack traces.
 
 ## Development & Contribution
 - Contributions welcome; please open issues and pull requests for bugs, improvements, or feature requests.
-- Follow the existing modular structure when adding functionality (keep AI, rendering, and gameplay concerns separated).
-- Update the tests and documentation where appropriate.
+- Keep functionality modular (AI, rendering, gameplay separated) and update documentation when adding features.
 
 ## License
 This project is licensed under the MIT License — see LICENSE for details.
