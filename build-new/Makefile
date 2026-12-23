@@ -200,6 +200,30 @@ opendoors_static/fast:
 	$(MAKE) $(MAKESILENT) -f third_party/OpenDoors/src/CMakeFiles/opendoors_static.dir/build.make third_party/OpenDoors/src/CMakeFiles/opendoors_static.dir/build
 .PHONY : opendoors_static/fast
 
+src/caps.o: src/caps.c.o
+.PHONY : src/caps.o
+
+# target to build an object file
+src/caps.c.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/anetrace.dir/build.make CMakeFiles/anetrace.dir/src/caps.c.o
+.PHONY : src/caps.c.o
+
+src/caps.i: src/caps.c.i
+.PHONY : src/caps.i
+
+# target to preprocess a source file
+src/caps.c.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/anetrace.dir/build.make CMakeFiles/anetrace.dir/src/caps.c.i
+.PHONY : src/caps.c.i
+
+src/caps.s: src/caps.c.s
+.PHONY : src/caps.s
+
+# target to generate assembly for a file
+src/caps.c.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/anetrace.dir/build.make CMakeFiles/anetrace.dir/src/caps.c.s
+.PHONY : src/caps.c.s
+
 src/gfx.o: src/gfx.c.o
 .PHONY : src/gfx.o
 
@@ -271,6 +295,30 @@ src/main.s: src/main.c.s
 src/main.c.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/anetrace.dir/build.make CMakeFiles/anetrace.dir/src/main.c.s
 .PHONY : src/main.c.s
+
+src/pal.o: src/pal.c.o
+.PHONY : src/pal.o
+
+# target to build an object file
+src/pal.c.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/anetrace.dir/build.make CMakeFiles/anetrace.dir/src/pal.c.o
+.PHONY : src/pal.c.o
+
+src/pal.i: src/pal.c.i
+.PHONY : src/pal.i
+
+# target to preprocess a source file
+src/pal.c.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/anetrace.dir/build.make CMakeFiles/anetrace.dir/src/pal.c.i
+.PHONY : src/pal.c.i
+
+src/pal.s: src/pal.c.s
+.PHONY : src/pal.s
+
+# target to generate assembly for a file
+src/pal.c.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/anetrace.dir/build.make CMakeFiles/anetrace.dir/src/pal.c.s
+.PHONY : src/pal.c.s
 
 src/profile.o: src/profile.c.o
 .PHONY : src/profile.o
@@ -383,6 +431,9 @@ help:
 	@echo "... anetrace"
 	@echo "... opendoors_shared"
 	@echo "... opendoors_static"
+	@echo "... src/caps.o"
+	@echo "... src/caps.i"
+	@echo "... src/caps.s"
 	@echo "... src/gfx.o"
 	@echo "... src/gfx.i"
 	@echo "... src/gfx.s"
@@ -392,6 +443,9 @@ help:
 	@echo "... src/main.o"
 	@echo "... src/main.i"
 	@echo "... src/main.s"
+	@echo "... src/pal.o"
+	@echo "... src/pal.i"
+	@echo "... src/pal.s"
 	@echo "... src/profile.o"
 	@echo "... src/profile.i"
 	@echo "... src/profile.s"

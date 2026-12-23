@@ -8,9 +8,11 @@ set(CMAKE_DEPENDS_LANGUAGES
 
 # The set of dependency files which are needed:
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
+  "/storage/temp/repos/anetrace-src/anetrace/src/caps.c" "CMakeFiles/anetrace.dir/src/caps.c.o" "gcc" "CMakeFiles/anetrace.dir/src/caps.c.o.d"
   "/storage/temp/repos/anetrace-src/anetrace/src/gfx.c" "CMakeFiles/anetrace.dir/src/gfx.c.o" "gcc" "CMakeFiles/anetrace.dir/src/gfx.c.o.d"
   "/storage/temp/repos/anetrace-src/anetrace/src/ibbs.c" "CMakeFiles/anetrace.dir/src/ibbs.c.o" "gcc" "CMakeFiles/anetrace.dir/src/ibbs.c.o.d"
   "/storage/temp/repos/anetrace-src/anetrace/src/main.c" "CMakeFiles/anetrace.dir/src/main.c.o" "gcc" "CMakeFiles/anetrace.dir/src/main.c.o.d"
+  "/storage/temp/repos/anetrace-src/anetrace/src/pal.c" "CMakeFiles/anetrace.dir/src/pal.c.o" "gcc" "CMakeFiles/anetrace.dir/src/pal.c.o.d"
   "/storage/temp/repos/anetrace-src/anetrace/src/profile.c" "CMakeFiles/anetrace.dir/src/profile.c.o" "gcc" "CMakeFiles/anetrace.dir/src/profile.c.o.d"
   "/storage/temp/repos/anetrace-src/anetrace/src/race.c" "CMakeFiles/anetrace.dir/src/race.c.o" "gcc" "CMakeFiles/anetrace.dir/src/race.c.o.d"
   "/storage/temp/repos/anetrace-src/anetrace/src/term.c" "CMakeFiles/anetrace.dir/src/term.c.o" "gcc" "CMakeFiles/anetrace.dir/src/term.c.o.d"

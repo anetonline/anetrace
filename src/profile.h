@@ -41,6 +41,7 @@ typedef struct {
     unsigned achieved;                  /* bit per achievement */
     long  daily_done;                   /* yyyymmdd */
     int   detail;                       /* 1 = full scenery and weather */
+    int   colors;                       /* caps.h COLOR_*: 0 auto, 1 16, 2 256, 3 24-bit */
     int   imported;                     /* came over from the JavaScript game */
 } Profile;
 

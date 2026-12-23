@@ -1,42 +1,69 @@
 /* ANetRACE -- pixel layer. See gfx.h. */
 #include "gfx.h"
 #include "term.h"
+#include "pal.h"
 #include <string.h>
 #include <stdlib.h>
 
-uint8_t g_px[PX_H][PX_W];
+Color g_px[PX_H][PX_W];
+static Color g_haze_to;
+static int   g_haze = 0;
+void gfx_set_haze(Color to, int amount) { g_haze_to = to; g_haze = term_256() && amount > 0 ? (amount > 256 ? 256 : amount) : 0; }
+/* In 256 / 24-bit color the sprites' DOS colors become a softer, richer
+ * version of the same 16 (the full-strength VGA ones look harsh next to a
+ * smooth sky); each stays clearly itself, so cars are still told apart. */
+static const Color SOFT[16] = {
+    TC(8,8,12),     TC(36,64,176),  TC(40,140,62),  TC(32,150,162), TC(184,42,40),  TC(160,52,160), TC(152,92,42),  TC(176,178,186),
+    TC(82,84,92),   TC(96,146,255), TC(104,214,104),TC(104,228,240),TC(255,96,84),  TC(240,104,230),TC(255,224,84), TC(246,246,250),
+};
+static Color soft(Color c) { return term_256() && c < 16 ? SOFT[c] : c; }
+static Color hazed(Color c) { c = soft(c); return g_haze ? pal_mix(c, g_haze_to, g_haze) : c; }
 
-void gfx_clear(uint8_t c) { memset(g_px, c, sizeof g_px); }
+void gfx_clear(Color c)
+{
+    int x, y;
+    for (y = 0; y < PX_H; y++) for (x = 0; x < PX_W; x++) g_px[y][x] = c;
+}
 
-void gfx_plot(int x, int y, uint8_t c)
+void gfx_plot(int x, int y, Color c)
 {
     if (x >= 0 && x < PX_W && y >= 0 && y < PX_H) g_px[y][x] = c;
 }
 
-void gfx_hline(int y, int x0, int x1, uint8_t c)
+void gfx_hline(int y, int x0, int x1, Color c)
 {
     if (y < 0 || y >= PX_H) return;
     if (x0 < 0) x0 = 0;
     if (x1 >= PX_W) x1 = PX_W - 1;
     if (x0 > x1) return;
-    memset(&g_px[y][x0], c, (size_t)(x1 - x0 + 1));
+    for (; x0 <= x1; x0++) g_px[y][x0] = c;
 }
 
-void gfx_rect(int x, int y, int w, int h, uint8_t c)
+void gfx_rect(int x, int y, int w, int h, Color c)
 {
     int j;
     for (j = 0; j < h; j++) gfx_hline(y + j, x, x + w - 1, c);
 }
 
-/* Two pixels per cell.  The background of a cell can only be one of the 8
- * dark colors, so a bright lower pixel goes in the foreground of a lower
- * half block instead; when both are bright the lower one is darkened. */
+/* Two pixels per cell.  In 256 / 24-bit color either half can be any
+ * color.  In 16 colors a cell's background is one of the 8 dark colors
+ * (all 16 with SyncTERM's bright backgrounds), so a bright lower pixel goes
+ * in the foreground of a lower half block instead; when both are bright
+ * and there are no bright backgrounds the lower one is darkened. */
 void gfx_resolve(int first_row)
 {
-    int x, r;
+    int x, r, ice = scr_ice_ok();
     for (r = 0; r < PX_H / 2; r++) {
         for (x = 0; x < PX_W; x++) {
-            uint8_t t = g_px[r * 2][x], b = g_px[r * 2 + 1][x];
+            Color tc = g_px[r * 2][x], bc = g_px[r * 2 + 1][x];
+            uint8_t t, b;
+            if (term_256()) {
+                if (tc == bc) scr_putc2(x + 1, first_row + r, ' ', GRAY, tc);
+                else scr_putc2(x + 1, first_row + r, 0xDF, tc, bc);
+                continue;
+            }
+            t = term_dos_of(term_x256_of(tc)); b = term_dos_of(term_x256_of(bc));
+            if (ice && t != b) { scr_putc(x + 1, first_row + r, 0xDF, ATTR(t, b)); continue; }
             if (t == b) {
                 if (t < 8) scr_putc(x + 1, first_row + r, ' ', ATTR(GRAY, t));
                 else       scr_putc(x + 1, first_row + r, 0xDB, ATTR(t, BLACK));
@@ -64,7 +91,7 @@ static int hexval(char ch)
 }
 
 static void sprite_draw(const Sprite *s, int cx, int bottom_y, int dest_w, int clip_y,
-                        int mono, uint8_t a, uint8_t b, uint8_t c)
+                        int mono, Color a, Color b, Color c)
 {
     int dest_h, dx, dy, x0, y0, sw = gfx_sprite_w(s);
     if (dest_w < 1) return;
@@ -87,23 +114,22 @@ static void sprite_draw(const Sprite *s, int cx, int bottom_y, int dest_w, int c
             if (x < 0 || x >= PX_W) continue;
             ch = row[dx * sw / dest_w];
             if (ch == '.') continue;
-            if (mono) { g_px[y][x] = a; continue; }
-            if (ch == 'C') v = a;
-            else if (ch == 'D') v = b;
-            else if (ch == 'E') v = c;
-            else v = hexval(ch);
-            if (v >= 0) g_px[y][x] = (uint8_t)v;
+            if (mono) { g_px[y][x] = hazed(a); continue; }
+            if (ch == 'C') g_px[y][x] = hazed(a);
+            else if (ch == 'D') g_px[y][x] = hazed(b);
+            else if (ch == 'E') g_px[y][x] = hazed(c);
+            else if ((v = hexval(ch)) >= 0) g_px[y][x] = hazed((Color)v);
         }
     }
 }
 
 void gfx_sprite(const Sprite *s, int cx, int bottom_y, int dest_w, int clip_y,
-                uint8_t main_c, uint8_t dark_c, uint8_t trim_c)
+                Color main_c, Color dark_c, Color trim_c)
 {
     sprite_draw(s, cx, bottom_y, dest_w, clip_y, 0, main_c, dark_c, trim_c);
 }
 
-void gfx_sprite_mono(const Sprite *s, int cx, int bottom_y, int dest_w, int clip_y, uint8_t c)
+void gfx_sprite_mono(const Sprite *s, int cx, int bottom_y, int dest_w, int clip_y, Color c)
 {
     sprite_draw(s, cx, bottom_y, dest_w, clip_y, 1, c, c, c);
 }
@@ -124,7 +150,7 @@ static const Sprite LOD_CAR[] = { { 4, 2, car4 }, { 6, 3, car6 }, { 8, 4, car8 }
 static const Sprite LOD_TRK[] = { { 5, 3, trk5 }, { 8, 5, trk8 }, { 11, 7, trk11 } };
 
 void gfx_vehicle(int truck, int cx, int bottom_y, int dest_w, int clip_y,
-                 uint8_t main_c, uint8_t dark_c, uint8_t trim_c, int mono, uint8_t mono_c)
+                 Color main_c, Color dark_c, Color trim_c, int mono, Color mono_c)
 {
     const Sprite *big = &g_sprites[truck ? SPR_TRUCK_REAR : SPR_CAR_REAR], *s = big;
     const Sprite *lod = truck ? LOD_TRK : LOD_CAR;
@@ -449,15 +475,15 @@ SPR(s_player) = {
 #define PLAYER_W 28
 #define PLAYER_H 12
 
-void gfx_player_car(int cx, int bottom_y, int lean, uint8_t main_c, uint8_t dark_c,
-                    uint8_t trim_c, int brake_lights, int nitro_flame, int smoke, int frame)
+void gfx_player_car(int cx, int bottom_y, int lean, Color main_c, Color dark_c,
+                    Color trim_c, int brake_lights, int nitro_flame, int smoke, int frame)
 {
     int x0 = cx - PLAYER_W / 2, y0 = bottom_y - PLAYER_H + 1, r, i;
     for (r = 0; r < PLAYER_H; r++) {
         int shift = r < 6 ? lean * (r < 3 ? 2 : 1) : 0;    /* the body leans into a turn */
         const char *row = s_player[r];
         for (i = 0; i < PLAYER_W; i++) {
-            int v;
+            Color v;
             char ch = row[i];
             if (ch == '.') continue;
             switch (ch) {
@@ -465,9 +491,9 @@ void gfx_player_car(int cx, int bottom_y, int lean, uint8_t main_c, uint8_t dark
                 case 'D': v = dark_c; break;
                 case 'E': v = trim_c; break;
                 case 'L': v = brake_lights ? LRED : RED; break;
-                default:  v = hexval(ch);
+                default:  v = (Color)hexval(ch);
             }
-            gfx_plot(x0 + i + shift, y0 + r, (uint8_t)v);
+            gfx_plot(x0 + i + shift, y0 + r, soft(v));
         }
     }
     if (nitro_flame) {                      /* flames from both pipes */
@@ -541,12 +567,12 @@ int gfx_text_w2(const char *s, int sx)
     return n ? n * 6 * sx - sx : 0;
 }
 
-int gfx_text(int x, int y, const char *s, int scale, uint8_t c, uint8_t shadow)
+int gfx_text(int x, int y, const char *s, int scale, Color c, Color shadow)
 {
     return gfx_text2(x, y, s, scale, scale, c, shadow);
 }
 
-int gfx_text2(int x, int y, const char *s, int sx, int sy, uint8_t c, uint8_t shadow)
+int gfx_text2(int x, int y, const char *s, int sx, int sy, Color c, Color shadow)
 {
     int x0 = x, pass;
     for (pass = shadow == PX_NONE ? 1 : 0; pass < 2; pass++) {
@@ -567,12 +593,12 @@ int gfx_text2(int x, int y, const char *s, int sx, int sy, uint8_t c, uint8_t sh
     return (int)strlen(s) * 6 * sx;
 }
 
-void gfx_text_center2(int y, const char *s, int sx, int sy, uint8_t c, uint8_t shadow)
+void gfx_text_center2(int y, const char *s, int sx, int sy, Color c, Color shadow)
 {
     gfx_text2((PX_W - gfx_text_w2(s, sx)) / 2, y, s, sx, sy, c, shadow);
 }
 
-void gfx_text_center(int y, const char *s, int scale, uint8_t c, uint8_t shadow)
+void gfx_text_center(int y, const char *s, int scale, Color c, Color shadow)
 {
     gfx_text((PX_W - gfx_text_w(s, scale)) / 2, y, s, scale, c, shadow);
 }

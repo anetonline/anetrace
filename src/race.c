@@ -9,6 +9,8 @@
 #include "gfx.h"
 #include "term.h"
 #include "OpenDoor.h"
+#include "caps.h"
+#include "pal.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -139,6 +141,75 @@ static uint8_t  g_sl_h[SKY_W];
 static uint16_t g_sl_lit[SKY_W];
 static const Theme *g_th;
 
+/* 256 / 24-bit palettes, one per theme (track.c's order).  The 16-color
+ * look keeps the Theme's DOS colors exactly. */
+typedef struct {
+    Color sky[4];                       /* top .. horizon, blended smoothly */
+    Color haze;                         /* what the distance fades to */
+    Color sun_hi, sun_lo, glow;
+    Color ground[2], road[2], rumble[2], lane;
+    Color line_c, line_lit;
+    int   haze_max;                     /* 0-256: how far the horizon fades */
+} Rich;
+static const Rich RICH[] = {
+    /* Neon: synthwave dusk */
+    { { TC(8,4,24), TC(34,10,66), TC(122,24,124), TC(255,84,150) }, TC(196,62,140),
+      TC(255,232,90), TC(255,64,160), TC(255,120,140),
+      { TC(14,6,30), TC(30,12,70) }, { TC(42,40,54), TC(46,44,58) }, { TC(255,60,200), TC(70,230,255) }, TC(240,240,255),
+      TC(44,24,76), TC(255,220,90), 170 },
+    /* Neon Cyan */
+    { { TC(2,6,20), TC(6,22,52), TC(12,72,122), TC(44,210,230) }, TC(40,160,190),
+      TC(190,255,255), TC(60,130,255), TC(90,220,255),
+      { TC(4,10,24), TC(8,26,60) }, { TC(40,44,56), TC(44,48,60) }, { TC(70,230,255), TC(240,250,255) }, TC(240,250,255),
+      TC(18,30,52), TC(130,240,255), 170 },
+    /* Desert sunset */
+    { { TC(40,42,112), TC(150,60,130), TC(240,100,70), TC(255,182,92) }, TC(240,160,110),
+      TC(255,240,150), TC(255,92,52), TC(255,170,80),
+      { TC(170,100,45), TC(196,126,58) }, { TC(70,62,60), TC(76,68,64) }, { TC(230,50,40), TC(250,245,235) }, TC(255,220,80),
+      TC(120,52,58), TC(120,52,58), 150 },
+    /* Forest: moonlit fog */
+    { { TC(2,4,10), TC(6,10,24), TC(16,24,44), TC(34,42,60) }, TC(62,68,76),
+      TC(240,240,225), TC(170,170,160), TC(80,90,110),
+      { TC(18,46,24), TC(12,32,18) }, { TC(40,42,44), TC(44,46,48) }, { TC(235,235,235), TC(210,50,50) }, TC(240,240,240),
+      TC(6,14,10), TC(6,14,10), 200 },
+    /* Rain City */
+    { { TC(6,8,12), TC(14,18,26), TC(40,46,58), TC(62,72,92) }, TC(70,78,96),
+      TC(0,0,0), TC(0,0,0), TC(0,0,0),
+      { TC(14,16,22), TC(28,32,42) }, { TC(36,38,46), TC(40,42,50) }, { TC(250,210,60), TC(34,34,34) }, TC(240,240,240),
+      TC(30,34,46), TC(255,210,90), 190 },
+    /* Day */
+    { { TC(40,92,200), TC(72,132,230), TC(132,190,245), TC(204,236,255) }, TC(190,220,240),
+      TC(255,255,232), TC(255,248,200), TC(255,255,225),
+      { TC(60,150,50), TC(86,180,68) }, { TC(80,80,86), TC(86,86,92) }, { TC(230,40,40), TC(250,250,250) }, TC(255,255,255),
+      TC(72,140,84), TC(72,140,84), 150 },
+    /* Night Rain */
+    { { TC(2,3,10), TC(8,12,30), TC(20,30,60), TC(50,60,82) }, TC(60,70,92),
+      TC(0,0,0), TC(0,0,0), TC(0,0,0),
+      { TC(8,10,20), TC(14,20,40) }, { TC(32,34,42), TC(36,38,46) }, { TC(230,40,40), TC(240,240,240) }, TC(255,220,80),
+      TC(26,30,46), TC(130,240,255), 190 },
+    /* Mainframe: green phosphor */
+    { { TC(0,0,0), TC(0,8,2), TC(0,30,10), TC(20,122,40) }, TC(20,140,50),
+      TC(0,0,0), TC(0,0,0), TC(0,0,0),
+      { TC(0,10,4), TC(0,42,12) }, { TC(10,22,14), TC(14,28,18) }, { TC(80,255,120), TC(20,140,50) }, TC(120,255,150),
+      TC(10,80,30), TC(150,255,170), 160 },
+};
+static const Rich *g_rich;               /* this race's, while term_256() */
+static int rich(void) { return term_256() && g_rich != NULL; }
+
+/* how far segment n (0 near .. DRAW_DIST far) has faded into the distance:
+ * a soft curve for clear air, and real fog that closes in on foggy tracks */
+static int haze_at(int n)
+{
+    double f = (double)n / DRAW_DIST;
+    int h = (int)(f * f * g_rich->haze_max);
+    if (g_th->fog) {
+        double a = (n - g_th->fog * 0.35) / (g_th->fog * 0.65);
+        int fh = a <= 0 ? 0 : a >= 1 ? 256 : (int)(a * 256);
+        if (fh > h) h = fh;
+    }
+    return h;
+}
+
 static void sky_prepare(int skyline, uint32_t seed)
 {
     int x = 0, i;
@@ -190,10 +261,69 @@ static void sky_prepare(int skyline, uint32_t seed)
     g_seed = save;
 }
 
+/* the rich sky: a smooth gradient, the sun with a glow, the skyline hazed */
+static void draw_sky_rich(double bg_off, int horizon)
+{
+    int y, x;
+    const Rich *rc = g_rich;
+    for (y = 0; y < PX_H; y++) {
+        Color c;
+        if (y < horizon) {
+            double t = (double)y / (horizon > 1 ? horizon - 1 : 1) * 3;
+            int k = (int)t;
+            if (k > 2) k = 2;
+            c = pal_mix(rc->sky[k], rc->sky[k + 1], (int)((t - k) * 256));
+        } else c = pal_mix(rc->ground[0], rc->haze, rc->haze_max);
+        gfx_hline(y, 0, PX_W - 1, c);
+    }
+    if (g_th->sky_obj == SKY_SUN) {
+        int r = 7, cx = 40 - (int)(bg_off * 0.15) % 20, cy = horizon - 4;
+        for (y = -r - 5; y < 0 + 6 && cy + y < horizon; y++)       /* the glow */
+            for (x = -r * 2 - 10; x <= r * 2 + 10; x++) {
+                double d = sqrt((double)(x * x) / 4 + y * y);
+                if (cy + y < 0 || cx + x < 0 || cx + x >= PX_W || d <= r || d > r + 6) continue;
+                g_px[cy + y][cx + x] = pal_mix(g_px[cy + y][cx + x], rc->glow, (int)((r + 6 - d) * 22));
+            }
+        for (y = -r; y <= r; y++) {
+            int yy = cy + y, half;
+            if (yy >= horizon) break;
+            if (y > 0 && (y % 3) == 1) continue;           /* the striped lower half */
+            half = (int)sqrt((double)(r * r - y * y)) * 2;
+            gfx_hline(yy, cx - half, cx + half, pal_mix(rc->sun_hi, rc->sun_lo, (y + r) * 256 / (2 * r)));
+        }
+    } else if (g_th->sky_obj == SKY_MOON) {
+        int cx = 62 - (int)(bg_off * 0.1) % 10, cy = 4;
+        for (y = -6; y <= 6; y++)
+            for (x = -12; x <= 12; x++) {
+                double d = sqrt((double)(x * x) / 4 + y * y);
+                if (cy + y < 0 || cy + y >= horizon || cx + x < 0 || cx + x >= PX_W || d <= 3 || d > 6) continue;
+                g_px[cy + y][cx + x] = pal_mix(g_px[cy + y][cx + x], rc->glow, (int)((6 - d) * 40));
+            }
+        for (y = -3; y <= 3; y++) {
+            int half = (int)sqrt((double)(9 - y * y)) * 2;
+            gfx_hline(cy + y, cx - half, cx + half, rc->sun_hi);
+            gfx_hline(cy + y, cx + half - 2, cx + half, rc->sun_lo);
+        }
+    }
+    if (g_th->skyline != LINE_NONE) {
+        int off = (int)floor(bg_off);
+        Color line = pal_mix(rc->line_c, rc->haze, 90);
+        for (x = 0; x < PX_W; x++) {
+            int col = ((x + off) % SKY_W + SKY_W) % SKY_W, h = g_sl_h[col], r;
+            for (r = 1; r <= h; r++) {
+                int yy = horizon - r;
+                if (yy < 0) break;
+                gfx_plot(x, yy, (g_sl_lit[col] >> r) & 1 ? rc->line_lit : line);
+            }
+        }
+    }
+}
+
 static void draw_sky(double bg_off, int horizon)
 {
     int y, x, k;
     int band = horizon / 4 > 0 ? horizon / 4 : 1;
+    if (rich()) { draw_sky_rich(bg_off, horizon); return; }
     for (y = 0; y < PX_H; y++) {
         uint8_t c;
         if (y < horizon) { k = y / band; if (k > 3) k = 3; c = g_th->sky[k]; }
@@ -282,6 +412,36 @@ static void draw_road(double cam_z, double px, int lanes)
         p->valid = 1;
 
         band = (idx / 3) & 1;
+        if (rich()) {                                   /* every color fades into the distance */
+            int h = haze_at(n);
+            const Rich *rc = g_rich;
+            Color gc = pal_mix(rc->ground[g_low_detail ? 0 : band], rc->haze, h), rdc = pal_mix(rc->road[band], rc->haze, h);
+            Color rm = pal_mix(rc->rumble[band], rc->haze, h), ln = pal_mix(rc->lane, rc->haze, h);
+            y_top = (int)ceil(y2);
+            y_bot = (int)ceil(y1) - 1;
+            if (y_bot >= maxy) y_bot = maxy - 1;
+            for (r = y_top < 0 ? 0 : y_top; r <= y_bot; r++) {
+                double t = (y1 - y2) > 0.0001 ? (r - y2) / (y1 - y2) : 1;
+                double cx = x2 + (x1 - x2) * t, s = s2 + (s1 - s2) * t;
+                double w = s * ROAD_W * KX, rw = w / 7 + 0.5;
+                int l = (int)floor(cx - w), rr = (int)floor(cx + w), lane;
+                gfx_hline(r, 0, PX_W - 1, gc);
+                if (h < 250) {
+                    gfx_hline(r, (int)floor(cx - w - rw), l - 1, rm);
+                    gfx_hline(r, rr + 1, (int)floor(cx + w + rw), rm);
+                }
+                gfx_hline(r, l, rr, rdc);
+                if (h < 250 && band == 0 && w > 11) {
+                    int lw = (int)(w / 40);
+                    for (lane = 1; lane < lanes; lane++) {
+                        int lx = (int)floor(cx - w + 2 * w * lane / lanes);
+                        gfx_hline(r, lx - lw / 2, lx + lw / 2, ln);
+                    }
+                }
+            }
+            if (y_top < maxy) maxy = y_top < 0 ? 0 : y_top;
+            continue;
+        }
         y_top = (int)ceil(y2);
         y_bot = (int)ceil(y1) - 1;
         if (y_bot >= maxy) y_bot = maxy - 1;
@@ -451,6 +611,7 @@ static void setup(int track, int mode, Profile *p, RaceResult *res)
     R.track = track; R.mode = mode; R.ti = &g_tracks[track]; R.lanes = R.ti->lanes;
     R.prof = p; R.car = &g_cars[p->car]; R.res = res;
     g_th = &g_themes[R.ti->theme];
+    g_rich = &RICH[R.ti->theme];
     track_build(track);
     sky_prepare(g_th->skyline, 1234u + (uint32_t)track);
     g_seed = (uint32_t)term_now() ^ (uint32_t)(track * 7919);
@@ -537,8 +698,13 @@ static void draw_world(double cam_z, int with_player)
     for (n = DRAW_DIST - 1; n >= 0; n--) {
         Proj *p = &g_proj[n];
         const Segment *sg = &g_seg[p->idx];
-        int fogged = g_th->fog && n > g_th->fog, side;
+        int fogged = g_th->fog && n > g_th->fog, side, rh = rich();
         if (!p->valid && !(n + 1 < DRAW_DIST && g_proj[n + 1].valid)) continue;
+        if (rh) {                                       /* sprites fade with the road */
+            int h = haze_at(n);
+            gfx_set_haze(g_rich->haze, h);
+            fogged = h >= 250;
+        }
         if (p->valid && (R.prof == NULL || R.prof->detail || n < 60)) {
             for (side = 0; side < 2; side++) {
                 int sp = sg->spr[side], w;
@@ -548,7 +714,7 @@ static void draw_world(double cam_z, int with_player)
                 w = (int)(spr_world_w(sp) * p->s1 * KX + 0.5);
                 if (w < 1 || sx < -w || sx > PX_W + w) continue;
                 if (fogged) continue;
-                if (g_th->fog && n > g_th->fog / 2) gfx_sprite_mono(&g_sprites[sp], (int)sx, (int)p->y1, w, p->clip, g_th->fog_c);
+                if (!rh && g_th->fog && n > g_th->fog / 2) gfx_sprite_mono(&g_sprites[sp], (int)sx, (int)p->y1, w, p->clip, g_th->fog_c);
                 else gfx_sprite(&g_sprites[sp], (int)sx, (int)p->y1, w, p->clip, 0, 0, 0);
             }
         }
@@ -576,7 +742,7 @@ static void draw_world(double cam_z, int with_player)
             double sx, sy, sc; int clip, nn, w;
             if (!place(cam_z, c->dist, c->x, &sx, &sy, &sc, &clip, &nn) || nn != n) continue;
             w = (int)((c->truck ? 850 : CAR_WORLD_W) * sc * KX + 0.5);
-            if (fogged) { gfx_vehicle(c->truck, (int)floor(sx + 0.5), (int)floor(sy + 0.5), w, clip, 0, 0, 0, 1, g_th->fog_c); continue; }
+            if (fogged) { if (!rh) gfx_vehicle(c->truck, (int)floor(sx + 0.5), (int)floor(sy + 0.5), w, clip, 0, 0, 0, 1, g_th->fog_c); continue; }
             if (c->spin > 0 && ((int)(c->spin * 10)) % 2) sx += 1;
             gfx_vehicle(c->truck, (int)floor(sx + 0.5), (int)floor(sy + 0.5), w, clip, c->c1, c->c2, c->c3, 0, 0);
         }
@@ -597,10 +763,14 @@ static void draw_world(double cam_z, int with_player)
         }
     }
 
+    gfx_set_haze(0, 0);
     if (g_th->rain && (R.prof == NULL || R.prof->detail)) {      /* rain streaks */
         for (i = 0; i < 26; i++) {
             int x = (int)(rnd() % PX_W), y = (int)(rnd() % (PX_H - 2));
-            gfx_plot(x, y, LBLUE); gfx_plot(x, y + 1, BLUE);
+            if (rich()) {                               /* see-through */
+                g_px[y][x] = pal_mix(g_px[y][x], TC(200, 215, 240), 120);
+                g_px[y + 1][x] = pal_mix(g_px[y + 1][x], TC(150, 170, 210), 80);
+            } else { gfx_plot(x, y, LBLUE); gfx_plot(x, y + 1, BLUE); }
         }
     }
 
@@ -632,6 +802,14 @@ static void bar(int x, int y, int width, double frac, uint8_t on, uint8_t off)
     int i, n = (int)(frac * width + 0.5);
     if (n < 0) n = 0;
     if (n > width) n = width;
+    if (term_24bit()) {                                 /* a lit gradient, a dim track */
+        Color base = pal_rgb(on & 15);
+        for (i = 0; i < width; i++)
+            if (i < n) scr_putc2(x + i, y, 0xDB, pal_light(base, width > 1 ? -110 + i * 150 / (width - 1) : 0), BLACK);
+            else scr_putc2(x + i, y, 0xB0, TC(70, 72, 80), BLACK);
+        (void)off;
+        return;
+    }
     for (i = 0; i < width; i++) scr_putc(x + i, y, i < n ? 0xDB : 0xB0, i < n ? on : off);
 }
 
@@ -1141,6 +1319,12 @@ static int read_keys(int racing)
             if (R.boost_t <= 0 && R.nitro >= 15 && R.wreck_t <= 0) { R.boost_t = 1.8; R.res->boosts++; }
         }
         else if (k == 'P') { if (pause_race()) return 1; }
+        else if (k == 'V') {                         /* 16 / 256 / 24-bit color */
+            int c = caps_next_color();
+            if (R.prof) R.prof->colors = c;
+            caps_set_color(c);
+            hud_msg(c == COLOR_24BIT ? "24-bit color" : c == COLOR_256 ? "256 colors" : "16 colors", ATTR(LCYAN, BLACK));
+        }
         else if (k == 'Q' || k == KEY_ESC) { if (ask_quit()) return 1; }
     }
     return 0;
@@ -1255,6 +1439,7 @@ void race_preview(int track, double z, int with_cars)
     R.prof = &dummy;
     dummy.detail = 1;
     g_th = &g_themes[R.ti->theme];
+    g_rich = &RICH[R.ti->theme];
     track_build(track);
     sky_prepare(g_th->skyline, 1234u + (uint32_t)track);
     g_ncar = 0; g_nitem = 0;

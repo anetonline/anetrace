@@ -22,8 +22,10 @@ CMakeFiles/anetrace.dir/src/race.c.o: \
  /storage/temp/repos/anetrace-src/anetrace/src/track.h \
  /storage/temp/repos/anetrace-src/anetrace/src/gfx.h \
  /storage/temp/repos/anetrace-src/anetrace/src/term.h \
+ /usr/lib/gcc/x86_64-linux-gnu/13/include/stddef.h \
  /storage/temp/repos/anetrace-src/anetrace/third_party/OpenDoors/include/OpenDoor.h \
- /usr/lib/gcc/x86_64-linux-gnu/13/include/stddef.h /usr/include/math.h \
+ /storage/temp/repos/anetrace-src/anetrace/src/caps.h \
+ /storage/temp/repos/anetrace-src/anetrace/src/pal.h /usr/include/math.h \
  /usr/include/x86_64-linux-gnu/bits/math-vector.h \
  /usr/include/x86_64-linux-gnu/bits/libm-simd-decl-stubs.h \
  /usr/include/x86_64-linux-gnu/bits/floatn.h \

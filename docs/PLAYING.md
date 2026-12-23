@@ -97,8 +97,24 @@ circuit, the best score on a highway. If your BBS shares scores, press
 **I** there for the InterBBS boards: career points and the best Highway Run
 score, against racers on other BBSes.
 
+## Options and colors
+
+Press **O** on the title screen for Options. The top line names your
+terminal and what it can show.
+
+- **Detail**: FULL, or LOW (no ground stripes, rain or distant scenery). Low
+  sends less data and looks a little plainer.
+- **Colors**: Auto, 16, 256 or 24-bit. With 256 or 24-bit colors every track
+  gets its own palette: smooth skies and sunsets, a glowing sun, real fog
+  that rolls in, and a haze that fades the road, the scenery and the cars
+  ahead into the distance. *Auto* uses the most your terminal says it can
+  show: 24-bit for SyncTERM in its graphical modes and terminals known for
+  it, 256 for other modern terminals, 16 for everything else.
+
+Press **V** on the title screen or during a race to switch between 16, 256
+and 24-bit color; the game remembers your choice.
+
 ## Slow connection?
 
-Press **O** on the title screen to switch to low detail (no ground
-stripes, rain or distant scenery). It sends less data and looks a little
-plainer. Press O again to switch back.
+Choose LOW detail and 16 colors. 24-bit color sends about twice as much as
+16 colors during a race.

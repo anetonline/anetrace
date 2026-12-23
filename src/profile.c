@@ -229,6 +229,7 @@ void profile_load(const char *name, long user_num, Profile *p)
         else if (!strcmp(line, "achieved")) p->achieved = (unsigned)strtoul(v, NULL, 10);
         else if (!strcmp(line, "daily_done")) p->daily_done = atol(v);
         else if (!strcmp(line, "detail")) p->detail = atoi(v);
+        else if (!strcmp(line, "colors")) p->colors = atoi(v);
         else if (!strcmp(line, "imported")) p->imported = atoi(v);
         else if (!strncmp(line, "best.", 5)) {
             int t = track_find(line + 5);
@@ -260,8 +261,8 @@ void profile_save(const Profile *p)
             p->perks[4], p->perks[5], p->cash, p->car, p->owned);
     fprintf(f, "races=%ld\nwins=%ld\npodiums=%ld\ncareer=%ld\nshots=%ld\nhits=%ld\npasses=%ld\nwrecks=%ld\n",
             p->races, p->wins, p->podiums, p->career, p->shots, p->hits, p->passes, p->wrecks);
-    fprintf(f, "raced=%u\nachieved=%u\ndaily_done=%ld\ndetail=%d\nimported=%d\n",
-            p->raced, p->achieved, p->daily_done, p->detail, p->imported);
+    fprintf(f, "raced=%u\nachieved=%u\ndaily_done=%ld\ndetail=%d\nimported=%d\ncolors=%d\n",
+            p->raced, p->achieved, p->daily_done, p->detail, p->imported, p->colors >= 0 && p->colors <= 3 ? p->colors : 0);
     for (t = 0; t < TRACK_COUNT; t++)
         if (p->best_time[t] || p->best_lap[t] || p->best_score[t])
             fprintf(f, "best.%s=%ld %ld %ld\n", g_tracks[t].id, p->best_time[t], p->best_lap[t], p->best_score[t]);

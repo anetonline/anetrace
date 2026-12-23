@@ -19,7 +19,9 @@ CMakeFiles/anetrace.dir/src/gfx.c.o: \
  /usr/include/x86_64-linux-gnu/bits/stdint-uintn.h \
  /usr/include/x86_64-linux-gnu/bits/stdint-least.h \
  /storage/temp/repos/anetrace-src/anetrace/src/term.h \
- /usr/include/string.h /usr/lib/gcc/x86_64-linux-gnu/13/include/stddef.h \
+ /usr/lib/gcc/x86_64-linux-gnu/13/include/stddef.h \
+ /storage/temp/repos/anetrace-src/anetrace/src/pal.h \
+ /usr/include/string.h \
  /usr/include/x86_64-linux-gnu/bits/types/locale_t.h \
  /usr/include/x86_64-linux-gnu/bits/types/__locale_t.h \
  /usr/include/strings.h \

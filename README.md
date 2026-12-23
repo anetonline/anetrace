@@ -1,4 +1,4 @@
-# ANetRACE 2.1
+# ANetRACE 2.2
 
 A pseudo-3D racing door game for BBS systems, by StingRay of A-Net Online BBS.
 
@@ -7,7 +7,8 @@ native C door, built on OpenDoors. It runs on any BBS that writes a
 DOOR32.SYS (or another standard drop file), on Linux, Raspberry Pi and Windows.
 
 - A real behind-the-car road: bends, hills, rumble strips, scenery, sunsets,
-  skylines, fog and rain, drawn in CP437 half-blocks at 12.5 frames a second.
+  skylines, fog and rain, drawn in CP437 half-blocks at 12.5 frames a second,
+  in 16, 256 or 24-bit color.
 - **Grand Prix** against 7 named rivals, **Time Trial** against your own
   ghost, and **Highway Run** against the clock through traffic.
 - 8 tracks across 8 themes, from Neon Loop to The Mainframe, where The
@@ -30,6 +31,32 @@ or larger terminal.
 
 ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
 `docs/OPENDOORS-LICENSE.txt` in the release archives.
+
+## What's new in 2.2.0
+
+- **256-color and 24-bit color.** Every track has its own palette: a
+  synthwave dusk on the Neon tracks, a burning desert sunset, a moonlit
+  forest, wet nights, blue sky and green phosphor. Smooth sky gradients, a
+  glowing sun, fog that rolls in instead of a hard wall, and a distance haze
+  that fades the road, scenery and cars ahead toward the horizon. Sprites
+  get a softer, richer palette; rain is see-through. The 16-color look is
+  unchanged.
+- **Options screen** (O on the title): it names your terminal, and holds
+  Detail and the new **Colors** setting (Auto / 16 / 256 / 24-bit), kept per
+  player. **V** switches colors on the title screen and during a race.
+- **Your terminal is asked what it is.** SyncTERM is named with its version
+  and gets bright backgrounds (better colors even in 16-color mode); modern
+  terminals are named from their replies. A terminal that answers nothing
+  is sent nothing else, and terminal replies can no longer turn into stray
+  keypresses.
+- **Starts in its own folder.** A BBS that starts the door from its own
+  folder (Mystic) no longer splits the door's files: unless the folder
+  already holds the door's data, the door moves into its program's folder.
+- The fixed-up DOOR32.SYS copy now lives in a private temporary folder and
+  is always removed.
+- **OpenDoors updated** to the current RealDeuce/OpenDoors (6.4.0 and
+  later). It fixes the telnet Enter key itself, so the door no longer patches
+  OpenDoors, and adds DOORDROP.INI and BBSDEV.DRP drop files.
 
 ## What's new in 2.1.4
 

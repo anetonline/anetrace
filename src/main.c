@@ -10,21 +10,26 @@
 #include "profile.h"
 #include "race.h"
 #include "ibbs.h"
+#include "caps.h"
+#include "pal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
+#include <windows.h>
 #include <direct.h>
 #include <process.h>
+#include <io.h>
 #define getpid _getpid
 #define strcasecmp _stricmp
 #else
 #include <strings.h>
 #include <sys/stat.h>
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
-#define ANETRACE_VERSION "2.1.4"
+#define ANETRACE_VERSION "2.2.0"
 #define MENU_IDLE_MS     (5 * 60 * 1000)
 
 static Profile g_prof;
@@ -38,7 +43,19 @@ static int     g_have_prof = 0;
  * 2. On Windows, comm type 0 still carries a baud rate, which makes
  *    OpenDoors try a serial port; line 3 becomes 0.
  * A real handle is never touched; OpenDoors gets a copy, not the BBS's file. */
-static char g_fixed_drop[64];
+static char g_fixed_drop[128];
+#ifndef _WIN32
+static char g_drop_dir[64];
+#endif
+
+/* the private copy goes as soon as OpenDoors has read it, and on any exit */
+static void drop_cleanup(void)
+{
+    if (g_fixed_drop[0]) { remove(g_fixed_drop); g_fixed_drop[0] = 0; }
+#ifndef _WIN32
+    if (g_drop_dir[0]) { rmdir(g_drop_dir); g_drop_dir[0] = 0; }
+#endif
+}
 
 /* Only a file named *door32.sys is ever rewritten: a DOOR.SYS starts with
    "COM0:", which also reads as 0, and turning it into a DOOR32.SYS copy
@@ -56,7 +73,7 @@ static void fix_drop_file(int argc, char *argv[])
         if (strcasecmp(argv[i], "-D") == 0 || strcasecmp(argv[i], "-DROPFILE") == 0) {
             FILE *in = fopen(argv[i + 1], "r"), *out;
             char line[256], l1[64] = "", l2[64] = "";
-            int n = 0, neg, local_win = 0;
+            int n = 0, neg, local_win = 0, ok;
             if (!in) return;
             if (!is_door32(argv[i + 1])) { fclose(in); return; }
             if (!fgets(l1, sizeof l1, in) || !fgets(l2, sizeof l2, in)) { fclose(in); return; }
@@ -68,22 +85,118 @@ static void fix_drop_file(int argc, char *argv[])
             rewind(in);
 #ifdef _WIN32
             snprintf(g_fixed_drop, sizeof g_fixed_drop, "od%ddoor32.sys", (int)getpid());
-#else
-            snprintf(g_fixed_drop, sizeof g_fixed_drop, "/tmp/od%ddoor32.sys", (int)getpid());
-#endif
             out = fopen(g_fixed_drop, "w");
-            if (!out) { fclose(in); g_fixed_drop[0] = '\0'; return; }
+#else
+            /* a private folder and a file that must not exist yet: nothing
+             * another account put in /tmp can be followed or read */
+            strcpy(g_drop_dir, "/tmp/anetrace-drop-XXXXXX");
+            if (!mkdtemp(g_drop_dir)) { fclose(in); g_drop_dir[0] = 0; return; }
+            snprintf(g_fixed_drop, sizeof g_fixed_drop, "%s/door32.sys", g_drop_dir);
+            {
+                int fd = open(g_fixed_drop, O_WRONLY | O_CREAT | O_EXCL, 0600);
+                out = fd < 0 ? NULL : fdopen(fd, "w");
+                if (fd >= 0 && !out) close(fd);
+            }
+#endif
+            atexit(drop_cleanup);
+            if (!out) { fclose(in); drop_cleanup(); return; }
             while (fgets(line, sizeof line, in)) {
                 n++;
                 if (n <= 2) fputs(neg ? "0\n" : line, out);
                 else if (n == 3 && local_win) fputs("0\n", out);
                 else fputs(line, out);
             }
-            fclose(in); fclose(out);
+            ok = !ferror(in) && !ferror(out);
+            fclose(in);
+            if (fclose(out)) ok = 0;
+            if (!ok) { drop_cleanup(); return; }
             argv[i + 1] = g_fixed_drop;
             return;
         }
     }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Start in the door's own folder                                     */
+/* ------------------------------------------------------------------ */
+/* Every file the door keeps (data/, hub/sync.json) is relative to the
+ * working directory.  Synchronet starts a door in its own folder, but Mystic
+ * and some others start it in the BBS's folder.  Unless the working folder
+ * already holds the door's files (data/players, hub/sync.json) or its
+ * program, move to the program's folder, first making the drop-file path
+ * (and OpenDoors' DOORDROP_INI / BBSDEV_DRP) absolute so they still point at
+ * the right files. */
+static int exists(const char *p)
+{
+#ifdef _WIN32
+    return _access(p, 0) == 0;
+#else
+    return access(p, F_OK) == 0;
+#endif
+}
+
+static char g_abs_path[3][1100];
+
+static const char *absolute(const char *path, int slot)
+{
+#ifdef _WIN32
+    if (!_fullpath(g_abs_path[slot], path, sizeof g_abs_path[slot])) return path;
+    return g_abs_path[slot];
+#else
+    char cwd[512];
+    if (path[0] == '/' || !getcwd(cwd, sizeof cwd) || strlen(cwd) + strlen(path) + 2 > sizeof g_abs_path[slot]) return path;
+    snprintf(g_abs_path[slot], sizeof g_abs_path[slot], "%s/%s", cwd, path);
+    return g_abs_path[slot];
+#endif
+}
+
+static void absolute_env(const char *var, int slot)
+{
+    const char *v = getenv(var);
+    if (!v || !*v) return;
+    v = absolute(v, slot);
+#ifdef _WIN32
+    {
+        static char kv[2][1200];
+        snprintf(kv[slot - 1], sizeof kv[0], "%s=%s", var, v);
+        _putenv(kv[slot - 1]);
+    }
+#else
+    setenv(var, v, 1);
+#endif
+}
+
+static void go_home(int argc, char *argv[])
+{
+    char exe[1024], *slash;
+    int i;
+    if (exists("hub/sync.json") || exists("data/players")) return;
+#ifdef _WIN32
+    {
+        DWORD n = GetModuleFileNameA(NULL, exe, sizeof exe);
+        if (n == 0 || n >= sizeof exe) return;
+        slash = strrchr(exe, '\\');
+        if (!slash) slash = strrchr(exe, '/');
+    }
+#else
+    {
+        ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+        if (n <= 0) return;
+        exe[n] = 0;
+        slash = strrchr(exe, '/');
+    }
+#endif
+    if (!slash || exists(slash + 1)) return;           /* already in the program's folder */
+    slash[slash == exe ? 1 : 0] = 0;
+    for (i = 1; i < argc - 1; i++)
+        if (strcasecmp(argv[i], "-D") == 0 || strcasecmp(argv[i], "-DROPFILE") == 0) { argv[i + 1] = (char *)absolute(argv[i + 1], 0); break; }
+    absolute_env("DOORDROP_INI", 1);
+    absolute_env("BBSDEV_DRP", 2);
+#ifdef _WIN32
+    if (_chdir(exe) != 0) return;
+#else
+    if (chdir(exe) != 0) return;
+#endif
 }
 
 /* ------------------------------------------------------------------ */
@@ -224,7 +337,9 @@ static const char *const HELP[] = {
     "Each day brings one challenge with a big reward. Leaders keeps the best",
     "time on every circuit and the best score on every highway.",
     "",
-    "Slow connection? Press \x02O\x03 on the title screen for low detail.",
+    "Options (\x02O\x03 on the title screen): detail, and colors - 16, 256 or",
+    "24-bit. \x02V\x03 switches colors on the title screen and during a race.",
+    "Slow connection? Low detail and 16 colors send the least.",
 };
 
 static void show_help(void)
@@ -708,6 +823,42 @@ static void show_daily(void)
 }
 
 /* ------------------------------------------------------------------ */
+/*  Options                                                            */
+/* ------------------------------------------------------------------ */
+static void show_options(void)
+{
+    for (;;) {
+        int k;
+        frame("Options");
+        scr_put(3, 4, "Your terminal:", ATTR(DGRAY, BLACK));
+        scr_printf(18, 4, ATTR(LCYAN, BLACK), "%.60s", caps_describe());
+        key_label(5, 7, "[D]etail", 0);
+        scr_printf(20, 7, ATTR(WHITE, BLACK), "%s", g_prof.detail ? "FULL scenery and weather" : "LOW (less data, for slow links)");
+        key_label(5, 9, "[C]olors", 0);
+        scr_printf(20, 9, ATTR(WHITE, BLACK), "%s", caps_color_name(g_prof.colors));
+        if (term_24bit()) {                               /* a taste of it */
+            int i;
+            for (i = 0; i < 24; i++) scr_putc2(46 + i, 9, 0xDD, pal_hsv(i * 15, 220, 255), pal_hsv(i * 15 + 7, 220, 255));
+        } else if (term_256()) {
+            int i;
+            for (i = 0; i < 24; i++) scr_putc2(46 + i, 9, 0xDB, PAL_HUE[i], BLACK);
+        }
+        scr_put(5, 12, "Colors: Auto uses the most your terminal says it can show.", ATTR(DGRAY, BLACK));
+        scr_put(5, 13, "256 and 24-bit give smooth skies, real fog and distance haze.", ATTR(DGRAY, BLACK));
+        scr_put(5, 14, "V switches 16 / 256 / 24-bit on the title screen and in a race.", ATTR(DGRAY, BLACK));
+        scr_put(5, 16, "On a slow connection, LOW detail and 16 colors send the least.", ATTR(DGRAY, BLACK));
+        footer("[D] detail   [C] colors   [Q] back");
+        scr_flush();
+        k = wait_key(MENU_IDLE_MS);
+        if (k == 'D') g_prof.detail = !g_prof.detail;
+        else if (k == 'C') { g_prof.colors = (g_prof.colors + 1) % NCOLOR_PREFS; caps_set_color(g_prof.colors); }
+        else if (k == 'V') { g_prof.colors = caps_next_color(); caps_set_color(g_prof.colors); }
+        else break;
+    }
+    profile_save(&g_prof);
+}
+
+/* ------------------------------------------------------------------ */
 /*  Main loop                                                          */
 /* ------------------------------------------------------------------ */
 static void title_loop(void)
@@ -731,14 +882,11 @@ static void title_loop(void)
             case 'D': pick = M_DAILY; break;
             case 'H': case '?': pick = M_HELP; break;
             case 'Q': case KEY_ESC: pick = M_QUIT; break;
-            case 'O':                                     /* detail toggle */
-                g_prof.detail = !g_prof.detail;
+            case 'O': show_options(); continue;
+            case 'V':                                     /* the next color depth */
+                g_prof.colors = caps_next_color();
+                caps_set_color(g_prof.colors);
                 profile_save(&g_prof);
-                frame("Options");
-                scr_printf(3, 5, ATTR(WHITE, BLACK), "Scenery and weather detail: %s", g_prof.detail ? "FULL" : "LOW (less data, for slow links)");
-                footer("Any key");
-                scr_flush();
-                (void)wait_key(5000);
                 continue;
         }
         if (pick < 0) continue;
@@ -779,12 +927,14 @@ static void before_exit(void)
 {
     if (g_have_prof) profile_save(&g_prof);
     ibbs_spawn_sync();                      /* send this visit's scores */
+    caps_stop();
     term_shutdown();
 }
 
 int main(int argc, char *argv[])
 {
     char name[40] = "Racer";
+    go_home(argc, argv);
 #ifdef _WIN32
     _mkdir("data");
 #else
@@ -803,7 +953,7 @@ int main(int argc, char *argv[])
     od_control.od_disable |= DIS_NAME_PROMPT | DIS_BPS_SETTING;
     snprintf(od_control.od_prog_name, sizeof od_control.od_prog_name, "ANetRACE");
     od_init();
-    if (g_fixed_drop[0]) remove(g_fixed_drop);
+    drop_cleanup();
     od_control.od_page_pausing = FALSE;
     od_set_statusline(STATUS_NONE);
     od_control.od_before_exit = before_exit;
@@ -821,6 +971,10 @@ int main(int argc, char *argv[])
     g_have_prof = 1;
     ibbs_spawn_sync();                      /* fresh InterBBS boards for this visit */
     term_init();
+    caps_detect();
+    caps_start();
+    if (g_prof.colors < 0 || g_prof.colors >= NCOLOR_PREFS) g_prof.colors = COLOR_AUTO;
+    caps_set_color(g_prof.colors);
     title_loop();
     if (term_online()) goodbye();
     od_exit(0, FALSE);
