@@ -1,1 +1,0 @@
-/usr/bin/cc -O3 -DNDEBUG CMakeFiles/anetrace.dir/src/main.c.o CMakeFiles/anetrace.dir/src/term.c.o CMakeFiles/anetrace.dir/src/gfx.c.o CMakeFiles/anetrace.dir/src/track.c.o CMakeFiles/anetrace.dir/src/race.c.o CMakeFiles/anetrace.dir/src/profile.c.o CMakeFiles/anetrace.dir/src/ibbs.c.o -o anetrace  -lm lib/libODoors.a 
