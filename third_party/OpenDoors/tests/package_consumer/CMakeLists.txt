@@ -15,7 +15,7 @@ if(NOT OPENDOORS_VARIANT STREQUAL "Shared" AND
         "OPENDOORS_VARIANT must be Shared, Static, or StaticMT")
 endif()
 
-find_package(OpenDoors 6.3 CONFIG REQUIRED COMPONENTS ${OPENDOORS_VARIANT})
+find_package(OpenDoors 6.4 CONFIG REQUIRED COMPONENTS ${OPENDOORS_VARIANT})
 
 add_executable(opendoors_package_consumer
     ../link_smoke.c

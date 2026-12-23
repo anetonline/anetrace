@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #define UT_CUSTOM_MOCK_od_set_attrib
 #define UT_CUSTOM_MOCK_od_disp_str
 static unsigned ut_attrib_calls, ut_display_calls, ut_callback_calls;
@@ -19,6 +20,7 @@ static void ODCALL ut_after_chat(void)
 static void ut_after_chat(void)
 #endif
 {
+   UT_FLUSHED();
    ++ut_callback_calls;
    UT_ASSERT(bShellChatActive);
 }

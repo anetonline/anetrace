@@ -1,0 +1,34 @@
+name: Set up MinGW
+description: Prepare the selected MSYS2 toolchain and a native Python test interpreter.
+inputs:
+  msystem:
+    description: MSYS2 environment
+    required: true
+outputs:
+  msys2-location:
+    description: Root of the installed MSYS2 environment
+    value: ${{ steps.msys2.outputs.msys2-location }}
+runs:
+  using: composite
+  steps:
+    # The i686 toolchain does not pull in Python. Keep MSYS2's isolated PATH
+    # and use the runner's interpreter for scripts, regardless of target ABI.
+    - name: Locate Windows Python
+      shell: python
+      run: |
+        import os
+        import sys
+        from pathlib import Path
+
+        with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+            print(f"MINGW_PYTHON={Path(sys.executable).as_posix()}", file=env)
+
+    - id: msys2
+      uses: msys2/setup-msys2@v2
+      with:
+        msystem: ${{ inputs.msystem }}
+        update: true
+        pacboy: >-
+          cmake:p
+          ninja:p
+          toolchain:p

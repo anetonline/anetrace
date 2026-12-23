@@ -6,13 +6,15 @@
 #define UT_CUSTOM_MOCK_st_time_utc_deadline_after_ms
 #define UT_CUSTOM_MOCK_ODBitmapTranslateEvent
 #define UT_CUSTOM_MOCK_ODInQueueResetLastActivity
-#define UT_CUSTOM_MOCK_od_kernel
+#define UT_CUSTOM_MOCK_ODBitmapServiceKernel
 
 static int ut_try, ut_wait, ut_clock_error;
 static tODMilliSec ut_timeout, ut_remaining, ut_slice;
 static enum st_console_event_type ut_event;
 static unsigned ut_kernel, ut_activity, ut_timer_starts;
 static BOOL ut_shutdown;
+static BOOL ut_due;
+static unsigned ut_tries;
 
 void utm_ODTimerStart(tODTimer *timer, tODMilliSec timeout)
 {
@@ -30,6 +32,7 @@ tODMilliSec utm_ODTimerLeft(tODTimer *timer)
 int utm_st_console_event_try(st_console_t *console, struct st_console_event *event)
 {
    int result = ut_try;
+   ++ut_tries;
    UT_ASSERT_EQ_PTR(LocalBitmap.console, console);
    event->type = ut_event;
    if(ut_try == 0)
@@ -68,8 +71,11 @@ void utm_ODInQueueResetLastActivity(tODInQueueHandle queue)
    ++ut_activity;
 }
 
-ODAPIDEF void ODCALL utm_od_kernel(void)
+static BOOL utm_ODBitmapServiceKernel(BOOL force)
 {
+   if(!force && !ut_due)
+      return TRUE;
+   ut_due = FALSE;
    ++ut_kernel;
    ut_remaining = 0;
    if(ut_shutdown)
@@ -79,10 +85,13 @@ ODAPIDEF void ODCALL utm_od_kernel(void)
       ut_try = 0;
       ut_event = ST_CONSOLE_EVENT_CLOSE;
    }
+   return LocalBitmap.console != NULL;
 }
 
 static void resets_wait_fixture(void)
 {
+   ut_due = FALSE;
+   ut_tries = 0;
    LocalBitmap.console = (st_console_t *)1;
    LocalBitmap.close_requested = FALSE;
    od_control.baud = 0;
@@ -126,6 +135,30 @@ static void operator_input_keeps_the_callers_inactivity_timer(void)
    UT_ASSERT_EQ_INT(OD_BITMAP_OK, utt_od_local_bitmap_wait(&LocalBitmap, &event, 0));
    UT_ASSERT_EQ_INT(OD_BITMAP_CHARACTER, event.type);
    UT_ASSERT_EQ_UINT(0, ut_activity);
+}
+
+static void busy_remote_window_stops_before_reading_after_expiry(void)
+{
+   tODBitmapEvent event;
+   unsigned i;
+   resets_wait_fixture();
+   od_control.baud = 38400;
+   ut_event = ST_CONSOLE_EVENT_MOUSE;
+   for(i = 0; i < 5; ++i)
+   {
+      ut_try = 0;
+      ut_due = i == 2;
+      UT_ASSERT_EQ_INT(OD_BITMAP_OK, utt_od_local_bitmap_wait(
+         &LocalBitmap, &event, i % 2 ? 0 : ut_timeout));
+   }
+   UT_ASSERT_EQ_UINT(1, ut_kernel);
+   UT_ASSERT_EQ_UINT(0, ut_activity);
+   ut_due = ut_shutdown = TRUE;
+   ut_try = 0;
+   UT_ASSERT_EQ_INT(OD_BITMAP_ERROR,
+      utt_od_local_bitmap_wait(&LocalBitmap, &event, 0));
+   UT_ASSERT_EQ_UINT(2, ut_kernel);
+   UT_ASSERT_EQ_UINT(5, ut_tries);
 }
 
 static void bounds_a_finite_wait_and_reports_clock_failure(void)
@@ -186,6 +219,7 @@ static const UTTestCase ut_cases[] = {
 #if defined(OD_UNIX_LOCAL_DISPLAY) || defined(OD_WINDOWS_LOCAL_DISPLAY)
    {"polling", polls_and_discards_events_without_a_bitmap_representation},
    {"caller inactivity", operator_input_keeps_the_callers_inactivity_timer},
+   {"busy remote window", busy_remote_window_stops_before_reading_after_expiry},
    {"finite waits", bounds_a_finite_wait_and_reports_clock_failure},
    {"window and door shutdown", waits_indefinitely_until_close_or_door_shutdown}
 #endif

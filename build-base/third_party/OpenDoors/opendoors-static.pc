@@ -1,0 +1,10 @@
+prefix=${pcfiledir}/../../
+exec_prefix=${prefix}
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: OpenDoors-Static
+Description: OpenDoors static library
+Version: 6.3.0
+Libs: -L${libdir} -lODoors
+Cflags: -I${includedir}

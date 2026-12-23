@@ -1,12 +1,12 @@
 ; SPDX-License-Identifier: LGPL-2.0-or-later
 ; OpenDoors 32-bit MinGW DLL exports. Keep existing ordinals stable and append
 ; new exports after ordinal 73.
-LIBRARY ODOORS63
-VERSION 6.3
+LIBRARY ODOORS64
+VERSION 6.4
 EXPORTS
-   ODConfigInit=ODConfigInit@0 @1
-   ODLogEnable=ODLogEnable@0 @2
-   ODMPSEnable=ODMPSEnable@0 @3
+   ODConfigInit=ODConfigInit @1
+   ODLogEnable=ODLogEnable @2
+   ODMPSEnable=ODMPSEnable @3
    od_add_personality=od_add_personality@16 @4
    od_autodetect=od_autodetect@4 @5
    od_carrier=od_carrier@0 @6
@@ -63,10 +63,10 @@ EXPORTS
    od_split_cmd_line=od_split_cmd_line@8 @57
    od_window_create=od_window_create@36 @58
    od_window_remove=od_window_remove@4 @59
-   pdef_opendoors=pdef_opendoors@4 @60
-   pdef_pcboard=pdef_pcboard@4 @61
-   pdef_ra=pdef_ra@4 @62
-   pdef_wildcat=pdef_wildcat@4 @63
+   pdef_opendoors=pdef_opendoors @60
+   pdef_pcboard=pdef_pcboard @61
+   pdef_ra=pdef_ra @62
+   pdef_wildcat=pdef_wildcat @63
    od_restore_screen_ex=od_restore_screen_ex@8 @64
    od_save_screen_ex=od_save_screen_ex@8 @65
    od_save_screen_size=od_save_screen_size@0 @66
@@ -81,7 +81,7 @@ EXPORTS
    od_reserve_wait=od_reserve_wait@4 @76
    od_reserve_wait_until=od_reserve_wait_until@8 @77
    od_reserve_end=od_reserve_end@0 @78
-   pdef_od_onerow=pdef_od_onerow@4 @79
+   pdef_od_onerow=pdef_od_onerow @79
    od_get_user_id=od_get_user_id@0 @80
    od_local_display_is_tty=od_local_display_is_tty@0 @81
    od_local_bitmap_open=od_local_bitmap_open@8 @82
@@ -89,3 +89,13 @@ EXPORTS
    od_local_bitmap_wait=od_local_bitmap_wait@12 @84
    od_local_bitmap_close=od_local_bitmap_close@4 @85
    od_local_bitmap_set_pointer_visible=od_local_bitmap_set_pointer_visible@8 @86
+   od_send=od_send@16 @87
+   od_reset_inactivity=od_reset_inactivity@0 @88
+   od_enable_unsolicited_output=od_enable_unsolicited_output@4 @89
+   od_set_telnet_binary_fallback=od_set_telnet_binary_fallback@8 @90
+   od_get_telnet_binary=od_get_telnet_binary@12 @91
+   od_unicode_to_cp437=od_unicode_to_cp437@4 @92
+   od_cp437_to_unicode=od_cp437_to_unicode@4 @93
+   od_utf8_to_cp437=od_utf8_to_cp437@16 @94
+   od_cp437_to_utf8=od_cp437_to_utf8@12 @95
+   od_set_input_utf8=od_set_input_utf8@4 @96

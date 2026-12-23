@@ -10,8 +10,10 @@ underlying integer representations overlap.
 ### `EVENT_CHARACTER`
 
 [`tODInputEvent.EventType`](../types.md#eventtype) has this value when
-[`od_get_input()`](../api/od_get_input.md) returns an ordinary input byte.
-`chKeyPress` contains that byte and `bFromRemote` identifies its source.
+[`od_get_input()`](../api/od_get_input.md) returns a character.
+`chKeyPress` contains the byte for byte input. With
+[`GETIN_UNICODE`](#getin_unicode), read `dwCodePoint` for the full character.
+`bFromRemote` identifies its source.
 
 “Character” does not imply printable ASCII. Control characters, Escape when it
 is not translated as part of a longer key sequence, and bytes with the high bit
@@ -60,12 +62,39 @@ queue, or local/remote origin reporting. It changes key interpretation only.
 
 ### `GETIN_RAWCTRL`
 
-Continue to translate terminal escape sequences into `OD_KEY_*` events, but do
-not map established single-byte control-key alternatives into those extended
-keys. The original control byte is returned as `EVENT_CHARACTER`.
+Translate terminal escape sequences into `OD_KEY_*` events while preserving
+the Ctrl-letter shortcuts as character bytes. Remote DEL (`0x7f`) still
+maps to `OD_KEY_DELETE`. Use [`GETIN_RAW`](#getin_raw) to receive it literally.
 
 This setting is useful when Ctrl-letter input is meaningful to the door while
 cursor and function keys should still be portable across terminals.
+
+### `GETIN_UTF8`
+
+On a UTF-8 connection, [`od_get_input()`](../api/od_get_input.md) and
+[`od_get_input_until()`](../api/od_get_input_until.md) return individual
+remote UTF-8 bytes while still recognizing terminal key sequences. Combine
+this flag with [`GETIN_RAWCTRL`](#getin_rawctrl) to preserve control bytes.
+CP437 connections and local keys retain their byte values. It has no
+additional effect on raw byte reads.
+
+### `GETIN_UNICODE`
+
+Return Unicode scalar values in [`dwCodePoint`](../types.md#dwcodepoint).
+This works for CP437 and UTF-8 input, including non-BMP characters on a
+UTF-8 connection. Malformed UTF-8 yields U+FFFD. Local keyboard events
+use the console's CP437 mapping. Extended keys retain their key codes.
+Combine with [`GETIN_RAWCTRL`](#getin_rawctrl) to preserve control keys.
+
+[`GETIN_RAW`](#getin_raw) has highest priority. [`GETIN_UTF8`](#getin_utf8)
+also selects byte input ahead of Unicode. In these byte modes, remote
+character events have zero in `dwCodePoint`.
+
+### `OD_INPUT_MALFORMED`
+
+Bit 0 of [`btFlags`](../types.md#btflags) indicates that the decoder supplied
+U+FFFD for malformed UTF-8. A caller who actually sent U+FFFD leaves the bit
+clear. Test this bit with a mask so future flags can be added independently.
 
 ## Extended key codes
 
@@ -252,6 +281,22 @@ usual additional cursor cell. This is useful when the field must fit a fixed
 screen rectangle. It changes presentation width, not the number of bytes the
 application must allocate.
 
+### `EDIT_FLAG_CP437`
+
+Enable CP437 Latin letters in `A`, `C`, `F`, `L`, `M`, `U`, `W` and `X` positions.
+The additional bytes are `0x80–0x9A`, `0x9F–0xA7`, `0xE1` and `0xFC`.
+Greek letters and drawing characters are excluded from these classes.
+The printable `*` class accepts all high bytes. Other classes keep their
+usual rules. See [formatted input](../api/od_edit_str.md#eight-bit-input)
+for conversion details.
+
+### `EDIT_FLAG_UNRESTRICTED`
+
+Accept any character byte from `0x20` through `0xFF` unchanged at editable
+positions, including numeric and case-converting positions. C0 bytes
+cannot be entered as data. Quoted literals, field width and editing
+commands still apply. This flag takes precedence over `EDIT_FLAG_CP437`.
+
 ## Single-line editor results
 
 Always inspect the return value before using the edited buffer.
@@ -339,8 +384,14 @@ its normal final-buffer processing and returns its own success or error result.
 ### `EFLAG_NORMAL`
 
 The zero/default value for [`tODEditOptions.dwEditFlags`](../types.md#dweditflags).
-No other public multiline edit bits are defined, and the current implementation
-does not inspect the member.
+The native editor compares plain `char` values with 32, so whether it accepts
+high bytes depends on the compiler's signedness for `char`.
+
+### `EFLAG_CP437`
+
+Treat input characters as unsigned bytes in [multiline editing](../api/od_multiline_edit.md).
+All high bytes can be entered as text. Editing commands keep their usual
+meaning and C0 bytes are never inserted as ordinary text.
 
 ## Multiline editor results
 

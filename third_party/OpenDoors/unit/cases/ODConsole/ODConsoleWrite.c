@@ -1,6 +1,7 @@
 #define UT_CUSTOM_MOCK_SetConsoleCursorInfo
 #define UT_CUSTOM_MOCK_SetConsoleCursorPosition
 #define UT_CUSTOM_MOCK_WriteConsoleOutputA
+#define UT_CUSTOM_MOCK_WriteConsoleOutputW
 #define UT_CUSTOM_MOCK_realloc
 
 static CHAR_INFO ut_cells[4];
@@ -8,6 +9,7 @@ static BOOL ut_realloc_succeeds;
 static BOOL ut_write_succeeds;
 static unsigned ut_cursor_position_calls;
 static BOOL ut_cursor_visible;
+static unsigned ut_wide_writes;
 
 void *utm_realloc(void *memory, size_t size)
 {
@@ -23,6 +25,16 @@ BOOL WINAPI utm_WriteConsoleOutputA(HANDLE handle,
    UT_ASSERT_EQ_UINT(0x1e, buffer[0].Attributes);
    return(ut_write_succeeds);
 }
+BOOL WINAPI utm_WriteConsoleOutputW(HANDLE handle,
+   const CHAR_INFO *buffer, COORD size, COORD origin, PSMALL_RECT region)
+{
+   (void)handle; (void)origin; (void)region;
+   UT_ASSERT_EQ_INT(2, size.X); UT_ASSERT_EQ_INT(2, size.Y);
+   UT_ASSERT_EQ_UINT('A', buffer[0].Char.UnicodeChar);
+   UT_ASSERT_EQ_UINT(0x1e, buffer[0].Attributes);
+   ++ut_wide_writes;
+   return(ut_write_succeeds);
+}
 BOOL WINAPI utm_SetConsoleCursorInfo(HANDLE handle,
    const CONSOLE_CURSOR_INFO *info)
 {
@@ -36,10 +48,12 @@ BOOL WINAPI utm_SetConsoleCursorPosition(HANDLE handle, COORD position)
 
 static void reset_fixture(void)
 {
+   bLegacyConsole = FALSE;
    bConsoleActive = TRUE; hConsoleOutput = (HANDLE)(UINT_PTR)2;
    pConsoleCells = NULL; nConsoleCellCapacity = 0;
    SavedCursorInfo.dwSize = 25;
    ut_realloc_succeeds = ut_write_succeeds = TRUE;
+   ut_wide_writes = 0;
    ut_cursor_position_calls = 0; ut_cursor_visible = FALSE;
 }
 
@@ -55,13 +69,35 @@ static void rejects_each_invalid_input(void)
 
 static void allocates_converts_and_positions_cursor(void)
 {
-   BYTE cells[8] = {'A', 0x1e, 'B', 0x2f, 'C', 0x30, 'D', 0x41};
+   BYTE cells[8] = {'A', 0x1e, 0x82, 0x2f, 0xb3, 0x30, 1, 0x41};
    reset_fixture();
    UT_ASSERT(utt_ODConsoleWrite(cells, 2, 2, 1, 1, TRUE));
    UT_ASSERT_EQ_UINT(4, nConsoleCellCapacity);
    UT_ASSERT(ut_cursor_visible);
    UT_ASSERT_EQ_UINT(1, ut_cursor_position_calls);
-   UT_ASSERT_EQ_INT('D', pConsoleCells[3].Char.AsciiChar);
+   UT_ASSERT_EQ_UINT(1, ut_wide_writes);
+   UT_ASSERT_EQ_UINT(0x00e9, pConsoleCells[1].Char.UnicodeChar);
+   UT_ASSERT_EQ_UINT(0x2502, pConsoleCells[2].Char.UnicodeChar);
+   UT_ASSERT_EQ_UINT(0x263a, pConsoleCells[3].Char.UnicodeChar);
+   UT_ASSERT_EQ_UINT(0x41, pConsoleCells[3].Attributes);
+}
+
+static void keeps_legacy_bytes_and_maps_screen_graphics(void)
+{
+   BYTE cells[8] = {'A', 0x1e, 0, 0x2f, 0x7f, 0x30, 0xff, 0xc1};
+   reset_fixture();
+   UT_ASSERT(utt_ODConsoleWrite(cells, 2, 2, -1, -1, TRUE));
+   UT_ASSERT_EQ_UINT(' ', pConsoleCells[1].Char.UnicodeChar);
+   UT_ASSERT_EQ_UINT(0x2302, pConsoleCells[2].Char.UnicodeChar);
+   UT_ASSERT_EQ_UINT(0x00a0, pConsoleCells[3].Char.UnicodeChar);
+   UT_ASSERT_EQ_UINT(0xc1, pConsoleCells[3].Attributes);
+
+   bLegacyConsole = TRUE;
+   UT_ASSERT(utt_ODConsoleWrite(cells, 2, 2, -1, -1, TRUE));
+   UT_ASSERT_EQ_UINT(1, ut_wide_writes);
+   UT_ASSERT_EQ_UINT(0xff, (BYTE)pConsoleCells[3].Char.AsciiChar);
+   ut_write_succeeds = FALSE;
+   UT_ASSERT(!utt_ODConsoleWrite(cells, 2, 2, -1, -1, TRUE));
 }
 
 static void handles_allocation_and_output_failure(void)
@@ -122,6 +158,7 @@ static const UTTestCase ut_cases[] = {
 
    {"invalid input", rejects_each_invalid_input},
    {"write", allocates_converts_and_positions_cursor},
+   {"screen graphics and Win9x", keeps_legacy_bytes_and_maps_screen_graphics},
    {"failures", handles_allocation_and_output_failure},
    {"cursor bounds", reuses_storage_and_ignores_offscreen_cursor}
 };

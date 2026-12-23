@@ -90,7 +90,7 @@ LRESULT WINAPI utm_SendMessageA(HWND window,UINT message,WPARAM first,LPARAM sec
 static void utm_ODFrameSizeStatusBar(HWND status){UT_ASSERT_EQ_PTR((HWND)(UINT_PTR)ID_STATUSBAR,status);++ut_size_status_calls;}
 LRESULT WINAPI utm_DefWindowProcA(HWND window,UINT message,WPARAM first,LPARAM second){UT_ASSERT_EQ_PTR((HWND)(UINT_PTR)1,window);(void)message;(void)first;(void)second;++ut_def_calls;return(123);}
 int WINAPI utm_LoadStringA(HINSTANCE instance,UINT id,LPSTR buffer,int size){UT_ASSERT_EQ_PTR(ut_info.hInstance,instance);UT_ASSERT(id!=0);UT_ASSERT(size>7);utm_strcpy(buffer,"command");return(7);}
-static void help_callback(void){++ut_help_callback_calls;}static void config_callback(void){++ut_config_callback_calls;}
+static void ODCALLBACK help_callback(void){++ut_help_callback_calls;}static void ODCALLBACK config_callback(void){++ut_config_callback_calls;}
 static void reset_proc(void){memset(&ut_info,0,sizeof(ut_info));memset(&ut_state,0,sizeof(ut_state));ut_info.hInstance=(HINSTANCE)(UINT_PTR)9;hwndCurrentFrame=(HWND)(UINT_PTR)1;lControlStateDirty=1;ut_message_result=IDNO;
  ut_update_calls=ut_remove_calls=ut_destroy_frame_calls=ut_quit_calls=ut_free_calls=ut_shutdown_calls=0;ut_focus_calls=ut_flash_calls=ut_time_calls=ut_chat_update_calls=ut_dialog_calls=ut_post_calls=0;
  ut_chat_calls=ut_keyboard_calls=ut_sysop_calls=ut_lockout_calls=ut_adjust_calls=ut_inactivity_calls=0;ut_destroy_toolbar_calls=ut_destroy_status_calls=ut_create_toolbar_calls=ut_create_status_calls=ut_adjust_windows_calls=0;

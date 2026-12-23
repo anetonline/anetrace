@@ -288,7 +288,18 @@ static void plain_text_mode_reports_no_graphics(void)
    UT_ASSERT_EQ_UINT(1, ut_exits);
 }
 
+static void honors_preference(void)
+{
+   reset_attribute();
+   od_control.user_ansi = TRUE;
+   bDoorDropMono = TRUE;
+   utt_od_set_attrib(0x12);
+   UT_ASSERT_EQ_UINT(0, ut_disp_calls);
+   bDoorDropMono = FALSE;
+}
+
 static const UTTestCase ut_cases[] = {
+   {"DOORDROP preference", honors_preference},
    {"no attribute change", minus_one_returns_after_initialization},
    {"unchanged AVATAR", avatar_mode_suppresses_unchanged_attributes},
    {"AVATAR output", avatar_mode_updates_each_screen_backend_and_remote},

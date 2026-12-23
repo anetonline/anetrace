@@ -6,17 +6,40 @@
 [![Documentation](https://github.com/RealDeuce/OpenDoors/actions/workflows/docs.yml/badge.svg?branch=master)](https://github.com/RealDeuce/OpenDoors/actions/workflows/docs.yml)
 [![Extended acceptance](https://github.com/RealDeuce/OpenDoors/actions/workflows/acceptance.yml/badge.svg?branch=master)](https://github.com/RealDeuce/OpenDoors/actions/workflows/acceptance.yml)
 
-OpenDoors 6.30 is a C/C++ toolkit for writing online software such as BBS
-doors. It transparently interfaces with most BBS systems, displays output on
+OpenDoors 6.40 is a C toolkit for writing BBS doors with bindings for
+C++20, Go, Python and Rust. It interfaces with most BBS systems, displays output on
 both local and remote screens, creates ANSI/AVATAR/RIP control sequences, and
 provides a sysop interface. The 6.2x changes by Rob Swindell added TCP socket
 (Telnet) and Door32.sys support.
+
+## Native source distribution
+
+For C and C++ packages, use `OpenDoors-<version>-src.tar.gz` from the
+[GitHub release](https://github.com/RealDeuce/OpenDoors/releases). Verify
+its digest against the release's `SHA256SUMS`, then unpack it and follow
+the [CMake instructions](#cmake-builds) inside `OpenDoors-<version>/`.
+The archive includes the C library, header-only C++20 API, examples,
+CTest suites, DOS build files and bundled third-party sources.
+
+The [full repository](https://github.com/RealDeuce/OpenDoors) also contains
+the documentation sources, maintainer tools, unit harness, historical files
+and the Go, Python and Rust bindings referenced below.
 
 ## Documentation
 
 The current API and integration documentation is published as the
 [OpenDoors Reference](https://realdeuce.github.io/OpenDoors/). Its Markdown
-source is maintained under `docs/`. To preview it locally:
+source is maintained under `docs/`.
+
+| Language | Guide | API reference |
+| --- | --- | --- |
+| C | [Getting started](docs/getting-started.md) | [C API](docs/reference/api/index.md) |
+| C++20 | [Writing a door](docs/guides/cpp.md) | [C++20 API](docs/reference/cpp/index.md) |
+| Go | [Writing a door](docs/guides/go.md) | [Go API](docs/reference/go/index.md) |
+| Python | [Writing a door](docs/guides/python.md) | [Python API](docs/reference/python/index.md) |
+| Rust | [Writing a door](docs/guides/rust.md) | [Rust API](docs/reference/rust/index.md) |
+
+To preview the documentation locally, run the following commands.
 
 ```sh
 python -m pip install -r docs/requirements.txt
@@ -27,9 +50,11 @@ mkdocs serve
 The original CP437 OpenDoors 6.00 manual is retained under `historic/` for
 historical reference.
 
-Release and package versions use `6.3.0` for the traditional OpenDoors
-version `6.30`. The [versioning guide](https://realdeuce.github.io/OpenDoors/guides/versioning/)
+Release and package versions use `6.4.0` for the traditional OpenDoors
+version `6.40`. The [versioning guide](https://realdeuce.github.io/OpenDoors/guides/versioning/)
 documents the compatibility guarantees and the `OD_VERSION` encoding.
+For build rehearsals, release candidates and publication, see the
+[release checklist](https://github.com/RealDeuce/OpenDoors/blob/master/RELEASING.md).
 
 ## Source layout
 
@@ -39,16 +64,33 @@ runtime files live in `examples/data/` and are copied beside built examples.
 Release-only metadata is under `release/`; superseded distribution artifacts
 are retained under `historic/`.
 
+The hosted SDK includes a header-only [C++20 binding](cpp/README.md).
+See [Writing a C++ door](docs/guides/cpp.md) and the
+[Hello, Vote, Ski and Binary examples](cpp/examples/).
+
+The optional [Rust workspace](rust/README.md) builds OpenDoors from source
+by default and can also link an installed 6.4 SDK.
+Its [Hello, Vote, Ski and Binary examples](rust/opendoors/examples/) accompany the
+existing C programs. Native and DOS builds remain independent of Cargo.
+
+The optional [Python package](python/README.md) includes a PyO3 extension
+over the safe Rust crate. See [Writing a Python door](docs/guides/python.md)
+and the [example scripts](python/examples/). The package is unpublished.
+
+The unpublished [Go module](go/README.md) builds the console sources with
+cgo by default. Use `-tags opendoors_system` for a matching shared SDK.
+See [Writing a Go door](docs/guides/go.md) and the [examples](go/examples/).
+
 ## CMake builds
 
 CMake 3.20 or newer can build the shared library, static library, examples,
 and link smoke tests on Windows, Linux, and macOS:
 
 ```sh
-cmake -S . -B build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
-cmake --install build --prefix /path/to/prefix
+cmake --install build --config Release --prefix /path/to/prefix
 ```
 
 Both library variants are built by default. Set `OPENDOORS_BUILD_SHARED` or
@@ -56,13 +98,13 @@ Both library variants are built by default. Set `OPENDOORS_BUILD_SHARED` or
 remain enabled. An installed package can be consumed with:
 
 ```cmake
-find_package(OpenDoors 6.3 CONFIG REQUIRED COMPONENTS Shared)
+find_package(OpenDoors 6.4 CONFIG REQUIRED COMPONENTS Shared)
 target_link_libraries(mydoor PRIVATE OpenDoors::Shared)
 ```
 
 On Unix-like systems the libraries are `libODoors.so`/`libODoors.a` (or the
 macOS `.dylib` equivalent). With MSVC, the shared build produces
-`ODoors63.dll` and `ODoorW.lib`; the static build produces
+`ODoors64.dll` and `ODoorW.lib`; the static build produces
 `ODoors-static.lib`. `OpenDoors::Static` supplies
 [`OD_WIN32_STATIC`](https://realdeuce.github.io/OpenDoors/guides/building/)
 automatically; consumers linking the Windows static library without the CMake
@@ -105,6 +147,25 @@ use only the installed headers and library interface. See
 installed-package and extended socket-driven test commands. Behavioral and
 design problems discovered while characterizing the current implementation
 should be reported through the project issue tracker.
+
+The regression and release workflows build one Open Watcom x86 SDK for
+Windows 95 and NT 4.0. They unpack the ZIP, link its GUI example, and run
+console and public lifecycle tests under both Wine profiles. Checks cover
+the reported OS family and version, screen cells, keyboard input and code
+pages before and after shutdown.
+Compatibility with original Windows installations still needs native testing.
+To repeat the checks on Linux with Open Watcom, 32-bit Wine and Xvfb available,
+run the following from a full checkout.
+
+```sh
+export WATCOM="$HOME/watcom"
+export PATH="$WATCOM/binl:$PATH"
+xvfb-run -a python3 tools/test_windows_console.py
+```
+
+The runner writes the tested `OpenDoors-*-windows-openwatcom-x86.zip`
+and its private Wine prefix under `build/win32-console`.
+Use `--build DIRECTORY` to choose another location.
 
 Tests require a Python 3 interpreter. When `BUILD_TESTING` is not specified,
 CMake disables it automatically if Python 3 is unavailable, so Python is not

@@ -61,6 +61,7 @@
 #include "ODPlat.h"
 #include "ODCore.h"
 #include "ODInEx.h"
+#include "ODUtil.h"
 #include "ODSync.h"
 
 
@@ -97,6 +98,9 @@ typedef enum
    kParamBBSName,
    kParamPortHandle,
    kParamSocketDescriptor,
+#if defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
+   kParamTelnetBinary,
+#endif
    kParamSilentMode,
    kParamOption,
    kParamCP436UTF8,
@@ -112,9 +116,6 @@ static void ODGetNextArgName(INT *pnCurrentArg, INT nArgCount,
 static tCommandLineParameter ODGetCommandLineParameter(char *pszArgument);
 static void ODParseCommandLineArguments(INT nArgCount,
    char *papszArguments[]);
-#if defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
-static BOOL ODParseOpenHandle(const char *pszValue, DWORD_PTR *pdwValue);
-#endif
 #ifdef ODPLAT_WIN32
 static void ODCommandLineInterfaceMismatch(const char *pszFunction,
    tODWindowsSubsystem Expected, tODWindowsSubsystem Actual);
@@ -734,6 +735,7 @@ static void ODParseCommandLineArguments(INT nArgCount,
                   "-P x or -PORT x\t- Sets serial port to use. For COM1: use -P 0 or -P COM1, for COM2: use -P 1 or -P COM2, etc.\n"
                   "-HANDLE x\t- Provides an already open serial port handle.\n"
 						"-SOCKET x\t- Provides an already open TCP/IP socket descriptor.\n"
+                  "-TELNETBINARY x\t- Fallback mode: NONE, RX, TX or BOTH.\n"
                   "-SILENT\t\t- Operate in silent mode, with no local display.\n"
                   "-MAXTIME x\t- Sets the maximum number of minutes that user will be permitted to access the door.\n"
                   "-G or -GRAPHICS\t- Unless followed by 0 or N, turns on ANSI display mode.\n"
@@ -768,6 +770,9 @@ static void ODParseCommandLineArguments(INT nArgCount,
                puts(" -NOFIFO          - Disables use of 16550 FIFO buffers (only if no FOSSIL).\r");
                puts(" -MAXTIME x       - Sets the maximum number of minutes that any user will be\r");
                puts("                    permitted to access the door, regardless of time left.\r");
+#ifdef ODPLAT_NIX
+               puts(" -TELNETBINARY x  - Fallback mode: NONE, RX, TX or BOTH.\r");
+#endif
                puts(" -SILENT          - Operate in silent mode, with no local display.\r");
                puts(" -G or -GRAPHICS  - Unless followed by 0 or N, turns on ANSI display mode.\r");
                puts(" -BBSNAME x       - Name of BBS.\r");
@@ -812,6 +817,27 @@ static void ODParseCommandLineArguments(INT nArgCount,
 
          case kParamDropFile:
             ODAdvanceToNextArg(&nCurrentArg, nArgCount, pszCurrentArg);
+            /* A launcher path can outlive argv on Windows. Save long
+             * INI names separately, leaving the public ABI unchanged. */
+            if(pszDoorDropPath != NULL)
+            {
+               free(pszDoorDropPath);
+               pszDoorDropPath = NULL;
+            }
+            pszCurrentArg = papszArguments[nCurrentArg];
+            if(ODStringHasTail(pszCurrentArg, ".ini")
+               && strlen(pszCurrentArg) >= sizeof(od_control.info_path))
+            {
+               pszDoorDropPath = (char *)malloc(strlen(pszCurrentArg) + 1);
+               if(pszDoorDropPath == NULL)
+               {
+                  ODInitError("Unable to store DOORDROP.INI path.");
+                  exit(1);
+               }
+               strcpy(pszDoorDropPath, pszCurrentArg);
+               od_control.info_path[0] = 0;
+               break;
+            }
             strncpy(od_control.info_path, papszArguments[nCurrentArg],
                sizeof(od_control.info_path) - 1);
             od_control.info_path[sizeof(od_control.info_path) - 1] = '\0';
@@ -856,6 +882,20 @@ static void ODParseCommandLineArguments(INT nArgCount,
             ODGetNextArgName(&nCurrentArg, nArgCount, papszArguments,
                od_control.system_name, sizeof(od_control.system_name));
             break;
+
+#if defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
+         case kParamTelnetBinary:
+         {
+            int mode;
+            ODAdvanceToNextArg(&nCurrentArg, nArgCount, pszCurrentArg);
+            mode = ODComParseTelnetBinary(papszArguments[nCurrentArg]);
+            if(mode < 0)
+               od_control.od_error = ERR_PARAMETER;
+            else
+               nODTelnetBinary = mode;
+            break;
+         }
+#endif
 
          case kParamSocketDescriptor:
          case kParamPortHandle:
@@ -923,54 +963,6 @@ static void ODParseCommandLineArguments(INT nArgCount,
    }
 
 }
-
-
-#if defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
-/* ----------------------------------------------------------------------------
- * ODParseOpenHandle()                                 *** PRIVATE FUNCTION ***
- *
- * Converts the unsigned decimal representation of a native communications
- * object without narrowing it through INT. This interface is meaningful only
- * on platforms which can adopt such an object.
- *
- * Parameters: pszValue  - Pointer to the decimal representation.
- *
- *             pdwValue - Receives the converted value on success.
- *
- *     Return: TRUE on success or FALSE if the complete string is not a valid
- *             DWORD_PTR value.
- */
-static BOOL ODParseOpenHandle(const char *pszValue, DWORD_PTR *pdwValue)
-{
-   DWORD_PTR dwResult = 0;
-   DWORD_PTR dwMaximum = (DWORD_PTR)-1;
-   unsigned int nDigit;
-
-   ASSERT(pszValue != NULL);
-   ASSERT(pdwValue != NULL);
-
-   if(*pszValue == '+')
-      ++pszValue;
-
-   if(*pszValue == '\0')
-      return(FALSE);
-
-   do
-   {
-      if(*pszValue < '0' || *pszValue > '9')
-         return(FALSE);
-
-      nDigit = (unsigned int)(*pszValue - '0');
-      if(dwResult > (dwMaximum - nDigit) / 10)
-         return(FALSE);
-
-      dwResult = dwResult * 10 + nDigit;
-   } while(*++pszValue != '\0');
-
-   *pdwValue = dwResult;
-   return(TRUE);
-}
-#endif
 
 
 /* ----------------------------------------------------------------------------
@@ -1190,6 +1182,12 @@ static tCommandLineParameter ODGetCommandLineParameter(char *pszArgument)
    {
       return(kParamSocketDescriptor);
    }
+#if defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
+   else if(stricmp(pszArgument, "TELNETBINARY") == 0)
+   {
+      return(kParamTelnetBinary);
+   }
+#endif
    else if(stricmp(pszArgument, "SILENT") == 0)
    {
       return(kParamSilentMode);

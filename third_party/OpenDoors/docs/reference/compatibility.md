@@ -124,7 +124,7 @@ and built-in personality procedures are normally selected through the
 [`PER_*`](constants/components.md) macros rather than called directly.
 
 Installed packages contain [`OpenDoor.h`](api/index.md), the general OpenDoors
-API, and [`ODStat.h`](personality/index.md), the DOS personality SDK. Other
+API, and [`ODStat.h`](personality/index.md), the console personality SDK. Other
 module headers are private implementation interfaces. They remain in the
 source tree for building OpenDoors but are not installed or covered by the
 public compatibility guarantees described on this site.

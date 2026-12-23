@@ -1,13 +1,6 @@
 #define UT_CUSTOM_MOCK_od_set_personality
 #define UT_CUSTOM_MOCK_ODSyncPublicCallAllowed
 
-#ifdef ODPLAT_WIN32
-static void ODPersonalityOpenDoors(BYTE operation) { (void)operation; }
-static void ODPersonalityOneRow(BYTE operation) { (void)operation; }
-static void ODPersonalityPCBoard(BYTE operation) { (void)operation; }
-static void ODPersonalityRemoteAccess(BYTE operation) { (void)operation; }
-static void ODPersonalityWildcat(BYTE operation) { (void)operation; }
-#endif
 
 static unsigned ut_set_calls;
 static const char ut_test_name[] = "TEST";
@@ -19,11 +12,11 @@ BOOL utm_ODSyncPublicCallAllowed(void)
 }
 
 #ifdef OD_PERSONALITY_SUPPORT
-void ODCALL pdef_opendoors(BYTE operation) { (void)operation; }
-void ODCALL pdef_od_onerow(BYTE operation) { (void)operation; }
-void ODCALL pdef_ra(BYTE operation) { (void)operation; }
-void ODCALL pdef_wildcat(BYTE operation) { (void)operation; }
-void ODCALL pdef_pcboard(BYTE operation) { (void)operation; }
+void ODCALLBACK pdef_opendoors(BYTE operation) { (void)operation; }
+void ODCALLBACK pdef_od_onerow(BYTE operation) { (void)operation; }
+void ODCALLBACK pdef_ra(BYTE operation) { (void)operation; }
+void ODCALLBACK pdef_wildcat(BYTE operation) { (void)operation; }
+void ODCALLBACK pdef_pcboard(BYTE operation) { (void)operation; }
 #endif
 
 BOOL ODCALL utm_od_set_personality(const char *name)

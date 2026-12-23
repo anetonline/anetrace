@@ -193,6 +193,8 @@ static char ODWaitNoCase(char *pszWaitFor, tODMilliSec WaitTime)
    ASSERT(strlen(pszWaitFor) != 0);
    ASSERT(WaitTime >= 0);
 
+   /* Send the terminal query before starting its response timer. */
+   ODCoreFlushOutput(OD_NO_TIMEOUT);
    ODTimerStart(&Timer, WaitTime);
 
    memset(szReceived, 0, sizeof(szReceived));

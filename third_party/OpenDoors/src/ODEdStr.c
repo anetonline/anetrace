@@ -71,8 +71,8 @@ static char chCurrentBlank;
 
 
 /* Private helper functions used by od_edit_str(). */
-static BOOL ODEditIsCharValidForPos(char chEntered, INT nPosition);
-static char ODEditAsCharForPos(char chEntered, INT nPosition);
+static BOOL ODEditIsCharValidForPos(char chEntered, INT nPosition, WORD nFlags);
+static char ODEditAsCharForPos(char chEntered, INT nPosition, WORD nFlags);
 static void ODEditDisplayPermaliteral(WORD nFlags);
 static void ODEditGetWindowSize(INT *pnWidth, INT *pnHeight);
 
@@ -647,7 +647,9 @@ try_this_character:
             }
 
    add_another_key:
-            if(!ODEditIsCharValidForPos(chTemp,nCursorPos))
+            /* The trailing cursor cell has no format entry. */
+            if(nCursorPos >= nCurrentStringLength) goto get_another_key;
+            if(!ODEditIsCharValidForPos(chTemp, nCursorPos, nFlags))
             {
                /* If character is not a valid input char. */
                if(abCurrentFormatLiteral[nCursorPos])
@@ -671,7 +673,7 @@ try_this_character:
             }
 
             /* Convert character to correct value, if applicable. */
-            chTemp = ODEditAsCharForPos(chTemp, nCursorPos);
+            chTemp = ODEditAsCharForPos(chTemp, nCursorPos, nFlags);
 
             /* If we are at end of string. */
             if(nCursorPos >= strlen(pszCurrentInput))
@@ -679,28 +681,24 @@ try_this_character:
                /* Reset original cursor position */
                nCursorPos = strlen(pszCurrentInput);
 
-               /* If there is room to add a char. */
-               if(nCursorPos < nCurrentStringLength)
+               /* If password mode */
+               if(nFlags & EDIT_FLAG_PASSWORD_MODE)
                {
-                  /* If password mode */
-                  if(nFlags & EDIT_FLAG_PASSWORD_MODE)
-                  {
-                     /* Display the password character. */
-                     od_putch(chBlank);
-                  }
-                  /* If not in password mode. */
-                  else
-                  {
-                     /* Display the character. */
-                     od_putch(chTemp);
-                  }
-
-                  /* Store the character. */
-                  pszCurrentInput[nCursorPos] = chTemp;
-
-                  /* Add a new string terminator. */
-                  pszCurrentInput[++nCursorPos] = '\0';
+                  /* Display the password character. */
+                  od_putch(chBlank);
                }
+               /* If not in password mode. */
+               else
+               {
+                  /* Display the character. */
+                  od_putch(chTemp);
+               }
+
+               /* Store the character. */
+               pszCurrentInput[nCursorPos] = chTemp;
+
+               /* Add a new string terminator. */
+               pszCurrentInput[++nCursorPos] = '\0';
             }
 
             /* If in insert mode, but not at end of string. */
@@ -800,11 +798,11 @@ try_this_character:
             {
                /* If character corresponds to the format string. */
                if(ODEditIsCharValidForPos(pszCurrentInput[nCursorPos],
-                  nCursorPos))
+                  nCursorPos, nFlags))
                {
                   /* Determine correct character for this position. */
                   chTemp = ODEditAsCharForPos(pszCurrentInput[nCursorPos],
-                     nCursorPos);
+                     nCursorPos, nFlags);
 
                   /* If actual character is not correct. */
                   if(chTemp != pszCurrentInput[nCursorPos])
@@ -848,7 +846,7 @@ try_to_accept:
    for(nCount = 0; nCount < strlen(pszCurrentInput); ++nCount)
    {
       /* ... testing each character for validity. */
-      if(!ODEditIsCharValidForPos(pszCurrentInput[nCount], nCount))
+      if(!ODEditIsCharValidForPos(pszCurrentInput[nCount], nCount, nFlags))
          goto keep_going;
    }
 
@@ -859,7 +857,7 @@ try_to_accept:
    for(nCount = 0; nCount < strlen(pszCurrentInput); ++nCount)
    {
       /* Find correct value for each character. */
-      chTemp = ODEditAsCharForPos(pszCurrentInput[nCount], nCount);
+      chTemp = ODEditAsCharForPos(pszCurrentInput[nCount], nCount, nFlags);
 
       /* If character is not correct. */
       if(chTemp != pszCurrentInput[nCount])           
@@ -966,12 +964,13 @@ exit_without_redraw:
  *
  * Parameters: chEntered   - The character entered by the user.
  *
+ *             nFlags      - Field input and case conversion flags.
  *             nPosition   - The position in the string where this character
  *                           would be inserted.
  *
  *     Return: TRUE if this character should be accepted, FALSE if not.
  */
-static BOOL ODEditIsCharValidForPos(char chEntered, INT nPosition)
+static BOOL ODEditIsCharValidForPos(char chEntered, INT nPosition, WORD nFlags)
 {
    /* If this character is a literal. */
    if(abCurrentFormatLiteral[nPosition])
@@ -984,6 +983,29 @@ static BOOL ODEditIsCharValidForPos(char chEntered, INT nPosition)
          return(FALSE);
       }
       return(TRUE);
+   }
+
+   /* Match byte classes after checking literals. Commands were handled
+    * by the editor before reaching this point. */
+   if(nFlags & EDIT_FLAG_UNRESTRICTED)
+      return((BYTE)chEntered >= 0x20);
+
+   if((nFlags & EDIT_FLAG_CP437) && (BYTE)chEntered >= 0x80)
+   {
+      BYTE b = (BYTE)chEntered;
+      switch(pszCurrentFormat[anCurrentFormatOffset[nPosition]])
+      {
+         case '*':
+            return(TRUE);
+         case 'A': case 'a': case 'C': case 'c':
+         case 'F': case 'f': case 'L': case 'l':
+         case 'M': case 'm': case 'U': case 'u':
+         case 'W': case 'w': case 'X': case 'x':
+            /* Latin letters only, including sharp s and superscript n.
+             * The Greek and drawing characters are not letters here. */
+            return(b <= 0x9a || (b >= 0x9f && b <= 0xa7)
+               || b == 0xe1 || b == 0xfc);
+      }
    }
 
    /* If this position has a corresponding format control character, */
@@ -1139,14 +1161,17 @@ static BOOL ODEditIsCharValidForPos(char chEntered, INT nPosition)
  *
  * Parameters: chEntered   - Character that was entered by the user.
  *
+ *             nFlags      - Field input and case conversion flags.
  *             nPosition   - Position in the string where the character is to
  *                           be entered.
  *
  *     Return: The actual character to add to the input string at this
  *             position.
  */
-static char ODEditAsCharForPos(char chEntered, INT nPosition)
+static char ODEditAsCharForPos(char chEntered, INT nPosition, WORD nFlags)
 {
+   int bUpper;
+
    /* If this character is a literal. */
    if(abCurrentFormatLiteral[nPosition])
    {                                      
@@ -1154,57 +1179,46 @@ static char ODEditAsCharForPos(char chEntered, INT nPosition)
       return(pszCurrentFormat[anCurrentFormatOffset[nPosition]]);
    }
 
-   /* If this position has a corresponding format control character, */
-   /* then check that control character. */
+   if(nFlags & EDIT_FLAG_UNRESTRICTED) return(chEntered);
+
    switch(pszCurrentFormat[anCurrentFormatOffset[nPosition]])
    {
-      /* If Yes/No characters are required. */
-      case 'Y':
-      case 'y':
-         return((char)toupper((unsigned char)chEntered));
-
-      /* If filename characters are required. */
-      case 'F':                                       
-      case 'f':
-         return((char)toupper((unsigned char)chEntered));
-
-      /* If lower case characters are required. */
-      case 'L':
-      case 'l':
-         return((char)tolower((unsigned char)chEntered));
-
-      /* If upper case characters are required. */
-      case 'U':
-      case 'u':
-         return((char)toupper((unsigned char)chEntered));
-
-      /* If automatic capitalization is required. */
-      case 'M':
-      case 'm':
-      case 'C':
-      case 'c':
-         /* First character is always upper case. */
-         if(nPosition == 0)
-            return((char)toupper((unsigned char)chEntered));
-
-         /* Check for other base cases. */
-         if(abCurrentFormatLiteral[nPosition-1])
-            return((char)toupper((unsigned char)chEntered));
-         /* If previous character is a word delimiter, then this character */
-         /* should be uppper case.                                         */
-         if(pszCurrentInput[nPosition-1] == ' '
+      case 'Y': case 'y':
+      case 'F': case 'f':
+      case 'U': case 'u':
+         bUpper = 1;
+         break;
+      case 'L': case 'l':
+         bUpper = 0;
+         break;
+      case 'M': case 'm':
+      case 'C': case 'c':
+         bUpper = nPosition == 0 || abCurrentFormatLiteral[nPosition-1]
+            || pszCurrentInput[nPosition-1] == ' '
             || pszCurrentInput[nPosition-1] == '.'
             || pszCurrentInput[nPosition-1] == ','
-            || pszCurrentInput[nPosition-1] == '-')
-         {
-            return((char)toupper((unsigned char)chEntered));
-         }
-
-         /* Otherwise, this character should be lower-case. */
-         return((char)tolower((unsigned char)chEntered));
+            || pszCurrentInput[nPosition-1] == '-';
+         break;
+      default:
+         return(chEntered);
    }
 
-   return(chEntered);
+   if((nFlags & EDIT_FLAG_CP437) && (BYTE)chEntered >= 0x80)
+   {
+      /* Only one-byte Latin case pairs can replace a field cell. */
+      static const BYTE pairs[][2] = {
+         {0x87, 0x80}, {0x81, 0x9a}, {0x82, 0x90}, {0x84, 0x8e},
+         {0x86, 0x8f}, {0x91, 0x92}, {0x94, 0x99}, {0xa4, 0xa5}
+      };
+      unsigned i;
+      for(i = 0; i < sizeof(pairs) / sizeof(pairs[0]); ++i)
+         if((BYTE)chEntered == pairs[i][!bUpper])
+            return((char)pairs[i][bUpper]);
+      return(chEntered);
+   }
+
+   if(bUpper) return((char)toupper((unsigned char)chEntered));
+   return((char)tolower((unsigned char)chEntered));
 }
 
 

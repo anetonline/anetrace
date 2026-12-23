@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #include <stdarg.h>
 #ifndef UT_TURBO_SHARD
 #define UT_TURBO_SHARD 0
@@ -83,6 +84,7 @@ void utm_ODTimerWaitForElapse(tODTimer *timer)
 {
    UT_ASSERT(timer != NULL);
    ++ut_timer_wait_calls;
+   UT_FLUSHES(ut_timer_wait_calls);
 }
 char ODCALL utm_od_get_answer(const char *answers)
 {
@@ -686,7 +688,19 @@ static void covers_ansi_erasure_attributes_and_miscellaneous_commands(void)
    reset_emulator(); utt_ODEmulateFromBuffer("\033[3l", FALSE, FALSE);
 }
 
+static void pauses_and_resumes_output(void)
+{
+   reset_emulator();
+   od_control.baud = 9600;
+   utt_ODEmulateFromBuffer("x\001y", TRUE, TRUE);
+   UT_ASSERT_EQ_UINT(2, ut_remote_calls);
+   UT_ASSERT_EQ_UINT(1, ut_answer_calls);
+   od_control.od_emu_simulate_modem = TRUE;
+   utt_ODEmulateFromBuffer("z", TRUE, TRUE);
+}
+
 static const UTTestCase ut_cases[] = {
+   {"pause and resume", pauses_and_resumes_output},
    {"echo and session", covers_session_screen_and_remote_echo_policy},
    {"modem simulation", simulates_modem_rate_for_local_or_connected_sessions},
    {"basic AVATAR", handles_basic_avatar_controls_and_insert_mode},

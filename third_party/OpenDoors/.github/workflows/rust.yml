@@ -1,0 +1,118 @@
+name: Rust bindings
+
+on:
+  push:
+    paths:
+      - 'rust/**'
+      - 'VERSION'
+      - 'LICENSE'
+      - 'third_party/trio/**'
+      - 'include/**'
+      - 'src/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - 'examples/**'
+      - 'tests/acceptance/**'
+      - 'tools/check_*'
+      - '.github/workflows/rust.yml'
+  pull_request:
+    paths:
+      - 'rust/**'
+      - 'VERSION'
+      - 'LICENSE'
+      - 'third_party/trio/**'
+      - 'include/**'
+      - 'src/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - 'examples/**'
+      - 'tests/acceptance/**'
+      - 'tools/check_*'
+      - '.github/workflows/rust.yml'
+  workflow_dispatch:
+    inputs:
+      freebsd:
+        description: Also run on a trusted FreeBSD host with the freebsd label
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_NET_OFFLINE: 'true'
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  unix:
+    name: ${{ matrix.os }} bundled and installed SDK
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Cache locked build dependencies
+        env:
+          CARGO_NET_OFFLINE: 'false'
+        run: cargo fetch --locked --manifest-path rust/Cargo.toml
+      - name: Check installed SDK, crates and examples
+        run: python3 rust/tools/verify.py --extended
+
+  windows:
+    name: MSVC ${{ matrix.arch }} console bundled and installed SDK
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            platform: x64
+            target: x86_64-pc-windows-msvc
+          - arch: x86
+            platform: Win32
+            target: i686-pc-windows-msvc
+    timeout-minutes: 40
+    env:
+      CARGO_BUILD_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Cache locked build dependencies
+        env:
+          CARGO_NET_OFFLINE: 'false'
+        run: cargo fetch --locked --manifest-path rust/Cargo.toml
+      - name: Select the matching Visual Studio toolchain and verify
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'Missing Visual Studio C++ tools' }
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=${{ matrix.arch }} -host_arch=x64'
+          $libdir = rustc --print target-libdir --target $env:CARGO_BUILD_TARGET
+          if (-not (Test-Path "$libdir\libstd-*.rlib")) {
+              throw "Runner needs the installed Rust standard library for $env:CARGO_BUILD_TARGET"
+          }
+          python rust/tools/verify.py --generator 'Visual Studio 17 2022' --architecture ${{ matrix.platform }}
+
+  freebsd:
+    name: FreeBSD bundled and installed SDK
+    if: github.event_name == 'workflow_dispatch' && inputs.freebsd && github.ref == 'refs/heads/master'
+    runs-on: [self-hosted, freebsd]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Cache locked build dependencies
+        env:
+          CARGO_NET_OFFLINE: 'false'
+        run: cargo fetch --locked --manifest-path rust/Cargo.toml
+      - name: Verify the native FreeBSD toolchain
+        run: python3 rust/tools/verify.py --extended

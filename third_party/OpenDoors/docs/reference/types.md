@@ -98,6 +98,19 @@ Intervals describe elapsed time, not a wall-clock timestamp. Do not store a
 calendar time in `tODMilliSec`, and do not add intervals without considering
 32-bit wraparound.
 
+### `tODSendResult`
+
+```c
+typedef enum {
+    OD_SEND_ERROR = -1,
+    OD_SEND_TIMEOUT = 0,
+    OD_SEND_OK = 1
+} tODSendResult;
+```
+
+[`od_send()`](api/od_send.md) reports completion, timeout, or failure.
+Use its separate byte count to track progress across calls.
+
 ### `tODReserveResult`
 
 ```c
@@ -193,6 +206,8 @@ typedef struct {
     tODInputEventType EventType;
     BOOL bFromRemote;
     char chKeyPress;
+    BYTE btFlags;
+    DWORD dwCodePoint;
 } tODInputEvent;
 ```
 
@@ -225,6 +240,23 @@ comparing with key definitions above 127, such as [`OD_KEY_F11`](constants/input
 
 The structure contains one event only. Its contents are replaced by the next
 successful call.
+
+#### `btFlags`
+
+[`OD_INPUT_MALFORMED`](constants/input.md#od_input_malformed) marks a
+decoder-generated replacement character. Other events have zero flags.
+The remaining bits are reserved.
+
+#### `dwCodePoint`
+
+Normal character events contain the Unicode value of the CP437 byte
+in `chKeyPress`. [`GETIN_UNICODE`](constants/input.md#getin_unicode)
+also delivers characters outside CP437 and sets `chKeyPress` to zero
+for those characters. [`GETIN_RAW`](constants/input.md#getin_raw) and
+[`GETIN_UTF8`](constants/input.md#getin_utf8) set `dwCodePoint` to zero
+for character events.
+For an extended key both fields contain the key code, with the byte
+promoted as unsigned. See [`od_get_input()`](api/od_get_input.md).
 
 ## Multiline editor types
 
@@ -312,9 +344,9 @@ including on an error return.
 
 #### `dwEditFlags`
 
-Set this member to [`EFLAG_NORMAL`](constants/input.md#eflag_normal). No other
-public multiline editor flags are defined, and the current implementation does
-not read `dwEditFlags`.
+Set this member to [`EFLAG_NORMAL`](constants/input.md#eflag_normal) for
+the default character rules or [`EFLAG_CP437`](constants/input.md#eflag_cp437)
+to accept all high bytes as text.
 
 #### `pszFinalBuffer`
 
@@ -347,15 +379,15 @@ pointer. On DOS32 it preserves the selected Open Watcom calling convention.
 
 ### `OD_PERSONALITY_PROC`
 
-`OD_PERSONALITY_PROC` is the callback type for a DOS local-interface
-personality:
+`OD_PERSONALITY_PROC` is the callback type for local personalities on DOS,
+DOS32 and standard Windows consoles. Its signature is shown below.
 
 ```c
-void personality(BYTE operation);
+void ODCALLBACK personality(BYTE operation);
 ```
 
-The actual declaration includes the far or DOS32 calling convention required
-by the platform. `operation` is one of the
+Use [`ODCALLBACK`](constants/general.md#odcallback) and preserve the far
+pointer on segmented DOS. `operation` is one of the
 [`PEROP_*`](constants/components.md#personality-procedure-operations) values.
 Personality modules should include [`ODStat.h`](personality/index.md) as their
 SDK header and use this type rather than spelling a compiler-specific function

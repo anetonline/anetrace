@@ -4,7 +4,6 @@
 #define UT_CUSTOM_MOCK_ODExitInfoPrimitiveEndian
 #define UT_CUSTOM_MOCK_ODStringPascalToC
 #define UT_CUSTOM_MOCK_memcpy
-#undef user_credit
 static tExitInfoRecord ut_record;
 static BOOL ut_malloc_fails;
 static BOOL ut_read_fails;
@@ -95,7 +94,7 @@ static void imports_exitinfo_fields(void)
    ut_record.lastpwdchange = 27; ut_record.errorlevel = 28; ut_record.days = 29;
    ut_record.forced = 30; ut_record.netmailentered = 35;
    ut_record.echomailentered = 36; ut_record.loginsec = 37;
-   ut_record.net_credit = 38; ut_record.userrecord = 39;
+   ut_record.net_credit = 0xfedcba98UL; ut_record.userrecord = 39;
    ut_record.readthru = 40; ut_record.numberpages = 41;
    ut_record.downloadlimint = 42;
    UT_ASSERT(utt_ODReadExitInfoPrimitive((FILE *)&ut_record, sizeof(ut_record)));
@@ -147,7 +146,8 @@ static void imports_exitinfo_fields(void)
    UT_ASSERT(strcmp(od_control.user_logintime, "11:22") == 0);
    UT_ASSERT(strcmp(od_control.user_logindate, "03-04-05") == 0);
    UT_ASSERT_EQ_INT(37, od_control.user_loginsec);
-   UT_ASSERT_EQ_INT(38, od_control.user_credit);
+   UT_ASSERT(od_control.user_account_credit == 0xfedcba98UL);
+   UT_ASSERT(od_control.user_credit == 11 && od_control.caller_credit == 11);
    UT_ASSERT_EQ_INT(39, od_control.user_num);
    UT_ASSERT_EQ_INT(40, od_control.user_readthru);
    UT_ASSERT_EQ_INT(41, od_control.user_numpages);

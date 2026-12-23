@@ -7,6 +7,7 @@ set(OPENDOORS_SOURCES
     ODCom.c
     ODCore.c
     ODDrBox.c
+    ODDrop.c
     ODEdit.c
     ODEdStr.c
     ODEmu.c
@@ -54,6 +55,7 @@ set(OPENDOORS_PUBLIC_HEADERS
     "${PROJECT_SOURCE_DIR}/include/OpenDoor.h")
 set(OPENDOORS_PRIVATE_HEADERS
     ODCom.h
+    ODCP437.h
     ODConsole.h
     ODCore.h
     ODFormat.h
@@ -226,7 +228,7 @@ if(WIN32)
     if(OPENDOORS_BUILD_SHARED)
         set_target_properties(opendoors_shared PROPERTIES
             PREFIX ""
-            RUNTIME_OUTPUT_NAME ODoors63
+            RUNTIME_OUTPUT_NAME "ODoors${PROJECT_VERSION_MAJOR}${PROJECT_VERSION_MINOR}"
             ARCHIVE_OUTPUT_NAME ODoorW)
         if(CMAKE_SIZEOF_VOID_P EQUAL 4)
             if(MSVC)
@@ -279,8 +281,10 @@ install(TARGETS ${OPENDOORS_LIBRARY_TARGETS} ${OPENDOORS_INTERFACE_TARGETS}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
-install(FILES ${OPENDOORS_PUBLIC_HEADERS}
+install(FILES ${OPENDOORS_PUBLIC_HEADERS} "${PROJECT_SOURCE_DIR}/include/opendoors.hpp"
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(DIRECTORY "${PROJECT_SOURCE_DIR}/include/opendoors"
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN "*.hpp")
 install(EXPORT OpenDoorsTargets
     FILE OpenDoorsTargets.cmake
     NAMESPACE OpenDoors::

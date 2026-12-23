@@ -2,9 +2,20 @@
 #define UT_CUSTOM_MOCK_st_console_modify_pixels
 #define UT_CUSTOM_MOCK_st_console_present
 #define UT_CUSTOM_MOCK_ODBitmapCopyFrame
+#define UT_CUSTOM_MOCK_ODBitmapServiceKernel
 
 static int ut_edit_error, ut_present_error;
 static unsigned ut_presents;
+static unsigned ut_checks;
+static BOOL ut_expired;
+
+static BOOL utm_ODBitmapServiceKernel(BOOL force)
+{
+   UT_ASSERT(!force);
+   UT_ASSERT_EQ_UINT(ut_checks + 2, ut_presents);
+   ++ut_checks;
+   return !ut_expired;
+}
 static const BYTE ut_pixels[] = {0};
 static const tODBitmapColor ut_palette[] = {{0, 0, 0}};
 static tODBitmapFrame ut_frame = {ut_pixels, 1, 1, ut_palette};
@@ -59,6 +70,10 @@ static void validates_lifetime_and_presents_the_frame(void)
    ut_present_error = 0;
    UT_ASSERT_EQ_INT(OD_BITMAP_OK, utt_od_local_bitmap_present(&LocalBitmap, &ut_frame));
    UT_ASSERT_EQ_UINT(2, ut_presents);
+   UT_ASSERT_EQ_UINT(1, ut_checks);
+   ut_expired = TRUE;
+   UT_ASSERT_EQ_INT(OD_BITMAP_ERROR, utt_od_local_bitmap_present(&LocalBitmap, &ut_frame));
+   UT_ASSERT_EQ_UINT(2, ut_checks);
 #endif
 }
 

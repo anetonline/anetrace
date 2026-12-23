@@ -373,10 +373,12 @@ ODAPIDEF INT ODCALL od_popup_menu(char *pszTitle, char *pszText, INT nLeft,
       btCorrectItem = 0;
       MenuLevelInfo[nLevel].paMenuItems = paMenuItems;
       ODPopupCheckForKey(FALSE);
+      if(eODLifecycleState >= kODLifecycleExitPending) goto session_ended;
       btCursor = btCorrectItem;
       for(btCount = 0; btCount < btCurrentNumMenuItems; ++btCount)
       {
          ODPopupCheckForKey(FALSE);
+         if(eODLifecycleState >= kODLifecycleExitPending) goto session_ended;
          if(nCommand != NO_COMMAND && !(wCurrentFlags & MENU_KEEP))
          {
             goto exit_now;
@@ -439,16 +441,19 @@ ODAPIDEF INT ODCALL od_popup_menu(char *pszTitle, char *pszText, INT nLeft,
    for(;;)
    {
       ODPopupCheckForKey(TRUE);
-      if(!bODInitialized) goto session_ended;
+      if(!bODInitialized || eODLifecycleState >= kODLifecycleExitPending)
+         goto session_ended;
       if(btCorrectItem != btCursor)
       {
          ODPopupDisplayMenuItem(btLeft, btTop, paMenuItems, btCursor,
             FALSE, btWidth, TRUE);
          btCursor = btCorrectItem;
          ODWaitDrain(25);
-         if(!bODInitialized) goto session_ended;
+         if(!bODInitialized || eODLifecycleState >= kODLifecycleExitPending)
+            goto session_ended;
          ODPopupCheckForKey(FALSE);
-         if(!bODInitialized) goto session_ended;
+         if(!bODInitialized || eODLifecycleState >= kODLifecycleExitPending)
+            goto session_ended;
          ODPopupDisplayMenuItem(btLeft, btTop, paMenuItems, btCursor,
             TRUE, btWidth, TRUE);
       }
@@ -464,7 +469,7 @@ session_ended:
    free(paMenuItems);
    MenuLevelInfo[nLevel].pWindow = NULL;
    MenuLevelInfo[nLevel].paMenuItems = NULL;
-   ODStatEndArrowUse();
+   if(grabbedArrow) ODStatEndArrowUse();
    OD_API_EXIT();
    return(POPUP_ESCAPE);
 
@@ -546,7 +551,11 @@ static void ODPopupCheckForKey(BOOL bWaitForInput)
       if(!od_get_input(&InputEvent, bWaitForInput && !bDoneAnythingYet
          ? OD_NO_TIMEOUT : 0, GETIN_NORMAL))
       {
-         if(!bODInitialized)
+         if(!bODInitialized
+#ifdef ODPLAT_NIX
+            || ODInputExhausted()
+#endif
+           )
             nCommand = POPUP_ESCAPE;
          /* Return right away if no input event is waiting. */
          return;

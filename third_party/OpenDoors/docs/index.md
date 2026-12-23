@@ -1,31 +1,38 @@
 # OpenDoors Reference
 
-OpenDoors is a C and C++ toolkit for writing online software such as BBS doors.
-It provides the connection handling, terminal output, keyboard input,
-configuration, status display, and door-information support that would otherwise
-need to be built into every program.
+OpenDoors handles caller connections, terminal output, keyboard input and
+session limits for bulletin-board system (BBS) doors. The [introduction](introduction.md)
+explains how a door interacts with the BBS, the remote caller and the local
+operator.
 
-This site documents the current OpenDoors 6.30 (release 6.3.0) source tree.
-The [versioning guide](guides/versioning.md) explains the two notations. The function
-reference describes the interface declared by
-[`OpenDoor.h`](reference/api/index.md); DOS personality modules additionally
-use [`ODStat.h`](reference/personality/index.md). The accompanying guides explain how
-those functions fit together in a working door.
+## Choose a language
 
-If you are writing your first OpenDoors program, begin with [Getting
-started](getting-started.md). If you already know which operation you need,
-proceed directly to the [API reference](reference/api/index.md).
+Start with the guide to run a greeting locally. Use the API reference to
+look up a call, its arguments, return value and errors.
+
+| Language | Guide | API reference | What you build with |
+| --- | --- | --- | --- |
+| C | [Getting started](getting-started.md) | [C functions](reference/api/index.md) | [`OpenDoor.h`](reference/api/index.md) and the native library, including DOS and legacy C++ |
+| C++20 | [Writing a C++ door](guides/cpp.md) | [C++20 API](reference/cpp/index.md) | Header-only `<opendoors.hpp>` and the hosted SDK |
+| Go | [Writing a Go door](guides/go.md) | [Go API](reference/go/index.md) | The `opendoors` package with cgo and bundled C sources or a shared SDK |
+| Python | [Writing a Python door](guides/python.md) | [Python API](reference/python/index.md) | A matching `opendoors` wheel for GIL-enabled CPython |
+| Rust | [Writing a Rust door](guides/rust.md) | [Rust API](reference/rust/index.md) | The safe `opendoors` crate or [raw bindings](reference/rust/sys.md), bundled or linked to an SDK |
+
+Use one binding to own the session in each door process. The bindings manage
+native startup, callbacks and shutdown. Their screen coordinates start at
+zero. The C screen API uses one-based coordinates.
 
 ## What is covered
 
-- All high-level [`od_*`](reference/api/index.md) API functions declared by
-  [`OpenDoor.h`](reference/api/index.md).
-- Every field of the [`od_control`](reference/control/index.md) structure.
-- Every public data type, callback, constant, macro, error value, and
-  compatibility definition.
-- Current native, Windows, and 16-bit or 32-bit DOS build procedures.
-- The relationship between the remote terminal and the local OpenDoors
-  display.
+- Try the [example doors](guides/examples.md) for voting, keyboard-driven play
+  or a binary exchange.
+- Look up native [types and callbacks](reference/types.md), [constants](reference/constants.md),
+  [`od_control` fields](reference/control/index.md) and [compatibility interfaces](reference/compatibility.md).
+- [Build the SDK](guides/building.md) or write a [DOS personality](reference/personality/index.md)
+  with [`ODStat.h`](reference/personality/index.md).
+- Check [versioning and compatibility](guides/versioning.md) for the relationship
+  between OpenDoors 6.40 and package version 6.4.0.
 
-The lower-level `ODScrn`, `ODCom`, and kernel module interfaces are library
-implementation interfaces. They are not part of this high-level reference.
+The reference covers this source tree. Low-level screen, communications
+and kernel modules are internal implementation interfaces. The [V7 design](development/v7-api-design.md)
+describes proposed changes.

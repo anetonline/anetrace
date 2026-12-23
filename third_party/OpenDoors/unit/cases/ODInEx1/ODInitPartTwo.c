@@ -359,6 +359,7 @@ void ODCALL utm_od_clr_scr(void)
 tODResult utm_ODKrnlInitialize(void)
 {
    ++ut_kernel_calls;
+   nNextTimeDeductTime = ut_now + 60L;
    return ut_kernel_result;
 }
 
@@ -530,7 +531,7 @@ void ODCALL utm_ODScrnSetAttribute(BYTE attribute)
    UT_ASSERT_EQ_INT(7, attribute);
 }
 
-void ODCALL utm_pdef_opendoors(BYTE operation)
+void ODCALLBACK utm_pdef_opendoors(BYTE operation)
 {
    UT_ASSERT_EQ_INT(20, operation);
    ++ut_personality_calls;
@@ -579,6 +580,9 @@ static void ut_log_callback(void)
 {
    ++ut_log_calls;
 }
+
+#define UT_CUSTOM_MOCK_ODDropRemaining
+DWORD utm_ODDropRemaining(void) { return 61; }
 
 static void reset_part_two_fixture(void)
 {
@@ -654,11 +658,11 @@ static void reset_part_two_fixture(void)
    dwForcedBPS = 1;
    nInitialRemaining = 0;
    nNextTimeDeductTime = 0;
-   bBBSDevSession = FALSE;
-   bBBSDevDeadlineSet = FALSE;
+   bLauncherSession = FALSE;
+   bLauncherDeadlineSet = FALSE;
    nBBSDevDeadline = 0;
-   nBBSDevComMethod = kComMethodUnspecified;
-   bBBSDevOpenHandleSet = FALSE;
+   nLauncherComMethod = kComMethodUnspecified;
+   bLauncherOpenHandleSet = FALSE;
    ut_now = 100;
    bPromptForUserName = FALSE;
    bSysopNameSet = FALSE;
@@ -788,8 +792,23 @@ static void preserves_configured_defaults_and_caps_session_time(void)
 static void initializes_bbsdev_time_limit(void)
 {
    reset_part_two_fixture();
-   bBBSDevSession = TRUE;
-   bBBSDevDeadlineSet = TRUE;
+   od_control.od_info_type = DOORDROPINI;
+   bLauncherSession = bLauncherDeadlineSet = TRUE;
+   wDoorDropIdle = 88;
+   od_control.user_timelimit = 32767;
+   utt_ODInitPartTwo();
+   UT_ASSERT_EQ_INT(2, od_control.user_timelimit);
+   UT_ASSERT_EQ_INT(88, od_control.od_inactivity);
+   UT_ASSERT_EQ_INT(101, nNextTimeDeductTime);
+   wDoorDropIdle = 300;
+   reset_part_two_fixture();
+   utt_ODInitPartTwo();
+   UT_ASSERT_EQ_INT(200, od_control.od_inactivity);
+   wDoorDropIdle = 0;
+
+   reset_part_two_fixture();
+   bLauncherSession = TRUE;
+   bLauncherDeadlineSet = TRUE;
    nBBSDevDeadline = 221;
    utt_ODInitPartTwo();
    UT_ASSERT_EQ_INT(3, od_control.user_timelimit);
@@ -797,26 +816,68 @@ static void initializes_bbsdev_time_limit(void)
    UT_ASSERT_EQ_INT((time_t)101, nNextTimeDeductTime);
    UT_ASSERT(!(od_control.od_disable & DIS_TIMEOUT));
 
+   /* A shorter door limit starts with a full minute. Restore only the
+    * difference from the actual BBS balance on exit. */
    reset_part_two_fixture();
-   bBBSDevSession = TRUE;
-   bBBSDevDeadlineSet = TRUE;
+   bLauncherSession = TRUE;
+   bLauncherDeadlineSet = TRUE;
+   nBBSDevDeadline = 221;
+   od_control.user_timelimit = 32767;
+   od_control.od_maxtime = 2;
+   utt_ODInitPartTwo();
+   UT_ASSERT_EQ_INT(2, od_control.user_timelimit);
+   UT_ASSERT_EQ_INT(3, nInitialRemaining);
+   UT_ASSERT_EQ_INT(1, od_control.od_maxtime_deduction);
+   UT_ASSERT_EQ_INT((time_t)160, nNextTimeDeductTime);
+
+   /* When both balances round to two minutes the earlier deadline wins. */
+   reset_part_two_fixture();
+   bLauncherSession = TRUE;
+   bLauncherDeadlineSet = TRUE;
+   nBBSDevDeadline = 161;
+   od_control.user_timelimit = 32767;
+   od_control.od_maxtime = 2;
+   utt_ODInitPartTwo();
+   UT_ASSERT_EQ_INT(2, od_control.user_timelimit);
+   UT_ASSERT_EQ_INT(2, nInitialRemaining);
+   UT_ASSERT_EQ_INT(0, od_control.od_maxtime_deduction);
+   UT_ASSERT_EQ_INT((time_t)101, nNextTimeDeductTime);
+
+   reset_part_two_fixture();
+   bLauncherSession = TRUE;
+   bLauncherDeadlineSet = TRUE;
    nBBSDevDeadline = 99;
+   od_control.user_timelimit = 32767;
+   od_control.od_maxtime = 2;
    utt_ODInitPartTwo();
    UT_ASSERT_EQ_INT(0, od_control.user_timelimit);
+   UT_ASSERT_EQ_INT(0, od_control.od_maxtime_deduction);
    UT_ASSERT_EQ_INT((time_t)100, nNextTimeDeductTime);
 
    reset_part_two_fixture();
-   bBBSDevSession = TRUE;
-   bBBSDevDeadlineSet = TRUE;
+   bLauncherSession = TRUE;
+   bLauncherDeadlineSet = TRUE;
    nBBSDevDeadline = 4000000;
    utt_ODInitPartTwo();
    UT_ASSERT_EQ_INT(32767, od_control.user_timelimit);
    UT_ASSERT_EQ_INT((time_t)2034040, nNextTimeDeductTime);
 
    reset_part_two_fixture();
-   bBBSDevSession = TRUE;
+   bLauncherSession = TRUE;
+   od_control.user_timelimit = 32767;
+   od_control.od_maxtime = 45;
+   utt_ODInitPartTwo();
+   UT_ASSERT_EQ_INT(32767, nInitialRemaining);
+   UT_ASSERT_EQ_INT(45, od_control.user_timelimit);
+   UT_ASSERT_EQ_INT(32767 - 45, od_control.od_maxtime_deduction);
+   UT_ASSERT(!(od_control.od_disable & DIS_TIMEOUT));
+
+   reset_part_two_fixture();
+   bLauncherSession = TRUE;
+   od_control.user_timelimit = 32767;
    od_control.od_disable = DIS_TIMEOUT | DIS_NAME_PROMPT;
    utt_ODInitPartTwo();
+   UT_ASSERT_EQ_INT(32767, od_control.user_timelimit);
    UT_ASSERT(od_control.od_disable & DIS_TIMEOUT);
    UT_ASSERT(od_control.od_disable & DIS_NAME_PROMPT);
 }
@@ -932,29 +993,29 @@ static void exercises_serial_configuration_matrix(void)
    UT_ASSERT_EQ_INT(kComMethodTelnetSocket, ut_preferred_method);
 
    reset_part_two_fixture();
-   bBBSDevSession = TRUE;
-   nBBSDevComMethod = kComMethodStdIO;
+   bLauncherSession = TRUE;
+   nLauncherComMethod = kComMethodStdIO;
    utt_ODInitPartTwo();
    UT_ASSERT_EQ_UINT(1, ut_preferred_calls);
    UT_ASSERT_EQ_INT(kComMethodStdIO, ut_preferred_method);
 
    reset_part_two_fixture();
-   bBBSDevSession = TRUE;
-   nBBSDevComMethod = kComMethodUnspecified;
+   bLauncherSession = TRUE;
+   nLauncherComMethod = kComMethodUnspecified;
    utt_ODInitPartTwo();
    UT_ASSERT_EQ_UINT(0, ut_preferred_calls);
 
 #if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
    reset_part_two_fixture();
-   bBBSDevOpenHandleSet = TRUE;
+   bLauncherOpenHandleSet = TRUE;
    od_control.od_open_handle = 0;
    utt_ODInitPartTwo();
    UT_ASSERT_EQ_UINT(1, ut_existing_calls);
 #endif
 
    reset_part_two_fixture();
-   bBBSDevSession = TRUE;
-   nBBSDevComMethod = kComMethodUART;
+   bLauncherSession = TRUE;
+   nLauncherComMethod = kComMethodUART;
    od_control.od_com_address = -1;
    od_control.od_com_irq = 0;
    utt_ODInitPartTwo();
@@ -963,8 +1024,8 @@ static void exercises_serial_configuration_matrix(void)
    UT_ASSERT_EQ_INT(0, ut_irq);
 
    reset_part_two_fixture();
-   bBBSDevSession = TRUE;
-   nBBSDevComMethod = kComMethodStdIO;
+   bLauncherSession = TRUE;
+   nLauncherComMethod = kComMethodStdIO;
    od_control.od_com_address = 1016;
    od_control.od_com_irq = 0;
    utt_ODInitPartTwo();

@@ -26,16 +26,20 @@ searched.
 The value may name a directory or a particular file. A directory is searched
 for the supported formats in OpenDoors' normal preference order. A filename
 restricts selection to the named file; special handling also recognizes a
-node-specific `DORINFO?.DEF` name. The array has room for 59 characters plus
+node-specific `DORINFO?.DEF` name. The array has room for 59 bytes plus
 the terminating null byte.
 
 The application may assign this field before initialization. The
 [`-D`](../api/od_parse_cmd_line.md#recognized-options) and `-DROPFILE`
 command-line options copy their following argument into it, and the
 configuration component's `BBSDir` setting can also assign it. Values supplied
-by either interface are truncated to fit the array. OpenDoors reads the field
+by either interface are truncated to fit the array, except that the command
+line retains long `.ini` paths separately and leaves the array empty. OpenDoors reads the field
 during discovery but does not replace it with the path ultimately selected. It
 may therefore remain empty even when a file was found elsewhere.
+
+The launcher can also supply an absolute path in `BBSDEV_DRP` or `DOORDROP_INI`.
+OpenDoors opens that path directly, so the 59-byte limit does not apply.
 
 ### `od_info_type`
 
@@ -62,6 +66,7 @@ caller and system fields were obtained:
 | [`TRIBBSSYS`](../constants/session.md#tribbssys) | `TRIBBS.SYS` |
 | [`DOOR32SYS`](../constants/session.md#door32sys) | `DOOR32.SYS` |
 | [`BBSDEVDRP`](../constants/session.md#bbsdevdrp) | `BBSDEV.DRP` from `BBSDEV_DRP` |
+| [`DOORDROPINI`](../constants/session.md#doordropini) | [DOORDROP.INI](#doordropini-sessions) from an explicit filename or `DOORDROP_INI` |
 | [`CUSTOM`](../constants/session.md#custom) | Application/configuration-defined record |
 | [`NO_DOOR_FILE`](../constants/session.md#no_door_file) | No door-information file is in use |
 
@@ -77,8 +82,9 @@ available on the current platform is a fatal initialization error; OpenDoors
 does not silently fall back to another drop file.
 
 The `socket` communication type is an inherited raw byte-stream socket, not a
-Telnet socket. `stdio` and POSIX `serial` use the inherited descriptor named by
-the record. The file is never rewritten during [`od_exit()`](../api/od_exit.md).
+Telnet socket. On Unix, `stdio` uses standard input and output and requires an empty
+connection value. POSIX `serial` takes an inherited descriptor. Windows
+`winserial` takes an inherited serial handle. The file is never rewritten during [`od_exit()`](../api/od_exit.md).
 
 OpenDoors writes this member while selecting and parsing the input format and
 reads it later for status presentation and for format-specific updates in
@@ -87,6 +93,37 @@ read-only. A custom door-information callback is the exception: it sets
 `od_info_type` to [`CUSTOM`](../constants/session.md#custom) and supplies the fields required by the session.
 Changing the value after initialization can select the wrong shutdown rewrite
 and corrupt an unrelated file.
+
+#### DOORDROP.INI sessions
+
+Set `DOORDROP_INI` to the absolute native path of the file, or pass the
+absolute filename to [`-D`](../api/od_parse_cmd_line.md#recognized-options).
+For example, a Unix launcher can run
+`DOORDROP_INI=/bbs/node1/doordrop.ini ./door`. The filename must end in
+`.ini`. OpenDoors never looks for INI files in a directory search.
+
+[`DIS_INFOFILE`](../constants/session.md#dis_infofile) skips this handoff.
+Otherwise `BBSDEV_DRP` takes priority, followed by forced local mode and
+custom data. An explicitly selected file takes priority over `DOORDROP_INI`,
+which precedes the ordinary directory search. A selected INI file that
+cannot be read or used stops initialization. OpenDoors never rewrites it.
+
+The reader uses the first occurrence of each recognized key. Sections and
+unmapped keys are ignored. An embedded equals sign, semicolon or hash sign
+is part of the value. The file and the connection have separate encodings.
+
+| Launcher values | OpenDoors behavior |
+| --- | --- |
+| `FILE_UTF8` | A nonzero value selects UTF-8 text. Otherwise OpenDoors converts CP437 text to UTF-8. Fixed identity fields end at a complete character. |
+| `SYS_NAME`, `SYS_OP`, `SYS_NODE_NUM` | Set the [system](caller.md#system_name), [operator](caller.md#sysop_name) and [node](#od_node). |
+| `USER_ALIAS`, `USER_REALNAME`, `USER_LOCATION` | Set the [handle](caller.md#user_handle), [name](caller.md#user_name) and [location](caller.md#user_location). The name falls back to the alias, then the operator for a local session. |
+| `USER_KEY`, `USER_NUMBER` | [`od_get_user_id()`](../api/od_get_user_id.md) returns the exact key. The [user number](caller.md#user_num) is zero when the supplied number exceeds 65535. |
+| `USER_ROLE`, `X_SBBS_LEVEL` | Recognize sysop and cosysop roles independently of the numeric [security level](caller.md#user_security). |
+| `COMM_TYPE` | All builds support `local`. Unix and Windows support inherited `socket` (raw), `telnet` and `serial` handles. Unix also supports `stdio`. DOS supports `fossil` and `uart`. |
+| `COMM_CHARSET` | Remote sessions require `CP437` or `UTF-8`. This selects both [input and output conversion](../../guides/terminal-screen.md#receiving-text-and-bytes). |
+| `TERM_TYPE`, `TERM_RIP`, `TERM_COLS`, `TERM_ROWS` | Set ANSI, AVATAR and RIP capabilities and screen dimensions. Local sessions default to 80 by 24. |
+| `TERM_MONO`, `PREF_SOUND`, `PREF_PAUSE`, `PREF_EXPERT`, `LOCAL_DISPLAY` | Control attribute changes, bell output, page pauses, expert mode and local display. Doors sending raw sequences must respect the caller's preferences themselves. |
+| `TIME_LEFT`, `IDLE_LIMIT` | A time budget is measured in seconds from startup and displayed in rounded-up minutes. A shorter door cap still applies. A positive idle limit can shorten the door's inactivity timer. |
 
 ### `od_extended_info`
 
@@ -140,7 +177,8 @@ order:
 
 Some door-information formats subsequently provide their own node number and
 replace that value: `SFDOORS.DAT`, GAP/PCBoard and Wildcat `DOOR.SYS`,
-`TRIBBS.SYS`, and `DOOR32.SYS`. For `DORINFO?.DEF`, the value is used before
+`TRIBBS.SYS`, `DOOR32.SYS` and `BBSDEV.DRP`. The BBSDEV reader caps the
+node at 65535. For `DORINFO?.DEF`, the value is used before
 the file is opened: nodes 1 through 9 select the corresponding digit, nodes
 10 through 35 use the traditional letter suffix, and higher values initially
 fall back to `DORINFO1.DEF`.
@@ -239,8 +277,11 @@ DWORD_PTR od_control.od_open_handle;
 `od_open_handle` supplies a communications object which the BBS or launcher
 has already opened. Zero means that no object was supplied. On supported
 Windows and Unix-like builds, OpenDoors adopts a nonzero value instead of
-opening a numbered serial port itself; it does not close a caller-supplied
-object during normal communications shutdown.
+opening a numbered serial port itself. The caller retains ownership of a
+Windows serial handle or Unix stream descriptor. OpenDoors takes ownership
+of a socket and closes it on disconnect or communications shutdown. On Unix,
+a non-socket descriptor must be below `FD_SETSIZE` for use with `select`.
+Sockets use `poll` and accept the full nonnegative `int` range.
 
 The [`-HANDLE`](../api/od_parse_cmd_line.md#recognized-options) option accepts
 an unsigned decimal value through the full width of [`DWORD_PTR`](../types.md#dword_ptr).
@@ -248,9 +289,15 @@ an unsigned decimal value through the full width of [`DWORD_PTR`](../types.md#dw
 descriptor in the same fashion and also enables `od_use_socket`. Invalid or
 out-of-range values leave both fields unchanged and set
 [`od_control.od_error`](runtime.md#od_error) to
-[`ERR_PARAMETER`](../constants/errors.md#err_parameter). `DOOR.SYS` and
-`DOOR32.SYS` can supply a handle or descriptor in their supported extended
-forms.
+[`ERR_PARAMETER`](../constants/errors.md#err_parameter).
+
+The `COM0:HANDLE` and `COM0:SOCKET` extensions to `DOOR.SYS` and line 2 of
+a remote `DOOR32.SYS` use the same unsigned decimal conversion. An empty,
+incomplete, nonnumeric or overflowing handle field causes a drop-file read
+failure. Zero means no handle. A local `DOOR32.SYS` (type 0) still requires
+line 2, but ignores its contents and clears the handle. A placeholder such
+as `-1` is safe there. The [BBSDEV.DRP](#od_info_type) format has its own
+rules and can explicitly supply descriptor zero on Unix.
 
 This is an initialization input and later a report of the adopted value. DOS
 does not adopt communications objects through this field; its serial and
@@ -342,7 +389,7 @@ the configuration `PortAddress` keyword supplies the same setting. The
 configuration parser skips leading non-hexadecimal characters and reads the
 first hexadecimal number as a 16-bit value. A setting which contains no
 hexadecimal digits leaves the existing value unchanged. An extended
-`EXITINFO.BBS` record can also populate it.
+`EXITINFO.BBS` record or a DOS `BBSDEV.DRP` UART handoff can also populate it.
 
 OpenDoors applies a nonzero value before opening the internal UART. FOSSIL,
 Windows, socket, Door32, and standard-I/O methods do not use it. The library
@@ -356,8 +403,8 @@ BYTE od_control.od_com_irq;
 
 This optional initialization setting supplies the interrupt request line for
 a direct DOS UART. Zero requests the normal IRQ for the selected port. Values
-1 through 14 are applied; zero and values 15 or greater are left to the
-communications implementation. The `-IRQ` option, `PortIRQ` configuration
+1 through 14 are applied in normal startup. The DOS `BBSDEV.DRP` UART
+handoff supplies the IRQ directly and accepts 0 through 15. The `-IRQ` option, `PortIRQ` configuration
 keyword, and extended `EXITINFO.BBS` record can populate the field.
 
 It is not used by FOSSIL, Windows, socket, Door32, or standard-I/O methods.
@@ -433,9 +480,11 @@ characters to UTF-8 before writing them. It defaults to [`FALSE`](../constants/g
 `-CP437UTF8` command-line option enables it. A Unix-like forced-local session
 also enables it automatically when the active locale name contains `UTF-8`.
 
-OpenDoors reads the field in its communications send paths. It does not change
-the characters stored in screen snapshots or application buffers, and it does
-not convert incoming UTF-8 into CP437. The setting must be established before
+[`od_send()`](../api/od_send.md) accepts already encoded bytes and bypasses
+this setting. Conversion for display output does not change
+the characters stored in screen snapshots or application buffers, and it leaves
+input encoding to [`od_set_input_utf8()`](../api/od_set_input_utf8.md).
+The output setting must be established before
 output begins; changing it in the middle of a session can produce a stream
 containing both encodings.
 

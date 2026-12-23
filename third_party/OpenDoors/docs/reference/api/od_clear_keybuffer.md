@@ -24,12 +24,16 @@ zero, OpenDoors allocates the default 256 entries, providing room for 255
 events.
 
 [`od_clear_keybuffer()`](od_clear_keybuffer.md) first gives the OpenDoors kernel an opportunity to move
-newly received input into the common queue. It then empties that queue. In a
-remote session, OpenDoors also discards pending contents from any distinct
-inbound buffer maintained by the active communications method.
+newly received input into the common queue. It then empties that queue and
+discards any unfinished key sequences and partial UTF-8 characters.
 
-Only input which arrived before the buffers were cleared is discarded. Keys
-which arrive afterward remain available to [`od_get_key()`](od_get_key.md),
+OpenDoors purges serial input directly. For sockets, stdio and Door32, it
+reads without blocking until the input runs out, a read fails or the 250 ms
+safety timer expires. This drain can discard keys arriving during the call.
+If the timer expires, unread input can remain. Telnet protocol processing
+continues across the clear, including commands split across reads.
+
+Keys arriving after the call returns remain available to [`od_get_key()`](od_get_key.md),
 [`od_get_input()`](od_get_input.md), and the higher-level input functions.
 
 Clearing type-ahead is useful after an operation during which input could not

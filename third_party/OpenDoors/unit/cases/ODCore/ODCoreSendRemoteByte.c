@@ -58,6 +58,29 @@ static void sends_one_byte_outside_the_api_lock(void)
 #endif
 }
 
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+#define UT_CUSTOM_MOCK_ODCoreSendRemoteBuffer
+static unsigned ut_direct;
+tODResult utm_ODCoreSendRemoteBuffer(const void *buffer, INT size)
+{
+   UT_ASSERT_EQ_INT(1, size);
+   UT_ASSERT_EQ_INT(0x5a, *(const BYTE *)buffer);
+   ++ut_direct;
+   return kODRCSuccess;
+}
+static void uses_buffer_send_for_socket_bytes(void)
+{
+   ut_send_calls = 0;
+   od_control.od_com_method = COM_SOCKET;
+   UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODCoreSendRemoteByte(0x5a));
+   UT_ASSERT_EQ_UINT(1, ut_direct);
+   UT_ASSERT_EQ_UINT(0, ut_send_calls);
+   od_control.od_com_method = 0;
+}
+#endif
 static const UTTestCase ut_cases[] = {
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   {"socket byte", uses_buffer_send_for_socket_bytes},
+#endif
    {"single remote byte", sends_one_byte_outside_the_api_lock}
 };

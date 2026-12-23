@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #define UT_CUSTOM_MOCK_ODSyncAPIEntry
 #define UT_CUSTOM_MOCK_ODSyncAPIExit
 #define UT_CUSTOM_MOCK_od_init
@@ -11,11 +12,6 @@
 #define UT_CUSTOM_MOCK_strupr
 #ifdef ODPLAT_WIN32
 #define UT_CUSTOM_MOCK_ODPlatGetWindowsSubsystem
-#define UT_CUSTOM_MOCK_ODPersonalityOpenDoors
-#define UT_CUSTOM_MOCK_ODPersonalityOneRow
-#define UT_CUSTOM_MOCK_ODPersonalityPCBoard
-#define UT_CUSTOM_MOCK_ODPersonalityRemoteAccess
-#define UT_CUSTOM_MOCK_ODPersonalityWildcat
 #endif
 #endif
 
@@ -49,16 +45,6 @@ static BYTE ut_ra_operation;
 #ifdef ODPLAT_WIN32
 static tODWindowsSubsystem ut_subsystem = kODWindowsSubsystemConsole;
 tODWindowsSubsystem utm_ODPlatGetWindowsSubsystem(void) { return(ut_subsystem); }
-static void ODPersonalityOpenDoors(BYTE operation)
-{ ut_standard_operation = operation; ++ut_standard_calls; }
-static void ODPersonalityOneRow(BYTE operation)
-{ ut_onerow_operation = operation; ++ut_onerow_calls; }
-static void ODPersonalityRemoteAccess(BYTE operation)
-{ ut_ra_operation = operation; ++ut_ra_calls; }
-static void ODPersonalityWildcat(BYTE operation)
-{ (void)operation; UT_ASSERT(FALSE); }
-static void ODPersonalityPCBoard(BYTE operation)
-{ (void)operation; UT_ASSERT(FALSE); }
 #endif
 
 size_t utm_strlen(const char *text)
@@ -113,26 +99,27 @@ void utm_ODScrnSetBoundary(BYTE left, BYTE top, BYTE right,
    ++ut_boundary_calls;
 }
 
-void ODCALL pdef_opendoors(BYTE operation)
+void ODCALLBACK pdef_opendoors(BYTE operation)
 {
    ut_standard_operation = operation;
+   UT_FLUSHED();
    ++ut_standard_calls;
 }
 
-void ODCALL pdef_od_onerow(BYTE operation)
+void ODCALLBACK pdef_od_onerow(BYTE operation)
 {
    ut_onerow_operation = operation;
    ++ut_onerow_calls;
 }
 
-void ODCALL pdef_ra(BYTE operation)
+void ODCALLBACK pdef_ra(BYTE operation)
 {
    ut_ra_operation = operation;
    ++ut_ra_calls;
 }
 
-void ODCALL pdef_wildcat(BYTE operation) { (void)operation; UT_ASSERT(FALSE); }
-void ODCALL pdef_pcboard(BYTE operation) { (void)operation; UT_ASSERT(FALSE); }
+void ODCALLBACK pdef_wildcat(BYTE operation) { (void)operation; UT_ASSERT(FALSE); }
+void ODCALLBACK pdef_pcboard(BYTE operation) { (void)operation; UT_ASSERT(FALSE); }
 
 static void reset_selector(void)
 {

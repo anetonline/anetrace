@@ -1,3 +1,6 @@
+#define UT_CUSTOM_MOCK_ODGetInputBuffered
+static BOOL buffered;
+BOOL utm_ODGetInputBuffered(void) { return buffered; }
 #define UT_CUSTOM_MOCK_ODInQueueWaiting
 #define UT_CUSTOM_MOCK_ODSyncAPIEntry
 #define UT_CUSTOM_MOCK_ODSyncAPIExit
@@ -90,7 +93,16 @@ static void rejects_terminal_sessions(void)
    UT_ASSERT_EQ_UINT(0, ut_entries);
 }
 
+static void pending_lookahead(void)
+{
+   reset_pending();
+   buffered = TRUE;
+   UT_ASSERT(utt_od_key_pending());
+   buffered = FALSE;
+}
+
 static const UTTestCase ut_cases[] = {
+   {"read ahead", pending_lookahead},
    {"empty queue", reports_an_empty_queue_after_initialization},
    {"waiting event", reports_a_waiting_event},
    {"terminal sessions", rejects_terminal_sessions}

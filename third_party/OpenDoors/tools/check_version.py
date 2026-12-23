@@ -47,6 +47,25 @@ def main():
     require(rf"^OpenDoors {re.escape(compact)}\b", "release/FILE_ID.DIZ",
             "FILE_ID.DIZ version")
 
+    require(rf"^# OpenDoors {re.escape(version)}$", "release/RELEASE_NOTES.md",
+            "release notes heading")
+
+    # Native source archives omit the binding trees and their toolchains.
+    if (ROOT / "go").is_dir():
+        require(rf"^module github\.com/RealDeuce/OpenDoors/v{major}$", "go.mod",
+                "Go module path")
+    if (ROOT / "python").is_dir():
+        require(rf'^version = "{re.escape(version)}"$', "python/Cargo.toml",
+                "Python package version")
+    if (ROOT / "rust").is_dir():
+        require(rf'^version = "{re.escape(version)}"$', "rust/opendoors-sys/Cargo.toml",
+                "raw crate version")
+        require(rf'^version = "{re.escape(version)}"$', "rust/opendoors/Cargo.toml",
+                "safe crate version")
+        for platform in ("unix", "windows"):
+            require(rf"^pub const OD_VERSION: u32 = {int(encoded, 16)};$",
+                    f"rust/opendoors-sys/src/{platform}.rs", "generated OD_VERSION")
+
     for definition in ("OpenDoor.def", "OpenDoor64.def", "OpenDoorMinGW.def"):
         path = f"src/{definition}"
         require(rf"^LIBRARY ODOORS{abi}$", path, "DLL ABI name")

@@ -8,7 +8,9 @@ Switches the existing local window from text to bitmap mode.
 int od_local_bitmap_open(const tODBitmapMode *mode, tODBitmap **out);
 ```
 
-Call after [`od_init()`](od_init.md), on the thread that runs the door.
+Call after [`od_init()`](od_init.md). Use the same
+[serialization rules](../../guides/session-lifecycle.md) for bitmap operations
+as for the rest of the C API.
 One bitmap can be open per door session. The window keeps its size and
 fits the requested display aspect ratio inside its client area. The
 text surface retains its cells, cursor, and status line for restoration.

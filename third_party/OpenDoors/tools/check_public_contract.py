@@ -17,7 +17,7 @@ MANIFEST = ROOT / "tests" / "acceptance" / "public-contract.json"
 
 PUBLIC_TYPES = {
     "BYTE", "INT8", "WORD", "INT16", "DWORD", "INT32", "DWORD_PTR",
-    "INT", "UINT", "BOOL", "tODMilliSec", "tODReserveResult",
+    "INT", "UINT", "BOOL", "tODMilliSec", "tODReserveResult", "tODSendResult",
     "tODEditTextFormat",
     "tODBitmap", "tODBitmapResult", "tODBitmapPixelFormat", "tODBitmapMode",
     "tODBitmapColor", "tODBitmapFrame", "tODBitmapEventType", "tODBitmapEvent",

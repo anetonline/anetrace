@@ -16,6 +16,12 @@ character and attribute cells saved when that window was created, then frees
 the handle. The handle is consumed whether restoration succeeds or fails and
 must not be passed to this function again.
 
+After a returning [`od_exit()`](od_exit.md), the function still releases an
+owned handle. It skips screen restoration, returns
+[`FALSE`](../constants/general.md#false) and sets
+[`od_control.od_error`](../control/runtime.md#od_error) to
+[`ERR_GENERALFAILURE`](../constants/errors.md#err_generalfailure).
+
 Overlapping windows must be removed in reverse creation order. If window A is
 created before overlapping window B, removing A first restores cells which B
 has replaced and damages B's display. Removing B and then A restores each

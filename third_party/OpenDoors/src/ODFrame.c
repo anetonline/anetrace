@@ -1610,11 +1610,16 @@ static void ODFrameMessageLoop(HANDLE hInstance, HWND hwndFrame)
    ASSERT(hInstance != NULL);
    ASSERT(hwndFrame != NULL);
 
-   /* Loop, fetching, translating and dispatching messages for any windows */
-   /* created by this thread. (GetMessage() blocks when no messages are    */
-   /* available.)                                                          */
-   while(GetMessage(&msg, NULL, 0, 0))
+   /* WM_DESTROY clears hwndCurrentFrame and frees the accelerator state.
+    * Stop before waiting again if dispatch closed the frame. */
+   while(hwndCurrentFrame == hwndFrame)
    {
+      /* GetMessage can dispatch a sent close before returning a queued
+       * message, so check the frame again before translating it. */
+      int nResult = GetMessage(&msg, NULL, 0, 0);
+      if(nResult <= 0 || hwndCurrentFrame != hwndFrame)
+         break;
+
       if(!ODFrameTranslateAccelerator(hwndFrame, &msg))
       {
          TranslateMessage(&msg);

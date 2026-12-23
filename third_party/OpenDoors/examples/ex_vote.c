@@ -43,18 +43,11 @@
 
 /* Manifest constants used by Vote */
 #define NO_QUESTION              -1
-#define NEW_ANSWER               -1
 
 #define QUESTIONS_VOTED_ON        0x0001
 #define QUESTIONS_NOT_VOTED_ON    0x0002
 
-#define USER_FILENAME             "vote.usr"
-#define QUESTION_FILENAME         "vote.qst"
 #define RESERVATION_FILENAME      "VOTE.SYN"
-#define USER_RESERVATION_NAME     "VoteUsers"
-#define QUESTION_RESERVATION_NAME "VoteQuestions"
-
-#define FILE_ACCESS_MAX_WAIT      20
 
 #define QUESTION_PAGE_SIZE        17
 
@@ -78,10 +71,9 @@ void AddQuestion(void);
 int ChooseQuestion(int nFromWhichQuestions, char *pszTitle, int *nLocation);
 void DisplayQuestionResult(tQuestionRecord *pQuestionRecord);
 int ReadOrAddCurrentUser(void);
-void WriteCurrentUser(void);
 FILE *ExclusiveFileOpen(tVoteFile *pVoteFile, const char *pszFileName,
    const char *pszMode);
-void ExclusiveFileClose(tVoteFile *pVoteFile);
+BOOL ExclusiveFileClose(tVoteFile *pVoteFile);
 void WaitForEnter(void);
 static int CompareNoCase(const char *pszLeft, const char *pszRight);
 static BOOL ValidateVoteFiles(void);
@@ -343,8 +335,7 @@ void VoteOnQuestion(void)
    tQuestionRecord QuestionRecord;
    char szNewAnswer[ANSWER_STR_SIZE];
    char szUserInput[3];
-   FILE *fpFile;
-   tVoteFile VoteFile;
+   tVoteCastResult Result;
    int nPageLocation = 0;
 
    /* Loop until the user chooses to return to the main menu, or until */
@@ -455,99 +446,25 @@ void VoteOnQuestion(void)
          }
       }
 
-      /* Add user's vote to question. */
-   
-      /* Open question file for exclusive access by this node. */
-      fpFile = ExclusiveFileOpen(&VoteFile, QUESTION_FILENAME, "r+b");
-      if(fpFile == NULL)
+      Result = VoteCast(nCurrentUserNumber, &CurrentUserRecord, nQuestion,
+         &QuestionRecord, nAnswer, nAnswer == NEW_ANSWER ? szNewAnswer : NULL);
+      if(Result != kVoteCastSuccess)
       {
-         /* If unable to access file, display error and return. */
-         od_printf("Unable to access the question file.\n\r");
-         WaitForEnter();
-         return;
-      }
-   
-      /* Read the answer record from disk, because it may have been changed. */
-      /* by another node. */
-      if(!VoteQuestionRecordSeek(fpFile, nQuestion)
-         || VoteQuestionRecordRead(fpFile, &QuestionRecord)
-            != kVoteIOSuccess)
-      {
-         /* If unable to access file, display error and return. */
-         ExclusiveFileClose(&VoteFile);
-         od_printf("Unable to read from question file.\n\r");
-         WaitForEnter();
-         return;
-      }
-   
-      /* If user entered their own answer, try to add it to the question. */
-      if(nAnswer == NEW_ANSWER)
-      {
-         /* Check that there is still room for another answer. */
-         if(QuestionRecord.nTotalAnswers >= MAX_ANSWERS)
-         {
-            ExclusiveFileClose(&VoteFile);
+         if(Result == kVoteCastDuplicate)
+            od_printf("Already voted on this question.\n\r");
+         else if(Result == kVoteCastFull)
             od_printf("Sorry, this question already has the maximum number of answers.\n\r");
-            WaitForEnter();
-            return;
+         else if(Result == kVoteCastUncertain)
+         {
+            od_log_write("Vote update uncertain. Check vote.usr and vote.qst.");
+            od_printf("Unable to confirm your vote. Please contact the sysop.\n\r");
          }
-      
-         /* Set answer number to number of new answer. */
-         nAnswer = QuestionRecord.nTotalAnswers;
-      
-         /* Add 1 to total number of answers. */
-         ++QuestionRecord.nTotalAnswers;
-      
-         /* Initialize new answer string and count. */
-         strcpy(QuestionRecord.aszAnswer[nAnswer], szNewAnswer);
-         QuestionRecord.auVotesForAnswer[nAnswer] = 0;
-      }
-   
-      /* Add user's vote to question. */
-      ++QuestionRecord.auVotesForAnswer[nAnswer];
-      ++QuestionRecord.uTotalVotes;
-   
-      /* Write the question record back to the file. */
-      if(!VoteQuestionRecordSeek(fpFile, nQuestion)
-         || !VoteQuestionRecordWrite(fpFile, &QuestionRecord))
-      {
-         /* If unable to access file, display error and return. */
-         ExclusiveFileClose(&VoteFile);
-         od_printf("Unable to write question to file.\n\r");
-         WaitForEnter();
-         return;
-      }
-   
-      /* Close the question file to allow access by other nodes. */
-      ExclusiveFileClose(&VoteFile);
-   
-      /* Record that user has voted on this question. */
-      CurrentUserRecord.bVotedOnQuestion[nQuestion] = TRUE;
-   
-      /* Open user file for exclusive access by this node. */
-      fpFile = ExclusiveFileOpen(&VoteFile, USER_FILENAME, "r+b");
-      if(fpFile == NULL)
-      {
-         /* If unable to access file, display error and return. */
-         od_printf("Unable to access the user file.\n\r");
+         else
+            od_printf("Unable to record your vote.\n\r");
          WaitForEnter();
          return;
       }
 
-      /* Update the user's record in the user file. */
-      if(!VoteUserRecordSeek(fpFile, nCurrentUserNumber)
-         || !VoteUserRecordWrite(fpFile, &CurrentUserRecord))
-      {
-         /* If unable to access file, display error and return. */
-         ExclusiveFileClose(&VoteFile);
-         od_printf("Unable to write to user file.\n\r");
-         WaitForEnter();
-         return;
-      }
-   
-      /* Close the user file to allow access by other nodes. */
-      ExclusiveFileClose(&VoteFile);
-   
       /* Display the result of voting on this question to the user. */
       DisplayQuestionResult(&QuestionRecord);
 
@@ -622,11 +539,7 @@ int GetQuestion(int nQuestion, tQuestionRecord *pQuestionRecord)
       return(FALSE);;
    }
    
-   /* Close the question file to allow access by other nodes. */
-   ExclusiveFileClose(&VoteFile);
-
-   /* Return with success. */
-   return(TRUE);
+   return(ExclusiveFileClose(&VoteFile));
 }
  
 
@@ -641,6 +554,7 @@ void AddQuestion(void)
    tVoteFile VoteFile;
    char szLogMessage[100];
    time_t CreationTime;
+   long nFileSize;
 
    memset(&QuestionRecord, 0, sizeof(QuestionRecord));
 
@@ -737,7 +651,9 @@ void AddQuestion(void)
    QuestionRecord.uTotalVotes = 0;
    
    /* Set creator name and creation time for this question. */
-   strcpy(QuestionRecord.szCreatorName, od_control.user_name);
+   VoteCreatorName(QuestionRecord.szCreatorName, od_control.user_name,
+      od_control.od_info_type == BBSDEVDRP || od_control.od_info_type == DOORDROPINI,
+      od_control.od_cp437_to_utf8_out);
    CreationTime = time(NULL);
    if(CreationTime == (time_t)-1
       || (time_t)(DWORD)CreationTime != CreationTime)
@@ -758,11 +674,18 @@ void AddQuestion(void)
    }
    
    /* Determine number of records in question file. */
-   fseek(fpQuestionFile, 0, SEEK_END);
+   if(fseek(fpQuestionFile, 0, SEEK_END) != 0
+      || (nFileSize = ftell(fpQuestionFile)) < 0)
+   {
+      ExclusiveFileClose(&VoteFile);
+      od_printf("Unable to check question file size.\n\r");
+      WaitForEnter();
+      return;
+   }
    
    /* If question file is full, display message and return to main menu */
    /* after closing file.                                               */
-   if(ftell(fpQuestionFile) / VOTE_QUESTION_RECORD_SIZE >= MAX_QUESTIONS)
+   if(nFileSize / VOTE_QUESTION_RECORD_SIZE >= MAX_QUESTIONS)
    {
       ExclusiveFileClose(&VoteFile);
       od_printf("Cannot add another question, Vote is limited to %d questions.\n\r", MAX_QUESTIONS);
@@ -780,7 +703,8 @@ void AddQuestion(void)
    }
    
    /* Close question file, allowing other nodes to access file. */
-   ExclusiveFileClose(&VoteFile);
+   if(!ExclusiveFileClose(&VoteFile))
+      return;
 
    /* Record in the logfile that user has added a new question. */
    sprintf(szLogMessage, "User adding questions: %s",
@@ -809,6 +733,22 @@ int ChooseQuestion(int nFromWhichQuestions, char *pszTitle, int *nLocation)
    tVoteIOResult IOResult;
    static char szQuestionName[MAX_QUESTIONS][QUESTION_STR_SIZE];
    static int nQuestionNumber[MAX_QUESTIONS];
+
+   /* Another node may have voted since the last menu. Refresh the flags
+    * without keeping VoteUsers reserved while we read the questions. */
+   if(ExclusiveFileOpen(&VoteFile, USER_FILENAME, "rb") == NULL)
+      return(NO_QUESTION);
+   if(!VoteUserRecordSeek(VoteFile.pfFile, nCurrentUserNumber)
+      || VoteUserRecordRead(VoteFile.pfFile, &CurrentUserRecord) != kVoteIOSuccess
+      || strcmp(CurrentUserRecord.szUserName, od_control.user_name) != 0)
+   {
+      ExclusiveFileClose(&VoteFile);
+      od_printf("Unable to refresh your voting record.\n\r");
+      WaitForEnter();
+      return(NO_QUESTION);
+   }
+   if(!ExclusiveFileClose(&VoteFile))
+      return(NO_QUESTION);
    
    /* Attempt to open question file. */
    fpQuestionFile = ExclusiveFileOpen(&VoteFile, QUESTION_FILENAME, "r+b");
@@ -853,7 +793,8 @@ int ChooseQuestion(int nFromWhichQuestions, char *pszTitle, int *nLocation)
    }   
    
    /* Close question file to allow other nodes to access the file. */
-   ExclusiveFileClose(&VoteFile);
+   if(!ExclusiveFileClose(&VoteFile))
+      return(NO_QUESTION);
 
    if(IOResult != kVoteIOEnd)
    {
@@ -1038,6 +979,7 @@ void DisplayQuestionResult(tQuestionRecord *pQuestionRecord)
    int nAnswer;
    int uPercent;
    char szCreationTime[64];
+   char szCreator[36];
 
    /* Clear the screen. */
    od_clr_scr();
@@ -1056,8 +998,11 @@ void DisplayQuestionResult(tQuestionRecord *pQuestionRecord)
    od_printf("`bright red`%s\n\r", pQuestionRecord->szQuestion);
 
    /* Display author's name. */
-   od_printf("`dark red`Question created by %s on %s\n\r",
-      pQuestionRecord->szCreatorName,
+   VoteCreatorName(szCreator, pQuestionRecord->szCreatorName,
+      od_control.od_cp437_to_utf8_out, FALSE);
+   od_printf("`dark red`Question created by ");
+   od_disp_str(szCreator);
+   od_printf(" on %s\n\r",
       FormatCreationTime(pQuestionRecord->uCreationTime,
          szCreationTime));
    
@@ -1190,49 +1135,12 @@ int ReadOrAddCurrentUser(void)
    }
 
    /* Close the user file to allow other nodes to access it. */
-   ExclusiveFileClose(&VoteFile);
+   if(!ExclusiveFileClose(&VoteFile))
+      return(FALSE);
 
    /* Return, indciating whether or not a valid user record now exists for */
    /* the user that is currently online.                                   */   
    return(bGotUser);
-}
-
-
-/* The WriteCurrentUser() function is called to save the information on the */
-/* user who is currently using the door, to the VOTE.USR file.              */
-void WriteCurrentUser(void)
-{
-   FILE *fpUserFile;
-   tVoteFile VoteFile;
-
-   /* Attempt to open the user file for exclusize access by this node.     */
-   /* This function will wait up to the pre-set amount of time (as defined */   
-   /* near the beginning of this file) for access to the user file.        */
-   fpUserFile = ExclusiveFileOpen(&VoteFile, USER_FILENAME, "r+b");
-
-   /* If unable to access the user file, display an error message and */
-   if(fpUserFile == NULL)
-   {
-      od_printf("Unable to access the user file.\n\r");
-      WaitForEnter();
-      return;
-   }
-   
-   /* Move to appropriate location in user file for the current user's */
-   /* record. */
-   /* Write the new record to the file. */
-   if(!VoteUserRecordSeek(fpUserFile, nCurrentUserNumber)
-      || !VoteUserRecordWrite(fpUserFile, &CurrentUserRecord))
-   {
-      /* If unable to write the record, display an error message. */
-      ExclusiveFileClose(&VoteFile);
-      od_printf("Unable to update your user record file.\n\r");
-      WaitForEnter();
-      return;
-   }
-   
-   /* Close the user file to allow other nodes to access it again. */
-   ExclusiveFileClose(&VoteFile);
 }
 
 
@@ -1264,13 +1172,15 @@ FILE *ExclusiveFileOpen(tVoteFile *pVoteFile, const char *pszFileName,
 
 /* The ExclusiveFileClose() function closes a file that was opened using */
 /* ExclusiveFileOpen().                                                  */
-void ExclusiveFileClose(tVoteFile *pVoteFile)
+BOOL ExclusiveFileClose(tVoteFile *pVoteFile)
 {
    if(!VoteFileClose(pVoteFile))
    {
       od_printf("%s\n\r", VoteFileError(pVoteFile));
       od_log_write(VoteFileError(pVoteFile));
+      return(FALSE);
    }
+   return(TRUE);
 }
 
 
@@ -1287,7 +1197,8 @@ static BOOL ValidateVoteFiles(void)
       return(FALSE);
    }
    bValid = VoteUserFileValidate(pfFile);
-   ExclusiveFileClose(&VoteFile);
+   if(!ExclusiveFileClose(&VoteFile))
+      return(FALSE);
    if(!bValid)
    {
       od_printf("%s is not in the portable 236-byte record format.\n\r",
@@ -1302,7 +1213,8 @@ static BOOL ValidateVoteFiles(void)
       return(FALSE);
    }
    bValid = VoteQuestionFileValidate(pfFile);
-   ExclusiveFileClose(&VoteFile);
+   if(!ExclusiveFileClose(&VoteFile))
+      return(FALSE);
    if(!bValid)
    {
       od_printf("%s is not in the portable 664-byte DOS record format.\n\r",

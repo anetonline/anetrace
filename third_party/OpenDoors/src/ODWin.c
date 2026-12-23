@@ -285,6 +285,15 @@ ODAPIDEF BOOL ODCALL od_window_remove(void *pWinInfo)
    /* Log function entry if running in trace mode */
    TRACE(TRACE_API, "od_window_remove()");
 
+   /* The caller still owns the saved cells after a returning shutdown.
+    * Release them in the allocating library without accessing the screen. */
+   if(eODLifecycleState >= kODLifecycleExitPending)
+   {
+      free(pWinInfo);
+      od_control.od_error = ERR_GENERALFAILURE;
+      return(FALSE);
+   }
+
    /* Ensure that OpenDoors has been initialized */
    if(!bODInitialized) od_init();
    OD_RETURN_IF_SESSION_ENDED(FALSE);

@@ -18,7 +18,9 @@ published name and ticket before another request can be made by this session.
 
 The function returns [`TRUE`](../constants/general.md#true) when the request is
 removed. It returns [`FALSE`](../constants/general.md#false) when there is no
-outstanding request or when the registry update fails.
+outstanding request ([`ERR_PARAMETER`](../constants/errors.md#err_parameter))
+or when the registry update fails. An update failure detaches the registry
+and sets [`ERR_GENERALFAILURE`](../constants/errors.md#err_generalfailure).
 
 ## See also
 

@@ -15,6 +15,7 @@ static int ut_errno_value;
 #define UT_CUSTOM_MOCK_fcntl
 #define UT_CUSTOM_MOCK_close
 #define UT_CUSTOM_MOCK_fork
+#define UT_CUSTOM_MOCK_ODKrnlRestoreHangup
 #define UT_CUSTOM_MOCK_ODUnixReportSpawnError
 #define UT_CUSTOM_MOCK_ODUnixExecProgram
 #define UT_CUSTOM_MOCK__exit
@@ -31,6 +32,14 @@ static int ut_pipe_result, ut_fcntl_get_result, ut_fcntl_set_result;
 static pid_t ut_fork_results[2];
 static int ut_wait_result, ut_read_result, ut_child_error, ut_status;
 static int ut_exec_error;
+static int ut_restore_result;
+static unsigned ut_restore_calls;
+int utm_ODKrnlRestoreHangup(void)
+{
+   ++ut_restore_calls;
+   if(ut_restore_result != 0) errno = ut_exec_error;
+   return ut_restore_result;
+}
 static BOOL ut_overflow_length;
 static unsigned ut_confstr_calls, ut_malloc_calls, ut_free_calls;
 static unsigned ut_fcntl_calls, ut_close_calls, ut_fork_calls;
@@ -104,6 +113,7 @@ static void reset_unix_spawn(void)
    ut_confstr_calls = ut_malloc_calls = ut_free_calls = ut_fcntl_calls = 0;
    ut_close_calls = ut_fork_calls = ut_exec_calls = ut_report_calls = 0;
    ut_wait_calls = ut_read_calls = 0; errno = 0;
+   ut_restore_result = ut_restore_calls = 0;
 }
 static int call_spawn(int mode, const char *path, const char *const environment[])
 { return(utt__spawnvpe(mode, path, ut_arguments, environment)); }
@@ -111,6 +121,7 @@ static int call_spawn(int mode, const char *path, const char *const environment[
 static void selects_environment_and_search_path_sources(void)
 {
    reset_unix_spawn(); UT_ASSERT_EQ_INT(3, call_spawn(P_WAIT, "./program", NULL));
+   UT_ASSERT_EQ_UINT(0, ut_restore_calls);
    UT_ASSERT_EQ_UINT(0, ut_malloc_calls);
    reset_unix_spawn(); UT_ASSERT_EQ_INT(3, call_spawn(P_WAIT, "program", ut_environment));
    UT_ASSERT_EQ_UINT(1, ut_malloc_calls);
@@ -150,6 +161,11 @@ static void covers_child_wait_and_detach_paths(void)
    reset_unix_spawn(); ut_fork_results[0] = 0;
    jump = setjmp(ut_child_target); if(jump == 0) (void)call_spawn(P_WAIT, "program", NULL);
    UT_ASSERT_EQ_INT(1, jump); UT_ASSERT_EQ_UINT(1, ut_exec_calls); UT_ASSERT_EQ_UINT(1, ut_report_calls);
+   UT_ASSERT_EQ_UINT(1, ut_restore_calls);
+   reset_unix_spawn(); ut_fork_results[0] = 0; ut_restore_result = -1;
+   jump = setjmp(ut_child_target); if(jump == 0) (void)call_spawn(P_WAIT, "program", NULL);
+   UT_ASSERT_EQ_INT(1, jump); UT_ASSERT_EQ_UINT(0, ut_exec_calls);
+   UT_ASSERT_EQ_UINT(1, ut_report_calls);
    reset_unix_spawn(); ut_fork_results[0] = 0; ut_fork_results[1] = -1;
    errno = ut_exec_error;
    jump = setjmp(ut_child_target); if(jump == 0) (void)call_spawn(P_NOWAIT, "program", NULL);
@@ -160,6 +176,7 @@ static void covers_child_wait_and_detach_paths(void)
    reset_unix_spawn(); ut_fork_results[0] = 0; ut_fork_results[1] = 0;
    jump = setjmp(ut_child_target); if(jump == 0) (void)call_spawn(P_NOWAIT, "program", NULL);
    UT_ASSERT_EQ_INT(1, jump); UT_ASSERT_EQ_UINT(1, ut_exec_calls);
+   UT_ASSERT_EQ_UINT(1, ut_restore_calls);
 }
 static void interprets_parent_wait_pipe_and_status_results(void)
 {

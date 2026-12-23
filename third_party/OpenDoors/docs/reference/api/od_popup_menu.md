@@ -21,13 +21,11 @@ INT od_popup_menu(char *pszTitle, char *pszText,
 
 ## Description
 
-[`od_popup_menu()`](od_popup_menu.md) creates a popup window with a menu of choices, for use in ANSI/AVATAR/RIP modes. The user is able to choose an item from the menu by moving the highlighted selection bar with the arrow keys, or by pressing a key associated with a particular menu item. The contents of the menu are defined by the string pointed to by the pszText parameter. This menu definition string contains each menu option, separated by a '|' (pipe) character. Keys associated with each menu entry can be defined by proceeding the letter with a '^' (carat) character. For example, the string:
-
-"^Save|^Load|E^xit"
-
-would produce a menu with three options: Save, Load and Exit. The user would be able to select the Save option by pressing the [S] key, the Load option by pressing the [L] key, and the Exit option by pressing the [X] key. Furthermore, the characters corresponding to each menu item would be displayed in a highlighted color.
-
-Menus displayed with [`od_popup_menu()`](od_popup_menu.md) may optionally have a title, as specified by the pszTitle parameter. If this parameter is set to NULL, no title will be displayed. If this parameter is not NULL, the specified string will be displayed as a title on the window.
+The popup menu requires ANSI or AVATAR. The caller can move the highlight
+with the arrow keys or use a shortcut. Separate items in `pszText` with
+a pipe (`|`) and put a caret (`^`) before each shortcut letter. For example,
+`"^Save|^Load|E^xit"` highlights S, L and X and binds them to Save, Load
+and Exit. Pass `NULL` for `pszTitle` to omit the title.
 
 The `nLeft` and `nTop` parameters specify the left and top coordinates of the
 menu window, where 1, 1 is the upper-left corner of the screen. The bottom and
@@ -99,8 +97,9 @@ The following example shows the use of multiple-level menus:
 
 ```c
 #include <stdlib.h>
-#include "opendoor.h"
-main()
+#include "OpenDoor.h"
+
+int main(void)
 {
    for(;;)
    {
@@ -125,6 +124,7 @@ main()
             break;
          case 4:
             od_popup_menu(NULL, NULL, 0, 0, 0, MENU_DESTROY);
+            od_exit(0, FALSE);
             return(0);
       }
    }

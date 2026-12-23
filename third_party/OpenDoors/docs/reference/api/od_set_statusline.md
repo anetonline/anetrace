@@ -10,7 +10,7 @@ void od_set_statusline(INT nSetting);
 
 ## Description
 
-The DOS personality system can provide one normal status display and seven
+The console personality system can provide one normal status display and seven
 alternate displays. [`od_set_statusline()`](od_set_statusline.md) selects one
 of those displays or removes the status area from the local screen:
 
@@ -54,8 +54,9 @@ again. Personality modules should normally request an incremental update with
 [`ODStatForceStatusUpdate()`](../personality/ODStatForceStatusUpdate.md)
 instead.
 
-This function is supported by the DOS and DOS32 text-mode builds. On other
-builds it sets [`od_control.od_error`](../control/runtime.md#od_error) to
+DOS, DOS32 and standard Windows console sessions support this function.
+Expanded Windows consoles, Windows GUI applications and Unix sessions
+set [`od_control.od_error`](../control/runtime.md#od_error) to
 [`ERR_UNSUPPORTED`](../constants/errors.md#err_unsupported).
 
 ## Return value

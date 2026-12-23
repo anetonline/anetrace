@@ -23,7 +23,7 @@ void *utm_memcpy(void *output, const void *input, size_t size)
    unsigned char *destination = output;
    const unsigned char *source = input;
    size_t index;
-   UT_ASSERT_EQ_UINT(sizeof(tODInputEvent), size);
+   UT_ASSERT_EQ_UINT(sizeof(tQueuedEvent), size);
    for(index = 0; index < size; ++index) destination[index] = source[index];
    ++ut_copy_calls;
    return(output);

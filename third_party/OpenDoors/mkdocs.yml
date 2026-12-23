@@ -1,5 +1,5 @@
 site_name: OpenDoors Reference
-site_description: Current reference documentation for the OpenDoors C/C++ toolkit
+site_description: Current reference documentation for the OpenDoors C library and its C++20, Go, Python and Rust bindings
 site_url: https://realdeuce.github.io/OpenDoors/
 repo_url: https://github.com/RealDeuce/OpenDoors
 repo_name: RealDeuce/OpenDoors
@@ -8,6 +8,7 @@ edit_uri: edit/master/docs/
 theme:
   name: material
   features:
+    - navigation.tabs
     - navigation.sections
     - navigation.indexes
     - navigation.top
@@ -34,145 +35,1013 @@ markdown_extensions:
       permalink: true
 
 nav:
-  - Home: index.md
-  - Introduction: introduction.md
-  - Getting started: getting-started.md
-  - Guides:
-      - Programming tutorial: guides/programming-tutorial.md
-      - Building and linking: guides/building.md
-      - Session lifecycle: guides/session-lifecycle.md
-      - Terminal and screen model: guides/terminal-screen.md
-      - Windows programming: guides/windows.md
-      - DOS personalities: guides/personalities.md
-      - Configuration and command lines: guides/configuration.md
-      - Custom door-information formats: guides/door-information-formats.md
-      - Log-file system: guides/logging.md
-      - Multi-node operation: guides/multinode.md
-      - Troubleshooting: guides/troubleshooting.md
+  - OpenDoors:
+      - Home: index.md
+      - Introduction: introduction.md
+      - Example doors: guides/examples.md
       - Versioning and compatibility: guides/versioning.md
-  - API reference:
-      - Overview: reference/api/index.md
-      - Text display:
-          - od_printf: reference/api/od_printf.md
-          - od_disp_str: reference/api/od_disp_str.md
-          - od_disp: reference/api/od_disp.md
-          - od_disp_emu: reference/api/od_disp_emu.md
-          - od_emulate: reference/api/od_emulate.md
-          - od_repeat: reference/api/od_repeat.md
-          - od_putch: reference/api/od_putch.md
-      - Color and cursor control:
-          - od_set_color: reference/api/od_set_color.md
-          - od_set_attrib: reference/api/od_set_attrib.md
-          - od_set_cursor: reference/api/od_set_cursor.md
-          - od_get_cursor: reference/api/od_get_cursor.md
-      - Screen manipulation:
-          - od_clr_scr: reference/api/od_clr_scr.md
-          - od_save_screen: reference/api/od_save_screen.md
-          - od_restore_screen: reference/api/od_restore_screen.md
-          - od_save_screen_size: reference/api/od_save_screen_size.md
-          - od_save_screen_ex: reference/api/od_save_screen_ex.md
-          - od_restore_screen_ex: reference/api/od_restore_screen_ex.md
-      - Block manipulation:
-          - od_clr_line: reference/api/od_clr_line.md
-          - od_gettext: reference/api/od_gettext.md
-          - od_puttext: reference/api/od_puttext.md
-          - od_scroll: reference/api/od_scroll.md
-      - Windows and menus:
-          - od_draw_box: reference/api/od_draw_box.md
-          - od_window_create: reference/api/od_window_create.md
-          - od_window_remove: reference/api/od_window_remove.md
-          - od_popup_menu: reference/api/od_popup_menu.md
-      - File display:
-          - od_send_file: reference/api/od_send_file.md
-          - od_send_file_section: reference/api/od_send_file_section.md
-          - od_hotkey_menu: reference/api/od_hotkey_menu.md
-          - od_list_files: reference/api/od_list_files.md
-      - Input:
-          - od_get_answer: reference/api/od_get_answer.md
-          - od_get_key: reference/api/od_get_key.md
-          - od_get_input: reference/api/od_get_input.md
-          - od_get_input_until: reference/api/od_get_input_until.md
-          - od_input_str: reference/api/od_input_str.md
-          - od_edit_str: reference/api/od_edit_str.md
-          - od_clear_keybuffer: reference/api/od_clear_keybuffer.md
-          - od_multiline_edit: reference/api/od_multiline_edit.md
-          - od_key_pending: reference/api/od_key_pending.md
-      - Door activity and command lines:
-          - od_page: reference/api/od_page.md
-          - od_spawn: reference/api/od_spawn.md
-          - od_spawnvpe: reference/api/od_spawnvpe.md
-          - od_log_open: reference/api/od_log_open.md
-          - od_log_write: reference/api/od_log_write.md
-          - od_parse_cmd_line: reference/api/od_parse_cmd_line.md
-          - od_parse_cmd_line_cons: reference/api/od_parse_cmd_line_cons.md
-          - od_split_cmd_line: reference/api/od_split_cmd_line.md
-          - od_free_split_cmd_line: reference/api/od_free_split_cmd_line.md
-      - Special control:
-          - od_init: reference/api/od_init.md
-          - od_color_config: reference/api/od_color_config.md
-          - od_add_personality: reference/api/od_add_personality.md
-          - od_set_personality: reference/api/od_set_personality.md
-          - od_set_statusline: reference/api/od_set_statusline.md
-          - od_set_user_8bit: reference/api/od_set_user_8bit.md
-          - od_autodetect: reference/api/od_autodetect.md
-          - od_kernel: reference/api/od_kernel.md
-          - od_exit: reference/api/od_exit.md
-          - od_carrier: reference/api/od_carrier.md
-          - od_set_dtr: reference/api/od_set_dtr.md
-          - od_set_port: reference/api/od_set_port.md
-          - od_chat: reference/api/od_chat.md
-          - od_sleep: reference/api/od_sleep.md
-          - od_get_time: reference/api/od_get_time.md
-          - od_reserve_configure: reference/api/od_reserve_configure.md
-          - od_reserve_request: reference/api/od_reserve_request.md
-          - od_reserve_wait: reference/api/od_reserve_wait.md
-          - od_reserve_wait_until: reference/api/od_reserve_wait_until.md
-          - od_reserve_end: reference/api/od_reserve_end.md
-          - od_get_user_8bit: reference/api/od_get_user_8bit.md
-          - od_get_user_id: reference/api/od_get_user_id.md
-          - od_control_get: reference/api/od_control_get.md
-          - od_local_bitmap_close: reference/api/od_local_bitmap_close.md
-          - od_local_bitmap_open: reference/api/od_local_bitmap_open.md
-          - od_local_bitmap_present: reference/api/od_local_bitmap_present.md
-          - od_local_bitmap_set_pointer_visible: reference/api/od_local_bitmap_set_pointer_visible.md
-          - od_local_bitmap_wait: reference/api/od_local_bitmap_wait.md
-          - od_local_display_is_tty: reference/api/od_local_display_is_tty.md
-  - Data reference:
-      - Types and callbacks: reference/types.md
-      - Constants and macros:
-          - Overview: reference/constants.md
-          - General and platform: reference/constants/general.md
-          - Errors and exit levels: reference/constants/errors.md
-          - Colors: reference/constants/colors.md
-          - Input and editors: reference/constants/input.md
-          - Menus and screen: reference/constants/display.md
-          - Session and connection: reference/constants/session.md
-          - Components and personalities: reference/constants/components.md
-      - od_control:
-          - Overview: reference/control/index.md
-          - Connection and door information: reference/control/connection.md
-          - Caller and system information: reference/control/caller.md
-          - Runtime state and policy: reference/control/runtime.md
-          - Customization and callbacks: reference/control/customization.md
-      - Compatibility interfaces: reference/compatibility.md
       - Glossary: reference/glossary.md
-  - DOS personality SDK:
-      - Overview: reference/personality/index.md
-      - Helpers:
-          - ODStatAddKey: reference/personality/ODStatAddKey.md
-          - ODStatRemoveKey: reference/personality/ODStatRemoveKey.md
-          - ODStatGetUserAge: reference/personality/ODStatGetUserAge.md
-          - ODStatForceStatusUpdate: reference/personality/ODStatForceStatusUpdate.md
-          - szStatusText: reference/personality/szStatusText.md
-      - Local output:
-          - ODScrnDisplayChar: reference/personality/ODScrnDisplayChar.md
-          - ODScrnDisplayBuffer: reference/personality/ODScrnDisplayBuffer.md
-          - ODScrnDisplayString: reference/personality/ODScrnDisplayString.md
-          - ODScrnPrintf: reference/personality/ODScrnPrintf.md
-          - ODScrnGetText: reference/personality/ODScrnGetText.md
-          - ODScrnPutText: reference/personality/ODScrnPutText.md
-          - ODScrnSetCursorPos: reference/personality/ODScrnSetCursorPos.md
-          - ODScrnSetAttribute: reference/personality/ODScrnSetAttribute.md
+  - C:
+      - Getting started: getting-started.md
+      - Guides:
+          - Programming tutorial: guides/programming-tutorial.md
+          - Building and linking: guides/building.md
+          - Session lifecycle: guides/session-lifecycle.md
+          - Terminal and screen model: guides/terminal-screen.md
+          - Windows programming: guides/windows.md
+          - Console personalities: guides/personalities.md
+          - Configuration and command lines: guides/configuration.md
+          - Custom door-information formats: guides/door-information-formats.md
+          - Log-file system: guides/logging.md
+          - Multi-node operation: guides/multinode.md
+          - Troubleshooting: guides/troubleshooting.md
+      - API reference:
+          - C API reference: reference/api/index.md
+          - Session and caller:
+              - od_init: reference/api/od_init.md
+              - od_kernel: reference/api/od_kernel.md
+              - od_sleep: reference/api/od_sleep.md
+              - od_get_time: reference/api/od_get_time.md
+              - od_reset_inactivity: reference/api/od_reset_inactivity.md
+              - od_get_user_id: reference/api/od_get_user_id.md
+              - od_control_get: reference/api/od_control_get.md
+              - od_exit: reference/api/od_exit.md
+          - Text display:
+              - od_printf: reference/api/od_printf.md
+              - od_disp_str: reference/api/od_disp_str.md
+              - od_disp: reference/api/od_disp.md
+              - od_send: reference/api/od_send.md
+              - od_enable_unsolicited_output: reference/api/od_enable_unsolicited_output.md
+              - od_disp_emu: reference/api/od_disp_emu.md
+              - od_emulate: reference/api/od_emulate.md
+              - od_repeat: reference/api/od_repeat.md
+              - od_putch: reference/api/od_putch.md
+          - Color and cursor control:
+              - od_set_color: reference/api/od_set_color.md
+              - od_set_attrib: reference/api/od_set_attrib.md
+              - od_set_cursor: reference/api/od_set_cursor.md
+              - od_get_cursor: reference/api/od_get_cursor.md
+              - od_color_config: reference/api/od_color_config.md
+          - Screen manipulation:
+              - od_clr_scr: reference/api/od_clr_scr.md
+              - od_save_screen: reference/api/od_save_screen.md
+              - od_restore_screen: reference/api/od_restore_screen.md
+              - od_save_screen_size: reference/api/od_save_screen_size.md
+              - od_save_screen_ex: reference/api/od_save_screen_ex.md
+              - od_restore_screen_ex: reference/api/od_restore_screen_ex.md
+          - Block manipulation:
+              - od_clr_line: reference/api/od_clr_line.md
+              - od_gettext: reference/api/od_gettext.md
+              - od_puttext: reference/api/od_puttext.md
+              - od_scroll: reference/api/od_scroll.md
+          - Windows and menus:
+              - od_draw_box: reference/api/od_draw_box.md
+              - od_window_create: reference/api/od_window_create.md
+              - od_window_remove: reference/api/od_window_remove.md
+              - od_popup_menu: reference/api/od_popup_menu.md
+          - File display:
+              - od_send_file: reference/api/od_send_file.md
+              - od_send_file_section: reference/api/od_send_file_section.md
+              - od_hotkey_menu: reference/api/od_hotkey_menu.md
+              - od_list_files: reference/api/od_list_files.md
+          - Input:
+              - od_get_answer: reference/api/od_get_answer.md
+              - od_get_key: reference/api/od_get_key.md
+              - od_get_input: reference/api/od_get_input.md
+              - od_get_input_until: reference/api/od_get_input_until.md
+              - od_set_input_utf8: reference/api/od_set_input_utf8.md
+              - od_unicode_to_cp437: reference/api/od_unicode_to_cp437.md
+              - od_cp437_to_unicode: reference/api/od_cp437_to_unicode.md
+              - od_utf8_to_cp437: reference/api/od_utf8_to_cp437.md
+              - od_cp437_to_utf8: reference/api/od_cp437_to_utf8.md
+              - od_input_str: reference/api/od_input_str.md
+              - od_edit_str: reference/api/od_edit_str.md
+              - od_clear_keybuffer: reference/api/od_clear_keybuffer.md
+              - od_multiline_edit: reference/api/od_multiline_edit.md
+              - od_key_pending: reference/api/od_key_pending.md
+          - Door activity and command lines:
+              - od_page: reference/api/od_page.md
+              - od_spawn: reference/api/od_spawn.md
+              - od_spawnvpe: reference/api/od_spawnvpe.md
+              - od_log_open: reference/api/od_log_open.md
+              - od_log_write: reference/api/od_log_write.md
+              - od_parse_cmd_line: reference/api/od_parse_cmd_line.md
+              - od_parse_cmd_line_cons: reference/api/od_parse_cmd_line_cons.md
+              - od_split_cmd_line: reference/api/od_split_cmd_line.md
+              - od_free_split_cmd_line: reference/api/od_free_split_cmd_line.md
+          - Connection and terminal:
+              - od_carrier: reference/api/od_carrier.md
+              - od_notify_hangup: reference/api/od_notify_hangup.md
+              - od_set_dtr: reference/api/od_set_dtr.md
+              - od_set_port: reference/api/od_set_port.md
+              - od_autodetect: reference/api/od_autodetect.md
+              - od_set_user_8bit: reference/api/od_set_user_8bit.md
+              - od_get_user_8bit: reference/api/od_get_user_8bit.md
+              - od_set_telnet_binary_fallback: reference/api/od_set_telnet_binary_fallback.md
+              - od_get_telnet_binary: reference/api/od_get_telnet_binary.md
+          - Operator and personalities:
+              - od_chat: reference/api/od_chat.md
+              - od_add_personality: reference/api/od_add_personality.md
+              - od_set_personality: reference/api/od_set_personality.md
+              - od_set_statusline: reference/api/od_set_statusline.md
+          - Reservations:
+              - od_reserve_configure: reference/api/od_reserve_configure.md
+              - od_reserve_request: reference/api/od_reserve_request.md
+              - od_reserve_wait: reference/api/od_reserve_wait.md
+              - od_reserve_wait_until: reference/api/od_reserve_wait_until.md
+              - od_reserve_end: reference/api/od_reserve_end.md
+          - Local display:
+              - od_local_display_is_tty: reference/api/od_local_display_is_tty.md
+              - od_local_bitmap_open: reference/api/od_local_bitmap_open.md
+              - od_local_bitmap_present: reference/api/od_local_bitmap_present.md
+              - od_local_bitmap_wait: reference/api/od_local_bitmap_wait.md
+              - od_local_bitmap_set_pointer_visible: reference/api/od_local_bitmap_set_pointer_visible.md
+              - od_local_bitmap_close: reference/api/od_local_bitmap_close.md
+      - Data reference:
+          - Types and callbacks: reference/types.md
+          - Constants and macros:
+              - Overview: reference/constants.md
+              - General and platform: reference/constants/general.md
+              - Errors and exit levels: reference/constants/errors.md
+              - Colors: reference/constants/colors.md
+              - Input and editors: reference/constants/input.md
+              - Menus and screen: reference/constants/display.md
+              - Session and connection: reference/constants/session.md
+              - Components and personalities: reference/constants/components.md
+          - od_control:
+              - Overview: reference/control/index.md
+              - Connection and door information: reference/control/connection.md
+              - Caller and system information: reference/control/caller.md
+              - Runtime state and policy: reference/control/runtime.md
+              - Customization and callbacks: reference/control/customization.md
+          - Compatibility interfaces: reference/compatibility.md
+      - Console personality SDK:
+          - Overview: reference/personality/index.md
+          - Helpers:
+              - ODStatAddKey: reference/personality/ODStatAddKey.md
+              - ODStatRemoveKey: reference/personality/ODStatRemoveKey.md
+              - ODStatGetUserAge: reference/personality/ODStatGetUserAge.md
+              - ODStatForceStatusUpdate: reference/personality/ODStatForceStatusUpdate.md
+              - szStatusText: reference/personality/szStatusText.md
+          - Local output:
+              - ODScrnDisplayChar: reference/personality/ODScrnDisplayChar.md
+              - ODScrnDisplayBuffer: reference/personality/ODScrnDisplayBuffer.md
+              - ODScrnDisplayString: reference/personality/ODScrnDisplayString.md
+              - ODScrnPrintf: reference/personality/ODScrnPrintf.md
+              - ODScrnGetText: reference/personality/ODScrnGetText.md
+              - ODScrnPutText: reference/personality/ODScrnPutText.md
+              - ODScrnSetCursorPos: reference/personality/ODScrnSetCursorPos.md
+              - ODScrnSetAttribute: reference/personality/ODScrnSetAttribute.md
+  - C++20:
+      - Writing a C++20 door: guides/cpp.md
+      - API reference:
+          - C++20 session and errors:
+              - Overview: reference/cpp/index.md
+              - Settings, editors and operator display: reference/cpp/capabilities.md
+              - Field catalogue: reference/cpp/fields.md
+              - Launching a door:
+                  - door::builder: reference/cpp/door-builder.md
+                  - door_builder::program: reference/cpp/door_builder-program.md
+                  - door_builder::local: reference/cpp/door_builder-local.md
+                  - door_builder::silent: reference/cpp/door_builder-silent.md
+                  - door_builder::drop_file: reference/cpp/door_builder-drop_file.md
+                  - door_builder::node: reference/cpp/door_builder-node.md
+                  - door_builder::max_time: reference/cpp/door_builder-max_time.md
+                  - door_builder::inactivity: reference/cpp/door_builder-inactivity.md
+                  - door_builder::text_encoding: reference/cpp/door_builder-text_encoding.md
+                  - door_builder::errors: reference/cpp/door_builder-errors.md
+                  - door_builder::telnet_binary_fallback: reference/cpp/door_builder-telnet_binary_fallback.md
+                  - door_builder::log_file: reference/cpp/door_builder-log_file.md
+                  - door_builder::registry: reference/cpp/door_builder-registry.md
+                  - door_builder::notifications: reference/cpp/door_builder-notifications.md
+                  - door_builder::parse_args: reference/cpp/door_builder-parse_args.md
+                  - door_builder::open: reference/cpp/door_builder-open.md
+                  - door_builder::run: reference/cpp/door_builder-run.md
+              - Native startup options:
+                  - split_command_line: reference/cpp/split_command_line.md
+                  - door_builder::native_args: reference/cpp/door_builder-native_args.md
+                  - door_builder::native_command_line: reference/cpp/door_builder-native_command_line.md
+                  - door_builder::configuration: reference/cpp/door_builder-configuration.md
+                  - door_builder::enable_logging: reference/cpp/door_builder-enable_logging.md
+                  - door_builder::port: reference/cpp/door_builder-port.md
+                  - door_builder::eight_bit: reference/cpp/door_builder-eight_bit.md
+              - Field access:
+                  - door_builder::set: reference/cpp/door_builder-set.md
+                  - door::get: reference/cpp/door-get.md
+                  - door::set: reference/cpp/door-set.md
+                  - disabled_features::contains: reference/cpp/disabled_features-contains.md
+                  - operator|: reference/cpp/operator-or.md
+              - Startup and shutdown callbacks:
+                  - door_builder::callbacks: reference/cpp/door_builder-callbacks.md
+                  - startup_fields::get: reference/cpp/startup_fields-get.md
+                  - startup_fields::set: reference/cpp/startup_fields-set.md
+                  - exit_fields::get: reference/cpp/exit_fields-get.md
+                  - exit_fields::set: reference/cpp/exit_fields-set.md
+                  - startup_fields::custom: reference/cpp/startup_fields-custom.md
+                  - door_builder::hotkey: reference/cpp/door_builder-hotkey.md
+              - Lifetime and polling:
+                  - door::finish: reference/cpp/door-finish.md
+                  - door::hangup: reference/cpp/door-hangup.md
+                  - door::poll: reference/cpp/door-poll.md
+                  - door::sleep: reference/cpp/door-sleep.md
+              - Caller and terminal:
+                  - door::user: reference/cpp/door-user.md
+                  - door::system: reference/cpp/door-system.md
+                  - door::terminal: reference/cpp/door-terminal.md
+                  - door::connection: reference/cpp/door-connection.md
+                  - door::notify_hangup: reference/cpp/door-notify_hangup.md
+                  - door::local_display_is_tty: reference/cpp/door-local_display_is_tty.md
+                  - door::eight_bit: reference/cpp/door-eight_bit.md
+                  - door::set_eight_bit: reference/cpp/door-set_eight_bit.md
+                  - door::set_dtr: reference/cpp/door-set_dtr.md
+                  - door::autodetect: reference/cpp/door-autodetect.md
+              - Time limits:
+                  - door::time_remaining: reference/cpp/door-time_remaining.md
+                  - door::set_time_remaining: reference/cpp/door-set_time_remaining.md
+                  - door::inactivity: reference/cpp/door-inactivity.md
+                  - door::set_inactivity: reference/cpp/door-set_inactivity.md
+                  - door::reset_inactivity: reference/cpp/door-reset_inactivity.md
+              - Error details:
+                  - error::code: reference/cpp/error-code.md
+                  - error::operation: reference/cpp/error-operation.md
+                  - error::native_code: reference/cpp/error-native_code.md
+                  - cleanup_error::application: reference/cpp/cleanup_error-application.md
+                  - cleanup_error::cleanup: reference/cpp/cleanup_error-cleanup.md
+          - C++20 display and input:
+              - Overview: reference/cpp/terminal.md
+              - Text and encoding:
+                  - door::print: reference/cpp/door-print.md
+                  - door::println: reference/cpp/door-println.md
+                  - from_utf8: reference/cpp/from_utf8.md
+                  - encode_cp437: reference/cpp/encode_cp437.md
+                  - to_utf8: reference/cpp/to_utf8.md
+              - Display streams and files:
+                  - door::write_encoded: reference/cpp/door-write_encoded.md
+                  - door::write_emulated: reference/cpp/door-write_emulated.md
+                  - door::send_file: reference/cpp/door-send_file.md
+                  - door::print_markup: reference/cpp/door-print_markup.md
+                  - door::repeat: reference/cpp/door-repeat.md
+                  - door::put_byte: reference/cpp/door-put_byte.md
+                  - door::emulate_byte: reference/cpp/door-emulate_byte.md
+                  - door::send_file_section: reference/cpp/door-send_file_section.md
+                  - door::list_files: reference/cpp/door-list_files.md
+              - Color and cursor:
+                  - door::set_color: reference/cpp/door-set_color.md
+                  - door::set_attribute: reference/cpp/door-set_attribute.md
+                  - door::clear_screen: reference/cpp/door-clear_screen.md
+                  - door::clear_line: reference/cpp/door-clear_line.md
+                  - door::set_cursor: reference/cpp/door-set_cursor.md
+                  - door::cursor: reference/cpp/door-cursor.md
+                  - door::cell: reference/cpp/door-cell.md
+                  - door::parse_color: reference/cpp/door-parse_color.md
+              - Regions and snapshots:
+                  - door::draw_box: reference/cpp/door-draw_box.md
+                  - door::scroll: reference/cpp/door-scroll.md
+                  - door::save_screen: reference/cpp/door-save_screen.md
+                  - door::restore_screen: reference/cpp/door-restore_screen.md
+                  - door::read_cells: reference/cpp/door-read_cells.md
+                  - door::write_cells: reference/cpp/door-write_cells.md
+                  - door::screen_snapshot_size: reference/cpp/door-screen_snapshot_size.md
+                  - door::save_local_screen: reference/cpp/door-save_local_screen.md
+                  - door::restore_local_screen: reference/cpp/door-restore_local_screen.md
+                  - door::open_window: reference/cpp/door-open_window.md
+                  - window::close: reference/cpp/window-close.md
+              - Keyboard input:
+                  - door::read_key: reference/cpp/door-read_key.md
+                  - door::read_event: reference/cpp/door-read_event.md
+                  - door::read_event_for: reference/cpp/door-read_event_for.md
+                  - door::poll_event: reference/cpp/door-poll_event.md
+                  - door::key_pending: reference/cpp/door-key_pending.md
+                  - door::clear_input: reference/cpp/door-clear_input.md
+                  - door::elapsed: reference/cpp/door-elapsed.md
+                  - door::read_event_until: reference/cpp/door-read_event_until.md
+                  - door::read_byte_event: reference/cpp/door-read_byte_event.md
+                  - door::read_byte_event_until: reference/cpp/door-read_byte_event_until.md
+                  - door::key_byte: reference/cpp/door-key_byte.md
+              - Line editing and choices:
+                  - door::read_line: reference/cpp/door-read_line.md
+                  - door::answer: reference/cpp/door-answer.md
+                  - door::answer_byte: reference/cpp/door-answer_byte.md
+                  - door::input_bytes: reference/cpp/door-input_bytes.md
+                  - door::popup_menu: reference/cpp/door-popup_menu.md
+                  - door::dismiss_popup: reference/cpp/door-dismiss_popup.md
+                  - door::edit_field: reference/cpp/door-edit_field.md
+                  - door::edit_multiline: reference/cpp/door-edit_multiline.md
+          - C++20 binary I/O and services:
+              - Overview: reference/cpp/services.md
+              - Raw I/O:
+                  - door::read_raw: reference/cpp/door-read_raw.md
+                  - door::write_raw: reference/cpp/door-write_raw.md
+                  - send_error::accepted: reference/cpp/send_error-accepted.md
+              - Protocol scopes and Telnet:
+                  - door::telnet_status: reference/cpp/door-telnet_status.md
+                  - door::suppress_unsolicited_output: reference/cpp/door-suppress_unsolicited_output.md
+                  - output_guard::restore: reference/cpp/output_guard-restore.md
+                  - door::set_unsolicited_output: reference/cpp/door-set_unsolicited_output.md
+              - Notifications and operator:
+                  - door::drain_notifications: reference/cpp/door-drain_notifications.md
+                  - door::menu: reference/cpp/door-menu.md
+                  - door::page_sysop: reference/cpp/door-page_sysop.md
+                  - door::chat: reference/cpp/door-chat.md
+                  - door::menu_bytes: reference/cpp/door-menu_bytes.md
+              - Logging and reservations:
+                  - door::log: reference/cpp/door-log.md
+                  - door::reserve: reference/cpp/door-reserve.md
+                  - reservation::release: reference/cpp/reservation-release.md
+                  - door::open_log: reference/cpp/door-open_log.md
+                  - door::request_reservation: reference/cpp/door-request_reservation.md
+                  - reservation::wait: reference/cpp/reservation-wait.md
+                  - reservation::wait_for: reference/cpp/reservation-wait_for.md
+                  - reservation::wait_until: reference/cpp/reservation-wait_until.md
+              - Child processes:
+                  - door::run_command: reference/cpp/door-run_command.md
+                  - door::spawn: reference/cpp/door-spawn.md
+          - C++20 operator display:
+              - Local bitmap display:
+                  - door::open_bitmap: reference/cpp/door-open_bitmap.md
+                  - bitmap::present: reference/cpp/bitmap-present.md
+                  - bitmap::wait: reference/cpp/bitmap-wait.md
+                  - mouse_event::pressed: reference/cpp/mouse_event-pressed.md
+                  - bitmap::pointer_visible: reference/cpp/bitmap-pointer_visible.md
+                  - bitmap::close: reference/cpp/bitmap-close.md
+              - Windows console personalities:
+                  - door_builder::enable_personalities: reference/cpp/door_builder-enable_personalities.md
+                  - door_builder::add_personality: reference/cpp/door_builder-add_personality.md
+                  - door::set_personality: reference/cpp/door-set_personality.md
+                  - door::set_status_line: reference/cpp/door-set_status_line.md
+              - Static Windows console helpers:
+                  - console::add_key: reference/cpp/console-add_key.md
+                  - console::remove_key: reference/cpp/console-remove_key.md
+                  - console::refresh: reference/cpp/console-refresh.md
+                  - console::user_age: reference/cpp/console-user_age.md
+                  - console::status_text: reference/cpp/console-status_text.md
+                  - console::set_status_text: reference/cpp/console-set_status_text.md
+                  - console::set_attribute: reference/cpp/console-set_attribute.md
+                  - console::set_cursor: reference/cpp/console-set_cursor.md
+                  - console::write_encoded: reference/cpp/console-write_encoded.md
+                  - console::print: reference/cpp/console-print.md
+                  - console::read_cells: reference/cpp/console-read_cells.md
+                  - console::write_cells: reference/cpp/console-write_cells.md
+  - Go:
+      - Writing a Go door: guides/go.md
+      - API reference:
+          - Go session and errors:
+              - Overview: reference/go/index.md
+              - Settings, editors and operator display: reference/go/capabilities.md
+              - Settings fields: reference/go/settings.md
+              - Launching a door:
+                  - Config.RegisterFlags: reference/go/Config-RegisterFlags.md
+                  - Config.Validate: reference/go/Config-Validate.md
+                  - Config.Run: reference/go/Config-Run.md
+                  - Config.RunWith: reference/go/Config-RunWith.md
+                  - Setup.Validate: reference/go/Setup-Validate.md
+                  - SplitCommandLine: reference/go/SplitCommandLine.md
+              - Lifetime and polling:
+                  - Door.Hangup: reference/go/Door-Hangup.md
+                  - Door.Finish: reference/go/Door-Finish.md
+                  - Door.Poll: reference/go/Door-Poll.md
+                  - Door.Sleep: reference/go/Door-Sleep.md
+              - Caller and terminal:
+                  - Door.User: reference/go/Door-User.md
+                  - UserID.Valid: reference/go/UserID-Valid.md
+                  - UserID.Bytes: reference/go/UserID-Bytes.md
+                  - User.NameBytes: reference/go/User-NameBytes.md
+                  - Door.System: reference/go/Door-System.md
+                  - Door.Settings: reference/go/Door-Settings.md
+                  - Door.UpdateSettings: reference/go/Door-UpdateSettings.md
+                  - Door.Terminal: reference/go/Door-Terminal.md
+                  - Door.Connection: reference/go/Door-Connection.md
+                  - NotifyHangup: reference/go/NotifyHangup.md
+                  - Door.LocalDisplayIsTTY: reference/go/Door-LocalDisplayIsTTY.md
+                  - Door.DetectTerminal: reference/go/Door-DetectTerminal.md
+                  - Door.EightBit: reference/go/Door-EightBit.md
+                  - Door.SetEightBit: reference/go/Door-SetEightBit.md
+                  - Door.SetDTR: reference/go/Door-SetDTR.md
+              - Time limits:
+                  - Door.TimeRemaining: reference/go/Door-TimeRemaining.md
+                  - Door.SetTimeRemaining: reference/go/Door-SetTimeRemaining.md
+                  - Door.Elapsed: reference/go/Door-Elapsed.md
+                  - Door.Inactivity: reference/go/Door-Inactivity.md
+                  - Door.SetInactivity: reference/go/Door-SetInactivity.md
+                  - Door.ResetInactivity: reference/go/Door-ResetInactivity.md
+              - Error details:
+                  - OpError.Error: reference/go/OpError-Error.md
+                  - OpError.Unwrap: reference/go/OpError-Unwrap.md
+          - Go display and input:
+              - Overview: reference/go/terminal.md
+              - Text and encoding:
+                  - Door.Print: reference/go/Door-Print.md
+                  - Door.Println: reference/go/Door-Println.md
+                  - Door.Printf: reference/go/Door-Printf.md
+                  - Door.PrintMarkup: reference/go/Door-PrintMarkup.md
+                  - Door.ParseAttribute: reference/go/Door-ParseAttribute.md
+                  - Door.Repeat: reference/go/Door-Repeat.md
+                  - Door.TextWriter: reference/go/Door-TextWriter.md
+                  - TextWriter.Write: reference/go/TextWriter-Write.md
+                  - TextWriter.Flush: reference/go/TextWriter-Flush.md
+                  - Encoding.Encode: reference/go/Encoding-Encode.md
+                  - EncodeCP437: reference/go/EncodeCP437.md
+                  - Encoding.Decode: reference/go/Encoding-Decode.md
+              - Display streams and files:
+                  - Door.WriteEncoded: reference/go/Door-WriteEncoded.md
+                  - Door.WriteEmulated: reference/go/Door-WriteEmulated.md
+                  - Door.SendFile: reference/go/Door-SendFile.md
+                  - Door.SendFileSection: reference/go/Door-SendFileSection.md
+                  - Door.ListFiles: reference/go/Door-ListFiles.md
+              - Color and cursor:
+                  - Door.SetColor: reference/go/Door-SetColor.md
+                  - Door.SetAttribute: reference/go/Door-SetAttribute.md
+                  - Door.ClearScreen: reference/go/Door-ClearScreen.md
+                  - Door.ClearLine: reference/go/Door-ClearLine.md
+                  - Door.SetCursor: reference/go/Door-SetCursor.md
+                  - Door.Cursor: reference/go/Door-Cursor.md
+                  - Door.Cell: reference/go/Door-Cell.md
+              - Regions and snapshots:
+                  - Door.DrawBox: reference/go/Door-DrawBox.md
+                  - Door.WithWindow: reference/go/Door-WithWindow.md
+                  - Door.ReadCells: reference/go/Door-ReadCells.md
+                  - Door.WriteCells: reference/go/Door-WriteCells.md
+                  - Door.Scroll: reference/go/Door-Scroll.md
+                  - Door.ScrollWithoutClear: reference/go/Door-ScrollWithoutClear.md
+                  - Door.ScreenSnapshotSize: reference/go/Door-ScreenSnapshotSize.md
+                  - Door.SaveScreen: reference/go/Door-SaveScreen.md
+                  - Door.RestoreScreen: reference/go/Door-RestoreScreen.md
+                  - Door.SaveLocalScreen: reference/go/Door-SaveLocalScreen.md
+                  - Door.RestoreLocalScreen: reference/go/Door-RestoreLocalScreen.md
+              - Keyboard input:
+                  - Door.ReadKey: reference/go/Door-ReadKey.md
+                  - Door.ReadEvent: reference/go/Door-ReadEvent.md
+                  - Door.ReadEventTimeout: reference/go/Door-ReadEventTimeout.md
+                  - Door.ReadEventUntil: reference/go/Door-ReadEventUntil.md
+                  - Door.ReadInput: reference/go/Door-ReadInput.md
+                  - Door.ReadInputUntil: reference/go/Door-ReadInputUntil.md
+                  - Door.ReadKeyByte: reference/go/Door-ReadKeyByte.md
+                  - Door.PollByte: reference/go/Door-PollByte.md
+                  - Door.PollEvent: reference/go/Door-PollEvent.md
+                  - Door.KeyPending: reference/go/Door-KeyPending.md
+                  - Door.ClearInput: reference/go/Door-ClearInput.md
+              - Line editing and choices:
+                  - Door.ReadLine: reference/go/Door-ReadLine.md
+                  - Door.Answer: reference/go/Door-Answer.md
+                  - Door.Choose: reference/go/Door-Choose.md
+                  - Door.ReadLineRange: reference/go/Door-ReadLineRange.md
+                  - Door.EditField: reference/go/Door-EditField.md
+                  - Door.EditText: reference/go/Door-EditText.md
+                  - Door.EditTextCP437: reference/go/Door-EditTextCP437.md
+                  - EditorMenu.Popup: reference/go/EditorMenu-Popup.md
+              - Hotkeys and popups:
+                  - Door.HotkeyMenu: reference/go/Door-HotkeyMenu.md
+                  - Door.ShowMenu: reference/go/Door-ShowMenu.md
+                  - Door.Popup: reference/go/Door-Popup.md
+                  - Door.ClosePopup: reference/go/Door-ClosePopup.md
+              - Bitmap graphics:
+                  - Door.WithBitmap: reference/go/Door-WithBitmap.md
+                  - Bitmap.Present: reference/go/Bitmap-Present.md
+                  - Bitmap.SetPointerVisible: reference/go/Bitmap-SetPointerVisible.md
+                  - Bitmap.Wait: reference/go/Bitmap-Wait.md
+          - Go binary I/O and services:
+              - Overview: reference/go/services.md
+              - Raw I/O:
+                  - Door.ReadRaw: reference/go/Door-ReadRaw.md
+                  - Door.WriteRaw: reference/go/Door-WriteRaw.md
+                  - Door.RawStream: reference/go/Door-RawStream.md
+                  - RawStream.SetDeadline: reference/go/RawStream-SetDeadline.md
+                  - RawStream.SetReadDeadline: reference/go/RawStream-SetReadDeadline.md
+                  - RawStream.SetWriteDeadline: reference/go/RawStream-SetWriteDeadline.md
+                  - RawStream.Read: reference/go/RawStream-Read.md
+                  - RawStream.Write: reference/go/RawStream-Write.md
+              - Protocol scopes and Telnet:
+                  - Door.TelnetBinary: reference/go/Door-TelnetBinary.md
+                  - Door.WithUnsolicitedOutputDisabled: reference/go/Door-WithUnsolicitedOutputDisabled.md
+                  - Door.SetUnsolicitedOutput: reference/go/Door-SetUnsolicitedOutput.md
+              - Notifications and operator:
+                  - Door.DrainNotifications: reference/go/Door-DrainNotifications.md
+                  - Door.Menu: reference/go/Door-Menu.md
+                  - Door.PageSysop: reference/go/Door-PageSysop.md
+                  - Door.Chat: reference/go/Door-Chat.md
+                  - Door.SetStatusLine: reference/go/Door-SetStatusLine.md
+                  - Door.SetPersonality: reference/go/Door-SetPersonality.md
+              - Logging and reservations:
+                  - Door.Log: reference/go/Door-Log.md
+                  - Door.OpenLog: reference/go/Door-OpenLog.md
+                  - Door.WithReservation: reference/go/Door-WithReservation.md
+                  - Door.RequestReservation: reference/go/Door-RequestReservation.md
+                  - Reservation.Wait: reference/go/Reservation-Wait.md
+                  - Reservation.WaitUntil: reference/go/Reservation-WaitUntil.md
+                  - Reservation.Close: reference/go/Reservation-Close.md
+              - Child programs:
+                  - Door.RunProgram: reference/go/Door-RunProgram.md
+                  - Door.StartProgram: reference/go/Door-StartProgram.md
+                  - Door.RunCommand: reference/go/Door-RunCommand.md
+          - Go operator callbacks:
+              - Hooks and personalities: reference/go/callbacks.md
+              - Session records:
+                  - HookContext.Settings: reference/go/HookContext-Settings.md
+                  - HookContext.UpdateSettings: reference/go/HookContext-UpdateSettings.md
+                  - Console.Settings: reference/go/Console-Settings.md
+                  - Console.UpdateSettings: reference/go/Console-UpdateSettings.md
+              - Local console:
+                  - Console.Bounds: reference/go/Console-Bounds.md
+                  - Console.SetCursor: reference/go/Console-SetCursor.md
+                  - Console.SetAttribute: reference/go/Console-SetAttribute.md
+                  - Console.Printf: reference/go/Console-Printf.md
+                  - Console.ReadCells: reference/go/Console-ReadCells.md
+                  - Console.WriteCells: reference/go/Console-WriteCells.md
+                  - Console.Age: reference/go/Console-Age.md
+                  - Console.StatusText: reference/go/Console-StatusText.md
+                  - Console.SetStatusText: reference/go/Console-SetStatusText.md
+                  - Console.AddKey: reference/go/Console-AddKey.md
+                  - Console.RemoveKey: reference/go/Console-RemoveKey.md
+                  - Console.RequestUpdate: reference/go/Console-RequestUpdate.md
+  - Python:
+      - Writing a Python door: guides/python.md
+      - API reference:
+          - Python session and errors:
+              - Overview: reference/python/index.md
+              - Launching a door:
+                  - Door: reference/python/Door.md
+                  - AsyncDoor: reference/python/AsyncDoor.md
+                  - Door.from_args: reference/python/Door-from_args.md
+              - Lifetime and polling:
+                  - Door.close: reference/python/Door-close.md
+                  - Door.hangup: reference/python/Door-hangup.md
+                  - Door.poll: reference/python/Door-poll.md
+                  - Door.sleep: reference/python/Door-sleep.md
+              - Caller and terminal:
+                  - Door.user: reference/python/Door-user.md
+                  - Door.system: reference/python/Door-system.md
+                  - Door.terminal: reference/python/Door-terminal.md
+                  - Door.connection: reference/python/Door-connection.md
+                  - Door.notify_hangup: reference/python/Door-notify_hangup.md
+              - Time limits:
+                  - Door.time_remaining: reference/python/Door-time_remaining.md
+                  - Door.inactivity: reference/python/Door-inactivity.md
+                  - Door.reset_inactivity: reference/python/Door-reset_inactivity.md
+          - Python display and input:
+              - Overview: reference/python/terminal.md
+              - Text and encoding:
+                  - Door.print: reference/python/Door-print.md
+                  - Door.println: reference/python/Door-println.md
+              - Display streams and files:
+                  - Door.write_encoded: reference/python/Door-write_encoded.md
+                  - Door.write_emulated: reference/python/Door-write_emulated.md
+                  - Door.send_file: reference/python/Door-send_file.md
+              - Color and cursor:
+                  - Door.set_color: reference/python/Door-set_color.md
+                  - Door.set_attribute: reference/python/Door-set_attribute.md
+                  - Door.clear_screen: reference/python/Door-clear_screen.md
+                  - Door.clear_line: reference/python/Door-clear_line.md
+                  - Door.set_cursor: reference/python/Door-set_cursor.md
+                  - Door.cursor: reference/python/Door-cursor.md
+                  - Door.cell: reference/python/Door-cell.md
+              - Regions and snapshots:
+                  - Door.draw_box: reference/python/Door-draw_box.md
+                  - Door.scroll: reference/python/Door-scroll.md
+                  - Door.save_screen: reference/python/Door-save_screen.md
+                  - Door.restore_screen: reference/python/Door-restore_screen.md
+              - Keyboard input:
+                  - Door.read_key: reference/python/Door-read_key.md
+                  - Door.read_event: reference/python/Door-read_event.md
+                  - Door.key_pending: reference/python/Door-key_pending.md
+                  - Door.clear_input: reference/python/Door-clear_input.md
+              - Line editing and choices:
+                  - Door.read_line: reference/python/Door-read_line.md
+                  - Door.answer: reference/python/Door-answer.md
+          - Python binary I/O and services:
+              - Overview: reference/python/services.md
+              - Raw I/O:
+                  - Door.read_raw: reference/python/Door-read_raw.md
+                  - Door.write_raw: reference/python/Door-write_raw.md
+              - Protocol scopes and Telnet:
+                  - Door.telnet_binary: reference/python/Door-telnet_binary.md
+                  - Door.suppress_unsolicited_output: reference/python/Door-suppress_unsolicited_output.md
+              - Notifications and operator:
+                  - Door.drain_notifications: reference/python/Door-drain_notifications.md
+                  - Door.menu: reference/python/Door-menu.md
+                  - Door.page_sysop: reference/python/Door-page_sysop.md
+              - Logging and reservations:
+                  - Door.log: reference/python/Door-log.md
+                  - Door.with_reservation: reference/python/Door-with_reservation.md
+          - Python options and records:
+              - Operations by task: reference/python/operations.md
+              - Startup and callbacks: reference/python/startup.md
+              - Types and fields: reference/python/types.md
+              - Resource and helper methods: reference/python/resources.md
+          - Session settings:
+              - Door.program_info: reference/python/Door-program_info.md
+              - Door.launch_settings: reference/python/Door-launch_settings.md
+              - Door.config_file: reference/python/Door-config_file.md
+              - Door.config_keyword: reference/python/Door-config_keyword.md
+              - Door.custom_line: reference/python/Door-custom_line.md
+              - Door.legacy: reference/python/Door-legacy.md
+              - Door.window_options: reference/python/Door-window_options.md
+              - Door.input_capacity: reference/python/Door-input_capacity.md
+              - Door.session_policy: reference/python/Door-session_policy.md
+              - Door.exit_policy: reference/python/Door-exit_policy.md
+              - Door.feature_enabled: reference/python/Door-feature_enabled.md
+              - Door.set_feature_enabled: reference/python/Door-set_feature_enabled.md
+              - Door.withheld_time: reference/python/Door-withheld_time.md
+              - Door.last_diagnostic: reference/python/Door-last_diagnostic.md
+              - Door.take_diagnostic: reference/python/Door-take_diagnostic.md
+              - Door.shutdown: reference/python/Door-shutdown.md
+              - Door.exit_process: reference/python/Door-exit_process.md
+          - Connection and encoding:
+              - Door.drop_file_info: reference/python/Door-drop_file_info.md
+              - Door.line_settings: reference/python/Door-line_settings.md
+              - Door.communications: reference/python/Door-communications.md
+              - Door.local_display_is_tty: reference/python/Door-local_display_is_tty.md
+              - Door.carrier_detection: reference/python/Door-carrier_detection.md
+              - Door.set_dtr: reference/python/Door-set_dtr.md
+              - Door.set_disable_dtr_command: reference/python/Door-set_disable_dtr_command.md
+              - Door.ansi: reference/python/Door-ansi.md
+              - Door.avatar: reference/python/Door-avatar.md
+              - Door.rip: reference/python/Door-rip.md
+              - Door.eight_bit: reference/python/Door-eight_bit.md
+              - Door.encoding: reference/python/Door-encoding.md
+              - Door.autodetect: reference/python/Door-autodetect.md
+          - Text, files and windows:
+              - Door.attribute: reference/python/Door-attribute.md
+              - Door.color_name: reference/python/Door-color_name.md
+              - Door.parse_color: reference/python/Door-parse_color.md
+              - Door.color_markup: reference/python/Door-color_markup.md
+              - Door.print_colored: reference/python/Door-print_colored.md
+              - Door.write_colored: reference/python/Door-write_colored.md
+              - Door.repeat: reference/python/Door-repeat.md
+              - Door.file_display: reference/python/Door-file_display.md
+              - Door.list_files: reference/python/Door-list_files.md
+              - Door.send_file_section: reference/python/Door-send_file_section.md
+              - Door.display_style: reference/python/Door-display_style.md
+              - Door.read_cells: reference/python/Door-read_cells.md
+              - Door.write_cells: reference/python/Door-write_cells.md
+              - Door.screen_snapshot_size: reference/python/Door-screen_snapshot_size.md
+              - Door.save_local_screen: reference/python/Door-save_local_screen.md
+              - Door.restore_local_screen: reference/python/Door-restore_local_screen.md
+              - Door.window: reference/python/Door-window.md
+          - Keyboard, editors and menus:
+              - Door.elapsed: reference/python/Door-elapsed.md
+              - Door.read_event_until: reference/python/Door-read_event_until.md
+              - Door.read_byte: reference/python/Door-read_byte.md
+              - Door.read_byte_event: reference/python/Door-read_byte_event.md
+              - Door.read_key_byte: reference/python/Door-read_key_byte.md
+              - Door.poll_key_byte: reference/python/Door-poll_key_byte.md
+              - Door.last_key_source: reference/python/Door-last_key_source.md
+              - Door.answer_byte: reference/python/Door-answer_byte.md
+              - Door.read_line_bytes: reference/python/Door-read_line_bytes.md
+              - Door.edit_field: reference/python/Door-edit_field.md
+              - Door.edit_multiline: reference/python/Door-edit_multiline.md
+              - Door.hotkey_menu: reference/python/Door-hotkey_menu.md
+              - Door.popup_menu: reference/python/Door-popup_menu.md
+              - Door.popup: reference/python/Door-popup.md
+          - Logging, prompts and callbacks:
+              - Door.open_log: reference/python/Door-open_log.md
+              - Door.logging_enabled: reference/python/Door-logging_enabled.md
+              - Door.prompt: reference/python/Door-prompt.md
+              - Door.set_prompt: reference/python/Door-set_prompt.md
+              - Door.suppress_prompt: reference/python/Door-suppress_prompt.md
+              - Door.page_keys: reference/python/Door-page_keys.md
+              - Door.chat: reference/python/Door-chat.md
+              - Door.chat_active: reference/python/Door-chat_active.md
+              - Door.chat_control: reference/python/Door-chat_control.md
+              - Door.check_callbacks: reference/python/Door-check_callbacks.md
+              - Door.operator_keys: reference/python/Door-operator_keys.md
+              - Door.hotkeys: reference/python/Door-hotkeys.md
+              - Door.last_hotkey: reference/python/Door-last_hotkey.md
+              - Door.bind_key: reference/python/Door-bind_key.md
+              - Door.unbind_key: reference/python/Door-unbind_key.md
+              - Door.set_personality: reference/python/Door-set_personality.md
+              - Door.status_line: reference/python/Door-status_line.md
+              - Door.status_redraw_pending: reference/python/Door-status_redraw_pending.md
+              - Door.request_status_redraw: reference/python/Door-request_status_redraw.md
+              - Door.force_status_update: reference/python/Door-force_status_update.md
+          - Graphics and shared files:
+              - Door.bitmap: reference/python/Door-bitmap.md
+              - Door.request_reservation: reference/python/Door-request_reservation.md
+              - Door.reservation: reference/python/Door-reservation.md
+              - Door.set_unsolicited_output: reference/python/Door-set_unsolicited_output.md
+          - Child processes:
+              - Door.split_command_line: reference/python/Door-split_command_line.md
+              - Door.run_program: reference/python/Door-run_program.md
+              - Door.launch_program: reference/python/Door-launch_program.md
+              - Door.run_command: reference/python/Door-run_command.md
+              - Door.spawn_freeze_time: reference/python/Door-spawn_freeze_time.md
+  - Rust:
+      - Writing a Rust door: guides/rust.md
+      - API reference:
+          - Rust session and errors:
+              - Overview: reference/rust/index.md
+              - Types, fields and options: reference/rust/types.md
+              - Async sessions:
+                  - AsyncDoor::open: reference/rust/AsyncDoor-open.md
+                  - AsyncDoor::call: reference/rust/AsyncDoor-call.md
+                  - AsyncDoor::poll: reference/rust/AsyncDoor-poll.md
+                  - AsyncDoor::user: reference/rust/AsyncDoor-user.md
+                  - AsyncDoor::system: reference/rust/AsyncDoor-system.md
+                  - AsyncDoor::terminal: reference/rust/AsyncDoor-terminal.md
+                  - AsyncDoor::connection: reference/rust/AsyncDoor-connection.md
+                  - AsyncDoor::elapsed: reference/rust/AsyncDoor-elapsed.md
+                  - AsyncDoor::time_remaining: reference/rust/AsyncDoor-time_remaining.md
+                  - AsyncDoor::inactivity: reference/rust/AsyncDoor-inactivity.md
+                  - AsyncDoor::reset_inactivity: reference/rust/AsyncDoor-reset_inactivity.md
+                  - AsyncDoor::drain_notifications: reference/rust/AsyncDoor-drain_notifications.md
+                  - AsyncDoor::print: reference/rust/AsyncDoor-print.md
+                  - AsyncDoor::println: reference/rust/AsyncDoor-println.md
+                  - AsyncDoor::clear_screen: reference/rust/AsyncDoor-clear_screen.md
+                  - AsyncDoor::sleep: reference/rust/AsyncDoor-sleep.md
+                  - AsyncDoor::read_event: reference/rust/AsyncDoor-read_event.md
+                  - AsyncDoor::read_key: reference/rust/AsyncDoor-read_key.md
+                  - AsyncDoor::poll_event: reference/rust/AsyncDoor-poll_event.md
+                  - AsyncDoor::read_event_timeout: reference/rust/AsyncDoor-read_event_timeout.md
+                  - AsyncDoor::read_event_until: reference/rust/AsyncDoor-read_event_until.md
+                  - AsyncDoor::clear_input: reference/rust/AsyncDoor-clear_input.md
+                  - AsyncDoor::read_line: reference/rust/AsyncDoor-read_line.md
+                  - AsyncDoor::shutdown: reference/rust/AsyncDoor-shutdown.md
+                  - AsyncDoor::finish: reference/rust/AsyncDoor-finish.md
+                  - AsyncDoor::hangup: reference/rust/AsyncDoor-hangup.md
+              - Launching a door:
+                  - Door::builder: reference/rust/Door-builder.md
+                  - DoorBuilder::program: reference/rust/DoorBuilder-program.md
+                  - DoorBuilder::copyright: reference/rust/DoorBuilder-copyright.md
+                  - DoorBuilder::legacy: reference/rust/DoorBuilder-legacy.md
+                  - DoorBuilder::window: reference/rust/DoorBuilder-window.md
+                  - DoorBuilder::color_name: reference/rust/DoorBuilder-color_name.md
+                  - DoorBuilder::local: reference/rust/DoorBuilder-local.md
+                  - DoorBuilder::silent: reference/rust/DoorBuilder-silent.md
+                  - DoorBuilder::drop_file: reference/rust/DoorBuilder-drop_file.md
+                  - DoorBuilder::config_file: reference/rust/DoorBuilder-config_file.md
+                  - DoorBuilder::config_keyword: reference/rust/DoorBuilder-config_keyword.md
+                  - ConfigKeyword::default_name: reference/rust/ConfigKeyword-default_name.md
+                  - DoorBuilder::custom_line: reference/rust/DoorBuilder-custom_line.md
+                  - CustomLine::default_name: reference/rust/CustomLine-default_name.md
+                  - DoorBuilder::on_config_line: reference/rust/DoorBuilder-on_config_line.md
+                  - DoorBuilder::node: reference/rust/DoorBuilder-node.md
+                  - DoorBuilder::enable: reference/rust/DoorBuilder-enable.md
+                  - DoorBuilder::disable: reference/rust/DoorBuilder-disable.md
+                  - DoorBuilder::host_managed_sighup: reference/rust/DoorBuilder-host_managed_sighup.md
+                  - DoorBuilder::graphics: reference/rust/DoorBuilder-graphics.md
+                  - DoorBuilder::input_capacity: reference/rust/DoorBuilder-input_capacity.md
+                  - DoorBuilder::exit_policy: reference/rust/DoorBuilder-exit_policy.md
+                  - DoorBuilder::session_policy: reference/rust/DoorBuilder-session_policy.md
+                  - DoorBuilder::logging_enabled: reference/rust/DoorBuilder-logging_enabled.md
+                  - DoorBuilder::max_time: reference/rust/DoorBuilder-max_time.md
+                  - DoorBuilder::inactivity: reference/rust/DoorBuilder-inactivity.md
+                  - DoorBuilder::inactivity_timeout: reference/rust/DoorBuilder-inactivity_timeout.md
+                  - DoorBuilder::encoding: reference/rust/DoorBuilder-encoding.md
+                  - DoorBuilder::encoding_errors: reference/rust/DoorBuilder-encoding_errors.md
+                  - DoorBuilder::eight_bit: reference/rust/DoorBuilder-eight_bit.md
+                  - DoorBuilder::port: reference/rust/DoorBuilder-port.md
+                  - DoorBuilder::serial: reference/rust/DoorBuilder-serial.md
+                  - DoorBuilder::socket: reference/rust/DoorBuilder-socket.md
+                  - DoorBuilder::serial_handle: reference/rust/DoorBuilder-serial_handle.md
+                  - DoorBuilder::disable_dtr_command: reference/rust/DoorBuilder-disable_dtr_command.md
+                  - DoorBuilder::baud: reference/rust/DoorBuilder-baud.md
+                  - DoorBuilder::connect_speed: reference/rust/DoorBuilder-connect_speed.md
+                  - DoorBuilder::telnet_binary_fallback: reference/rust/DoorBuilder-telnet_binary_fallback.md
+                  - DoorBuilder::log_file: reference/rust/DoorBuilder-log_file.md
+                  - DoorBuilder::deferred_log_file: reference/rust/DoorBuilder-deferred_log_file.md
+                  - DoorBuilder::registry: reference/rust/DoorBuilder-registry.md
+                  - DoorBuilder::notifications: reference/rust/DoorBuilder-notifications.md
+                  - DoorBuilder::hooks: reference/rust/DoorBuilder-hooks.md
+                  - DoorBuilder::prompt: reference/rust/DoorBuilder-prompt.md
+                  - DoorBuilder::multiple_personalities: reference/rust/DoorBuilder-multiple_personalities.md
+                  - DoorBuilder::default_personality: reference/rust/DoorBuilder-default_personality.md
+                  - DoorBuilder::add_personality: reference/rust/DoorBuilder-add_personality.md
+                  - DoorBuilder::parse_args: reference/rust/DoorBuilder-parse_args.md
+                  - DoorBuilder::args: reference/rust/DoorBuilder-args.md
+                  - DoorBuilder::native_args: reference/rust/DoorBuilder-native_args.md
+                  - DoorBuilder::native_byte_args: reference/rust/DoorBuilder-native_byte_args.md
+                  - DoorBuilder::win_main_args: reference/rust/DoorBuilder-win_main_args.md
+                  - DoorBuilder::on_native_flag: reference/rust/DoorBuilder-on_native_flag.md
+                  - DoorBuilder::on_native_option: reference/rust/DoorBuilder-on_native_option.md
+                  - DoorBuilder::native_help: reference/rust/DoorBuilder-native_help.md
+                  - DoorBuilder::on_native_help: reference/rust/DoorBuilder-on_native_help.md
+                  - DoorBuilder::split_command_line: reference/rust/DoorBuilder-split_command_line.md
+                  - DoorBuilder::init: reference/rust/DoorBuilder-init.md
+                  - DoorBuilder::run: reference/rust/DoorBuilder-run.md
+              - Lifetime and polling:
+                  - Door::finish: reference/rust/Door-finish.md
+                  - Door::shutdown: reference/rust/Door-shutdown.md
+                  - Door::exit_process: reference/rust/Door-exit_process.md
+                  - Door::exit_policy: reference/rust/Door-exit_policy.md
+                  - Door::set_exit_policy: reference/rust/Door-set_exit_policy.md
+                  - Door::last_diagnostic: reference/rust/Door-last_diagnostic.md
+                  - Door::take_diagnostic: reference/rust/Door-take_diagnostic.md
+                  - Door::launch_settings: reference/rust/Door-launch_settings.md
+                  - Door::set_encoding: reference/rust/Door-set_encoding.md
+                  - Door::hangup: reference/rust/Door-hangup.md
+                  - Door::poll: reference/rust/Door-poll.md
+                  - Door::sleep: reference/rust/Door-sleep.md
+              - Caller and terminal:
+                  - Door::user: reference/rust/Door-user.md
+                  - Door::edit_user: reference/rust/Door-edit_user.md
+                  - Door::drop_file_info: reference/rust/Door-drop_file_info.md
+                  - Door::config_file: reference/rust/Door-config_file.md
+                  - Door::config_keyword: reference/rust/Door-config_keyword.md
+                  - Door::custom_line: reference/rust/Door-custom_line.md
+                  - Secret::new: reference/rust/Secret-new.md
+                  - Secret::expose: reference/rust/Secret-expose.md
+                  - UserId::as_bytes: reference/rust/UserId-as_bytes.md
+                  - User::name_bytes: reference/rust/User-name_bytes.md
+                  - Door::system: reference/rust/Door-system.md
+                  - Door::program_info: reference/rust/Door-program_info.md
+                  - Door::legacy: reference/rust/Door-legacy.md
+                  - Door::set_legacy: reference/rust/Door-set_legacy.md
+                  - Door::window_options: reference/rust/Door-window_options.md
+                  - Door::edit_system: reference/rust/Door-edit_system.md
+                  - Door::terminal: reference/rust/Door-terminal.md
+                  - Door::feature_enabled: reference/rust/Door-feature_enabled.md
+                  - Door::set_feature_enabled: reference/rust/Door-set_feature_enabled.md
+                  - Door::input_capacity: reference/rust/Door-input_capacity.md
+                  - Door::session_policy: reference/rust/Door-session_policy.md
+                  - Door::set_session_policy: reference/rust/Door-set_session_policy.md
+                  - Door::withheld_time: reference/rust/Door-withheld_time.md
+                  - Door::autodetect: reference/rust/Door-autodetect.md
+                  - Door::set_ansi: reference/rust/Door-set_ansi.md
+                  - Door::set_avatar: reference/rust/Door-set_avatar.md
+                  - Door::set_rip: reference/rust/Door-set_rip.md
+                  - Door::set_eight_bit: reference/rust/Door-set_eight_bit.md
+                  - Door::local_display_is_tty: reference/rust/Door-local_display_is_tty.md
+                  - Door::connection: reference/rust/Door-connection.md
+                  - Door::notify_hangup: reference/rust/Door-notify_hangup.md
+                  - Door::line_settings: reference/rust/Door-line_settings.md
+                  - Door::communications: reference/rust/Door-communications.md
+                  - Door::set_disable_dtr_command: reference/rust/Door-set_disable_dtr_command.md
+                  - Door::set_carrier_detection: reference/rust/Door-set_carrier_detection.md
+                  - Door::set_dtr: reference/rust/Door-set_dtr.md
+                  - Door::elapsed: reference/rust/Door-elapsed.md
+              - Time limits:
+                  - Door::time_remaining: reference/rust/Door-time_remaining.md
+                  - Door::set_time_remaining: reference/rust/Door-set_time_remaining.md
+                  - Door::inactivity: reference/rust/Door-inactivity.md
+                  - Door::set_inactivity: reference/rust/Door-set_inactivity.md
+                  - Inactivity::new: reference/rust/Inactivity-new.md
+                  - Door::reset_inactivity: reference/rust/Door-reset_inactivity.md
+          - Rust display and input:
+              - Overview: reference/rust/terminal.md
+              - Text and encoding:
+                  - Door::print: reference/rust/Door-print.md
+                  - Door::println: reference/rust/Door-println.md
+                  - Door::print_colored: reference/rust/Door-print_colored.md
+                  - Door::write_colored: reference/rust/Door-write_colored.md
+                  - Door::color_markup: reference/rust/Door-color_markup.md
+                  - Door::set_color_markup: reference/rust/Door-set_color_markup.md
+                  - Door::color_name: reference/rust/Door-color_name.md
+                  - Door::parse_color: reference/rust/Door-parse_color.md
+                  - Door::repeat: reference/rust/Door-repeat.md
+                  - Encoding::encode: reference/rust/Encoding-encode.md
+                  - Encoding::encode_with: reference/rust/Encoding-encode_with.md
+                  - Encoding::decode: reference/rust/Encoding-decode.md
+              - Display streams and files:
+                  - Door::write_encoded: reference/rust/Door-write_encoded.md
+                  - Door::write_emulated: reference/rust/Door-write_emulated.md
+                  - Door::send_file: reference/rust/Door-send_file.md
+                  - Door::send_file_section: reference/rust/Door-send_file_section.md
+                  - Door::list_files: reference/rust/Door-list_files.md
+                  - Door::file_display: reference/rust/Door-file_display.md
+                  - Door::set_file_display: reference/rust/Door-set_file_display.md
+              - Color and cursor:
+                  - Door::set_color: reference/rust/Door-set_color.md
+                  - Door::set_attribute: reference/rust/Door-set_attribute.md
+                  - Door::attribute: reference/rust/Door-attribute.md
+                  - Door::clear_screen: reference/rust/Door-clear_screen.md
+                  - Door::clear_line: reference/rust/Door-clear_line.md
+                  - Door::set_cursor: reference/rust/Door-set_cursor.md
+                  - Door::cursor: reference/rust/Door-cursor.md
+                  - Door::cell: reference/rust/Door-cell.md
+              - Regions and snapshots:
+                  - Rect::new: reference/rust/Rect-new.md
+                  - Door::draw_box: reference/rust/Door-draw_box.md
+                  - Door::with_window: reference/rust/Door-with_window.md
+                  - DoorBuilder::display_style: reference/rust/DoorBuilder-display_style.md
+                  - Door::display_style: reference/rust/Door-display_style.md
+                  - Door::set_display_style: reference/rust/Door-set_display_style.md
+                  - PopupMenu::new: reference/rust/PopupMenu-new.md
+                  - Door::popup_menu: reference/rust/Door-popup_menu.md
+                  - Door::with_popup: reference/rust/Door-with_popup.md
+                  - Popup::choose: reference/rust/Popup-choose.md
+                  - Popup::door: reference/rust/Popup-door.md
+                  - BitmapMode::new: reference/rust/BitmapMode-new.md
+                  - BitmapMode::aspect: reference/rust/BitmapMode-aspect.md
+                  - Door::open_bitmap: reference/rust/Door-open_bitmap.md
+                  - Bitmap::present: reference/rust/Bitmap-present.md
+                  - Bitmap::set_pointer_visible: reference/rust/Bitmap-set_pointer_visible.md
+                  - Bitmap::wait: reference/rust/Bitmap-wait.md
+                  - Bitmap::door: reference/rust/Bitmap-door.md
+                  - Bitmap::close: reference/rust/Bitmap-close.md
+                  - Door::scroll: reference/rust/Door-scroll.md
+                  - Door::scroll_with: reference/rust/Door-scroll_with.md
+                  - Door::read_cells: reference/rust/Door-read_cells.md
+                  - Door::write_cells: reference/rust/Door-write_cells.md
+                  - Door::screen_snapshot_size: reference/rust/Door-screen_snapshot_size.md
+                  - Door::save_screen: reference/rust/Door-save_screen.md
+                  - Door::restore_screen: reference/rust/Door-restore_screen.md
+                  - Door::save_local_screen: reference/rust/Door-save_local_screen.md
+                  - Door::restore_local_screen: reference/rust/Door-restore_local_screen.md
+              - Keyboard input:
+                  - Door::read_key: reference/rust/Door-read_key.md
+                  - Door::read_event: reference/rust/Door-read_event.md
+                  - Door::read_event_timeout: reference/rust/Door-read_event_timeout.md
+                  - Door::read_event_until: reference/rust/Door-read_event_until.md
+                  - Door::read_byte_event: reference/rust/Door-read_byte_event.md
+                  - Door::read_key_byte: reference/rust/Door-read_key_byte.md
+                  - Door::poll_key_byte: reference/rust/Door-poll_key_byte.md
+                  - Door::last_key_source: reference/rust/Door-last_key_source.md
+                  - Door::answer_byte: reference/rust/Door-answer_byte.md
+                  - Door::poll_event: reference/rust/Door-poll_event.md
+                  - Door::key_pending: reference/rust/Door-key_pending.md
+                  - Door::clear_input: reference/rust/Door-clear_input.md
+              - Line editing and choices:
+                  - Door::read_line: reference/rust/Door-read_line.md
+                  - Door::read_line_bytes: reference/rust/Door-read_line_bytes.md
+                  - Door::edit_field: reference/rust/Door-edit_field.md
+                  - Door::edit_field_with_input: reference/rust/Door-edit_field_with_input.md
+                  - Door::edit_multiline: reference/rust/Door-edit_multiline.md
+                  - Door::edit_multiline_with: reference/rust/Door-edit_multiline_with.md
+                  - Door::edit_multiline_with_input: reference/rust/Door-edit_multiline_with_input.md
+                  - Door::answer: reference/rust/Door-answer.md
+          - Rust binary I/O and services:
+              - Overview: reference/rust/services.md
+              - Raw I/O:
+                  - Door::read_raw: reference/rust/Door-read_raw.md
+                  - Door::read_byte_timeout: reference/rust/Door-read_byte_timeout.md
+                  - Door::write_raw: reference/rust/Door-write_raw.md
+              - Protocol scopes and Telnet:
+                  - Door::telnet_binary: reference/rust/Door-telnet_binary.md
+                  - Door::with_unsolicited_output_disabled: reference/rust/Door-with_unsolicited_output_disabled.md
+                  - Door::set_unsolicited_output: reference/rust/Door-set_unsolicited_output.md
+                  - Door::suppress_unsolicited_output: reference/rust/Door-suppress_unsolicited_output.md
+                  - SuppressedDoor::door: reference/rust/SuppressedDoor-door.md
+                  - SuppressedDoor::restore: reference/rust/SuppressedDoor-restore.md
+              - Notifications and operator:
+                  - Door::drain_notifications: reference/rust/Door-drain_notifications.md
+                  - Door::check_callbacks: reference/rust/Door-check_callbacks.md
+                  - Door::prompt: reference/rust/Door-prompt.md
+                  - Door::set_prompt: reference/rust/Door-set_prompt.md
+                  - Door::suppress_prompt: reference/rust/Door-suppress_prompt.md
+                  - Door::page_keys: reference/rust/Door-page_keys.md
+                  - Door::set_page_keys: reference/rust/Door-set_page_keys.md
+                  - OperatorKey::new: reference/rust/OperatorKey-new.md
+                  - Door::operator_keys: reference/rust/Door-operator_keys.md
+                  - Door::set_operator_keys: reference/rust/Door-set_operator_keys.md
+                  - Door::bind_key: reference/rust/Door-bind_key.md
+                  - Door::unbind_key: reference/rust/Door-unbind_key.md
+                  - Door::hotkeys: reference/rust/Door-hotkeys.md
+                  - Door::last_hotkey: reference/rust/Door-last_hotkey.md
+                  - Door::set_personality: reference/rust/Door-set_personality.md
+                  - Door::set_status_line: reference/rust/Door-set_status_line.md
+                  - Door::status_line: reference/rust/Door-status_line.md
+                  - Door::request_status_redraw: reference/rust/Door-request_status_redraw.md
+                  - Door::status_redraw_pending: reference/rust/Door-status_redraw_pending.md
+                  - Door::force_status_update: reference/rust/Door-force_status_update.md
+                  - PersonalityContext::has_console_helpers: reference/rust/PersonalityContext-has_console_helpers.md
+                  - PersonalityContext::add_key: reference/rust/PersonalityContext-add_key.md
+                  - PersonalityContext::remove_key: reference/rust/PersonalityContext-remove_key.md
+                  - PersonalityContext::user_age: reference/rust/PersonalityContext-user_age.md
+                  - PersonalityContext::status_text: reference/rust/PersonalityContext-status_text.md
+                  - PersonalityContext::set_status_text: reference/rust/PersonalityContext-set_status_text.md
+                  - PersonalityContext::set_cursor: reference/rust/PersonalityContext-set_cursor.md
+                  - PersonalityContext::set_attribute: reference/rust/PersonalityContext-set_attribute.md
+                  - PersonalityContext::write_bytes: reference/rust/PersonalityContext-write_bytes.md
+                  - PersonalityContext::print: reference/rust/PersonalityContext-print.md
+                  - PersonalityContext::read_cells: reference/rust/PersonalityContext-read_cells.md
+                  - PersonalityContext::write_cells: reference/rust/PersonalityContext-write_cells.md
+                  - Door::menu: reference/rust/Door-menu.md
+                  - Door::hotkey_menu: reference/rust/Door-hotkey_menu.md
+                  - Door::chat: reference/rust/Door-chat.md
+                  - Door::chat_active: reference/rust/Door-chat_active.md
+                  - Door::chat_control: reference/rust/Door-chat_control.md
+                  - ChatControl::is_active: reference/rust/ChatControl-is_active.md
+                  - ChatControl::end: reference/rust/ChatControl-end.md
+                  - Door::page_sysop: reference/rust/Door-page_sysop.md
+              - Command lines and programs:
+                  - Door::split_command_line: reference/rust/Door-split_command_line.md
+                  - Program::new: reference/rust/Program-new.md
+                  - Program::arg0: reference/rust/Program-arg0.md
+                  - Program::arg: reference/rust/Program-arg.md
+                  - Program::args: reference/rust/Program-args.md
+                  - Program::environment: reference/rust/Program-environment.md
+                  - Door::run_program: reference/rust/Door-run_program.md
+                  - Door::launch_program: reference/rust/Door-launch_program.md
+                  - Door::run_command: reference/rust/Door-run_command.md
+                  - Door::spawn_freeze_time: reference/rust/Door-spawn_freeze_time.md
+                  - Door::set_spawn_freeze_time: reference/rust/Door-set_spawn_freeze_time.md
+              - Logging and reservations:
+                  - Door::log: reference/rust/Door-log.md
+                  - Door::open_log: reference/rust/Door-open_log.md
+                  - Door::logging_enabled: reference/rust/Door-logging_enabled.md
+                  - Door::set_logging_enabled: reference/rust/Door-set_logging_enabled.md
+                  - Door::with_reservation: reference/rust/Door-with_reservation.md
+                  - Door::request_reservation: reference/rust/Door-request_reservation.md
+                  - Reservation::poll: reference/rust/Reservation-poll.md
+                  - Reservation::wait: reference/rust/Reservation-wait.md
+                  - Reservation::wait_until: reference/rust/Reservation-wait_until.md
+                  - Reservation::wait_timeout: reference/rust/Reservation-wait_timeout.md
+                  - Reservation::door: reference/rust/Reservation-door.md
+                  - Reservation::end: reference/rust/Reservation-end.md
+          - Raw C bindings: reference/rust/sys.md
   - Development:
       - Threading and session ownership: development/threading.md
       - V7 API design: development/v7-api-design.md
+      - Rust implementation plan: development/rust-implementation-plan.md
+      - Go implementation plan: development/go-implementation-plan.md
+      - Python implementation plan: development/python-implementation-plan.md
+      - C++ implementation plan: development/cpp-implementation-plan.md

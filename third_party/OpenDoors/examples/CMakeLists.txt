@@ -18,6 +18,7 @@ opendoors_add_example(ex_hello ex_hello.c)
 opendoors_add_example(ex_music ex_music.c)
 opendoors_add_example(ex_ski ex_ski.c)
 opendoors_add_example(ex_vote ex_vote.c ex_votio.c)
+target_include_directories(ex_vote PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_compile_definitions(ex_vote PRIVATE MULTINODE_AWARE)
 
 if(WIN32)

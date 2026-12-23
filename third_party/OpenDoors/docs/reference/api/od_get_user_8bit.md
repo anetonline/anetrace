@@ -18,7 +18,7 @@ receive all eight bits of each character, or
 
 The value begins false. During [`od_init()`](od_init.md), OpenDoors derives it
 from framing fields in DORINFO, CHAIN.TXT, and GAP-style DOOR.SYS files when
-one of those formats is selected. The setting is independent of
+one of those formats is selected. BBSDEV.DRP sets eight-bit mode. The setting is independent of
 [`od_control.user_ansi`](../control/caller.md#user_ansi): an eight-bit path
 does not necessarily interpret ANSI control sequences, and an ANSI terminal
 may be reached through a seven-bit path.

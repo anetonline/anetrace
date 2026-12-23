@@ -17,11 +17,12 @@ timeout is an absolute session time obtained from
 [`od_get_time()`](od_get_time.md). `dwSeconds` is the whole-second component and
 `wMilliseconds` must be from 0 through 999.
 
-The deadline bounds the complete operation. If the first byte might begin a
-multi-byte terminal sequence, the normal inter-byte wait is shortened as
-necessary rather than extending past the supplied deadline. When the deadline
+The deadline limits both the initial wait and the time spent waiting for
+the remaining bytes of a terminal sequence. Kernel work and application
+callbacks can still delay the return. When the deadline
 has already been reached, the function returns immediately without removing
-an event from the input queue.
+an event from the input queue. If the deadline passes while processing Telnet
+commands, the next read continues the negotiation or retrieves the queued key.
 
 An absolute deadline is useful when other work must share a fixed interval.
 Unlike repeatedly passing relative timeouts, recomputing the remaining time
@@ -32,7 +33,8 @@ delay to every iteration.
 
 The function returns [`TRUE`](../constants/general.md#true) after filling
 `pInputEvent`. It returns [`FALSE`](../constants/general.md#false) if the
-deadline is reached first. A null `pInputEvent` or a `wMilliseconds` value of
+deadline is reached first or Unix standard input has ended and no buffered
+input remains. A null `pInputEvent` or a `wMilliseconds` value of
 1000 or greater also returns [`FALSE`](../constants/general.md#false) and sets
 [`od_control.od_error`](../control/runtime.md#od_error) to
 [`ERR_PARAMETER`](../constants/errors.md#err_parameter).

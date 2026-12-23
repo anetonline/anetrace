@@ -78,7 +78,7 @@ static int FossilTest(void)
    CHECK("FOSSFAIL.TXT", byte == 'A');
 
    CHECK("FOSSFAIL.TXT",
-      ODComSendBuffer(port, block, sizeof(block)) == kODRCSuccess);
+      ODComSendBuffer(port, block, sizeof(block), OD_NO_TIMEOUT) == kODRCSuccess);
    memset(received, 0, sizeof(received));
    CHECK("FOSSFAIL.TXT",
       ODComGetBuffer(port, received, sizeof(received), &count)
@@ -89,7 +89,7 @@ static int FossilTest(void)
    CHECK("FOSSFAIL.TXT",
       ODComDOS32DisableFossilBlockIO(port) == kODRCSuccess);
    CHECK("FOSSFAIL.TXT",
-      ODComSendBuffer(port, fallback, sizeof(fallback)) == kODRCSuccess);
+      ODComSendBuffer(port, fallback, sizeof(fallback), OD_NO_TIMEOUT) == kODRCSuccess);
    memset(received, 0, sizeof(received));
    CHECK("FOSSFAIL.TXT",
       ODComGetBuffer(port, received, sizeof(received), &count)

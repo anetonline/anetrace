@@ -1,6 +1,6 @@
 # `ODScrnGetText()`
 
-Copies a rectangle from the DOS local screen into a cell buffer.
+Copies a rectangle from the local console screen into a cell buffer.
 
 ## Synopsis
 

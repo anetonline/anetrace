@@ -53,6 +53,7 @@ static FILE *logfile_pointer;
 /* Private helper functions. */
 static BOOL ODCALL ODLogWriteStandardMsg(INT nLogfileMessage);
 static BOOL ODCALL ODLogClose(INT nReason);
+static BOOL ODCALL ODLogWriteEntry(const char *pszMessage);
 static BOOL ODVCALL ODLogFormatWorkString(const char *pszFormat, ...);
 BOOL ODCALL ODLogTimeRecordSucceeded(time_t nUnixTime,
    const struct tm *ptmTimeRecord);
@@ -106,7 +107,7 @@ static BOOL ODVCALL ODLogFormatWorkString(const char *pszFormat, ...)
  *
  *     Return: void
  */
-ODAPIDEF void ODCALL ODLogEnable(void)
+ODAPIDEF void ODCALLBACK ODLogEnable(void)
 {
    if(!ODSyncPublicCallAllowed()) return;
    /* At this time, this function simply maps to a call to od_log_open(). */
@@ -255,9 +256,6 @@ static BOOL ODCALL ODLogWriteStandardMsg(INT nLogfileMessage)
  */
 ODAPIDEF BOOL ODCALL od_log_write(const char *pszMessage)
 {
-   char *pszFormat;
-   time_t nUnixTime;
-   struct tm *ptmTimeRecord;
    int nWriteError;
 
    /* Verify that OpenDoors has been initialized. */
@@ -283,14 +281,32 @@ ODAPIDEF BOOL ODCALL od_log_write(const char *pszMessage)
       }
    }
 
+   if(!ODLogWriteEntry(pszMessage))
+   {
+      nWriteError = errno;
+      OD_API_EXIT();
+      errno = nWriteError;
+      return(FALSE);
+   }
+
+   OD_API_EXIT();
+   return(TRUE);
+}
+
+
+/* Append and flush on an open stream. ODLogClose also calls this while
+ * finalizing, after the public API has stopped accepting calls. */
+static BOOL ODCALL ODLogWriteEntry(const char *pszMessage)
+{
+   char *pszFormat;
+   time_t nUnixTime;
+   struct tm *ptmTimeRecord;
+
    /* Get the current system time. */
    nUnixTime=time(NULL);
    ptmTimeRecord = nUnixTime == (time_t)-1 ? NULL : localtime(&nUnixTime);
    if(!ODLogTimeRecordSucceeded(nUnixTime, ptmTimeRecord))
    {
-      nWriteError = errno;
-      OD_API_EXIT();
-      errno = nWriteError;
       return(FALSE);
    }
 
@@ -309,13 +325,9 @@ ODAPIDEF BOOL ODCALL od_log_write(const char *pszMessage)
       ptmTimeRecord->tm_min, ptmTimeRecord->tm_sec, pszMessage) < 0
       || fflush(logfile_pointer) == EOF)
    {
-      nWriteError = errno;
-      OD_API_EXIT();
-      errno = nWriteError;
       return(FALSE);
    }
 
-   OD_API_EXIT();
    return(TRUE);
 }
 
@@ -346,7 +358,7 @@ static BOOL ODCALL ODLogClose(INT nReason)
    {
       if(bPreOrExit)
       {
-         if(!od_log_write((char *)od_control.od_logfile_messages[13]))
+         if(!ODLogWriteEntry((char *)od_control.od_logfile_messages[13]))
          {
             bCloseSucceeded = FALSE;
             bHaveRuntimeError = TRUE;
@@ -355,7 +367,7 @@ static BOOL ODCALL ODLogClose(INT nReason)
       }
       else if(btExitReason<=5 && btExitReason>=1)
       {
-         if(!od_log_write(
+         if(!ODLogWriteEntry(
             (char *)od_control.od_logfile_messages[btExitReason-1]))
          {
             bCloseSucceeded = FALSE;
@@ -368,7 +380,7 @@ static BOOL ODCALL ODLogClose(INT nReason)
          if(ODLogFormatWorkString(
             (char *)od_control.od_logfile_messages[5], nReason))
          {
-            if(!od_log_write(szODWorkString))
+            if(!ODLogWriteEntry(szODWorkString))
             {
                bCloseSucceeded = FALSE;
                bHaveRuntimeError = TRUE;

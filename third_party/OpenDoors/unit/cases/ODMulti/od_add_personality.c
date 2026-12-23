@@ -1,11 +1,4 @@
 #define UT_CUSTOM_MOCK_ODSyncPublicCallAllowed
-#ifdef ODPLAT_WIN32
-static void ODPersonalityOpenDoors(BYTE operation) { (void)operation; }
-static void ODPersonalityOneRow(BYTE operation) { (void)operation; }
-static void ODPersonalityPCBoard(BYTE operation) { (void)operation; }
-static void ODPersonalityRemoteAccess(BYTE operation) { (void)operation; }
-static void ODPersonalityWildcat(BYTE operation) { (void)operation; }
-#endif
 static BOOL ut_public_call_allowed = TRUE;
 
 BOOL utm_ODSyncPublicCallAllowed(void)
@@ -41,11 +34,11 @@ static unsigned ut_upper_calls;
 #define UT_PERSONALITY_CALL
 #endif
 
-void ODCALL pdef_opendoors(BYTE operation) { (void)operation; }
-void ODCALL pdef_od_onerow(BYTE operation) { (void)operation; }
-void ODCALL pdef_ra(BYTE operation) { (void)operation; }
-void ODCALL pdef_wildcat(BYTE operation) { (void)operation; }
-void ODCALL pdef_pcboard(BYTE operation) { (void)operation; }
+void ODCALLBACK pdef_opendoors(BYTE operation) { (void)operation; }
+void ODCALLBACK pdef_od_onerow(BYTE operation) { (void)operation; }
+void ODCALLBACK pdef_ra(BYTE operation) { (void)operation; }
+void ODCALLBACK pdef_wildcat(BYTE operation) { (void)operation; }
+void ODCALLBACK pdef_pcboard(BYTE operation) { (void)operation; }
 
 char *utm_strncpy(char *destination, const char *source, size_t count)
 {

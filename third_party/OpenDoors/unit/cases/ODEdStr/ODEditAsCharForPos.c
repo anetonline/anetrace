@@ -17,7 +17,7 @@ int utm_tolower(int character)
    return(character);
 }
 
-static char convert_at(char format, char entered, INT position)
+static char convert_with(char format, char entered, INT position, WORD flags)
 {
    char format_string[4] = "MMM";
    char input_string[4] = "aa";
@@ -26,7 +26,12 @@ static char convert_at(char format, char entered, INT position)
    pszCurrentInput = input_string;
    anCurrentFormatOffset[position] = position;
    abCurrentFormatLiteral[position] = FALSE;
-   return utt_ODEditAsCharForPos(entered, position);
+   return utt_ODEditAsCharForPos(entered, position, flags);
+}
+
+static char convert_at(char format, char entered, INT position)
+{
+   return convert_with(format, entered, position, EDIT_FLAG_NORMAL);
 }
 
 static void returns_literal_and_unconverted_values(void)
@@ -35,7 +40,7 @@ static void returns_literal_and_unconverted_values(void)
    pszCurrentFormat = format;
    anCurrentFormatOffset[0] = 0;
    abCurrentFormatLiteral[0] = TRUE;
-   UT_ASSERT_EQ_INT('!', utt_ODEditAsCharForPos('x', 0));
+   UT_ASSERT_EQ_INT('!', utt_ODEditAsCharForPos('x', 0, EDIT_FLAG_UNRESTRICTED));
    UT_ASSERT_EQ_INT('x', convert_at('#', 'x', 0));
 }
 
@@ -68,7 +73,7 @@ static void applies_word_capitalization(void)
       anCurrentFormatOffset[1] = 1;
       abCurrentFormatLiteral[0] = TRUE;
       abCurrentFormatLiteral[1] = FALSE;
-      UT_ASSERT_EQ_INT('A', utt_ODEditAsCharForPos('a', 1));
+      UT_ASSERT_EQ_INT('A', utt_ODEditAsCharForPos('a', 1, EDIT_FLAG_NORMAL));
       abCurrentFormatLiteral[0] = FALSE;
    }
 
@@ -82,7 +87,7 @@ static void applies_word_capitalization(void)
       anCurrentFormatOffset[1] = 1;
       abCurrentFormatLiteral[0] = FALSE;
       abCurrentFormatLiteral[1] = FALSE;
-      UT_ASSERT_EQ_INT('A', utt_ODEditAsCharForPos('a', 1));
+      UT_ASSERT_EQ_INT('A', utt_ODEditAsCharForPos('a', 1, EDIT_FLAG_NORMAL));
    }
    UT_ASSERT_EQ_INT('a', convert_at('M', 'A', 1));
 }
@@ -95,7 +100,31 @@ static void preserves_high_bit_bytes_during_case_conversion(void)
       (unsigned char)convert_at('L', (char)0x80, 0));
 }
 
+static const BYTE ut_cp437_lower[] = {0x87,0x81,0x82,0x84,0x86,0x91,0x94,0xa4};
+static const BYTE ut_cp437_upper[] = {0x80,0x9a,0x90,0x8e,0x8f,0x92,0x99,0xa5};
+
+static void converts_latin_letters(void)
+{
+   unsigned i;
+   for(i = 0; i < sizeof(ut_cp437_lower); ++i)
+   {
+      UT_ASSERT_EQ_UINT(ut_cp437_upper[i],
+         (BYTE)convert_with('U', (char)ut_cp437_lower[i], 0, EDIT_FLAG_CP437));
+      UT_ASSERT_EQ_UINT(ut_cp437_lower[i],
+         (BYTE)convert_with('L', (char)ut_cp437_upper[i], 0, EDIT_FLAG_CP437));
+   }
+   UT_ASSERT_EQ_UINT(0x90, (BYTE)convert_with('M', (char)0x82, 0, EDIT_FLAG_CP437));
+   UT_ASSERT_EQ_UINT(0x82, (BYTE)convert_with('C', (char)0x90, 1, EDIT_FLAG_CP437));
+   UT_ASSERT_EQ_UINT(0xe1, (BYTE)convert_with('U', (char)0xe1, 0, EDIT_FLAG_CP437));
+   UT_ASSERT_EQ_UINT(0x82, (BYTE)convert_with('X', (char)0x82, 0, EDIT_FLAG_CP437));
+   UT_ASSERT_EQ_INT('A', convert_with('U', 'a', 0, EDIT_FLAG_CP437));
+   UT_ASSERT_EQ_INT('a', convert_with('U', 'a', 0, EDIT_FLAG_UNRESTRICTED));
+   UT_ASSERT_EQ_UINT(0x82, (BYTE)convert_with('U', (char)0x82, 0,
+      EDIT_FLAG_CP437 | EDIT_FLAG_UNRESTRICTED));
+}
+
 static const UTTestCase ut_cases[] = {
+   {"CP437 case", converts_latin_letters},
    {"literal and identity conversion", returns_literal_and_unconverted_values},
    {"simple case conversion", applies_simple_case_formats},
    {"high-bit byte", preserves_high_bit_bytes_during_case_conversion},

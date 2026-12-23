@@ -19,7 +19,7 @@ completed.
 A zero `bEightBit` records a seven-bit path; any nonzero value records an
 eight-bit path. The function may be called before or after
 [`od_init()`](od_init.md). A framing field in a DORINFO, CHAIN.TXT, or
-GAP-style DOOR.SYS file replaces a value set before initialization. Other
+GAP-style DOOR.SYS file replaces a value set before initialization. BBSDEV.DRP sets eight-bit mode. Other
 drop-file formats leave an explicitly selected value unchanged.
 
 Use this function when application configuration or terminal negotiation has

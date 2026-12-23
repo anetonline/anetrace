@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #define UT_CUSTOM_MOCK_ODTimerElapsed
 #define UT_CUSTOM_MOCK_ODTimerStart
 #define UT_CUSTOM_MOCK_memmove
@@ -33,6 +34,9 @@ static void reset_fixture(void)
    utm_memset(ut_keys, 0, sizeof(ut_keys));
    utm_memset(ut_elapsed, 0, sizeof(ut_elapsed));
    ut_key_count = 0;
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   ut_output_flushes = 0;
+#endif
    ut_key_index = 0;
    ut_elapsed_count = 0;
    ut_elapsed_index = 0;
@@ -54,6 +58,7 @@ void utm_ODTimerStart(tODTimer *timer, tODMilliSec duration)
 {
    UT_ASSERT_NOT_NULL(timer);
    UT_ASSERT_EQ_UINT(660, duration);
+   UT_FLUSHES(1);
    ut_mock_called(MOCK_TIMER_START);
 }
 

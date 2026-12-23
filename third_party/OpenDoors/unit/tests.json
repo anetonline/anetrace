@@ -2,9 +2,19 @@
   "version": 1,
   "source_native_flags": {},
   "tests": [
+    {"source":"src/ODDrop.c","function":"ODDropRemaining","case":"unit/cases/ODDrop/ODDropRemaining.c","platforms":["unix","windows","dos16","dos32"]},
+    {"source":"src/ODDrop.c","function":"ODDropRead","case":"unit/cases/ODDrop/ODDropRead.c","platforms":["unix","windows","dos16","dos32"]},
+    {"source":"src/ODDrop.c","function":"ODDropNumber","case":"unit/cases/ODDrop/ODDropNumber.c","platforms":["unix","windows","dos16","dos32"]},
+    {"source":"src/ODDrop.c","function":"ODDropText","case":"unit/cases/ODDrop/ODDropText.c","platforms":["unix","windows","dos16","dos32"]},
+    {"source":"src/ODDrop.c","function":"ODDropKey","case":"unit/cases/ODDrop/ODDropKey.c","platforms":["unix","windows","dos16","dos32"]},
+    {"source":"src/ODDrop.c","function":"ODDropConnection","case":"unit/cases/ODDrop/ODDropConnection.c","platforms":["unix","windows","dos16","dos32"]},
+    {"source":"src/ODDrop.c","function":"ODDropValidate","case":"unit/cases/ODDrop/ODDropValidate.c","platforms":["unix","windows","dos16","dos32"]},
+    {"source":"src/ODDrop.c","function":"ODDropApply","case":"unit/cases/ODDrop/ODDropApply.c","platforms":["unix","windows","dos16","dos32"]},
+    {"source":"src/ODDrop.c","function":"ODInitReadDoorDrop","case":"unit/cases/ODDrop/ODInitReadDoorDrop.c","platforms":["unix","windows","dos16","dos32"]},
     {"source":"src/ODBitmap.c","function":"ODBitmapOpenMode","case":"unit/cases/ODBitmap/ODBitmapOpenMode.c","platforms":["unix","windows"],"configurations":[{"name":"unix-local-display","platforms":["unix"],"defines":["OD_UNIX_LOCAL_DISPLAY=1"]},{"name":"windows-local-display","platforms":["windows"],"defines":["OD_WINDOWS_LOCAL_DISPLAY=1"]}]},
     {"source":"src/ODBitmap.c","function":"ODBitmapCopyFrame","case":"unit/cases/ODBitmap/ODBitmapCopyFrame.c","platforms":["unix","windows"],"configurations":[{"name":"unix-local-display","platforms":["unix"],"defines":["OD_UNIX_LOCAL_DISPLAY=1"]},{"name":"windows-local-display","platforms":["windows"],"defines":["OD_WINDOWS_LOCAL_DISPLAY=1"]}]},
     {"source":"src/ODBitmap.c","function":"ODBitmapTranslateEvent","case":"unit/cases/ODBitmap/ODBitmapTranslateEvent.c","platforms":["unix","windows"],"configurations":[{"name":"unix-local-display","platforms":["unix"],"defines":["OD_UNIX_LOCAL_DISPLAY=1"]},{"name":"windows-local-display","platforms":["windows"],"defines":["OD_WINDOWS_LOCAL_DISPLAY=1"]}]},
+    {"source":"src/ODBitmap.c","function":"ODBitmapServiceKernel","case":"unit/cases/ODBitmap/ODBitmapServiceKernel.c","platforms":["unix","windows"],"configurations":[{"name":"unix-local-display","platforms":["unix"],"defines":["OD_UNIX_LOCAL_DISPLAY=1"]},{"name":"windows-local-display","platforms":["windows"],"defines":["OD_WINDOWS_LOCAL_DISPLAY=1"]}]},
     {"source":"src/ODBitmap.c","function":"ODBitmapShutdown","case":"unit/cases/ODBitmap/ODBitmapShutdown.c","platforms":["unix","windows"],"configurations":[{"name":"unix-local-display","platforms":["unix"],"defines":["OD_UNIX_LOCAL_DISPLAY=1"]},{"name":"windows-local-display","platforms":["windows"],"defines":["OD_WINDOWS_LOCAL_DISPLAY=1"]}]},
     {"source":"src/ODBitmap.c","function":"od_local_bitmap_open","case":"unit/cases/ODBitmap/od_local_bitmap_open.c","platforms":["unix","windows","dos16","dos32"],"configurations":[{"name":"default"},{"name":"unix-local-display","platforms":["unix"],"defines":["OD_UNIX_LOCAL_DISPLAY=1"]},{"name":"windows-local-display","platforms":["windows"],"defines":["OD_WINDOWS_LOCAL_DISPLAY=1"]}]},
     {"source":"src/ODBitmap.c","function":"od_local_bitmap_present","case":"unit/cases/ODBitmap/od_local_bitmap_present.c","platforms":["unix","windows","dos16","dos32"],"configurations":[{"name":"default"},{"name":"unix-local-display","platforms":["unix"],"defines":["OD_UNIX_LOCAL_DISPLAY=1"]},{"name":"windows-local-display","platforms":["windows"],"defines":["OD_WINDOWS_LOCAL_DISPLAY=1"]}]},
@@ -214,6 +224,16 @@
     {"source":"src/ODCom.c","function":"ODComGetByte","case":"unit/cases/ODCom/ODComGetByte.c","platforms":["unix","windows","dos16","dos32"],"configurations":[{"name":"isolated-io","defines":["inp=UTInp","outp=UTOutp","_disable=UTDisable","_enable=UTEnable"],"dos_tsr_fixture":"tests/fossil_tsr.asm","turbo_tsr_fixture":"tests/fossil_tsr.asm","turbo_late_declarations":["int utm_UTInp(unsigned);","int utm_UTOutp(unsigned, unsigned);"]}]},
     {"source":"src/ODCom.c","function":"ODComGetBuffer","case":"unit/cases/ODCom/ODComGetBuffer.c","platforms":["unix","windows","dos16","dos32"],"configurations":[{"name":"isolated-io","defines":["_disable=UTDisable","_enable=UTEnable"],"dos_tsr_fixture":"tests/fossil_tsr.asm","turbo_tsr_fixture":"tests/fossil_tsr.asm"}]},
     {"source":"src/ODCom.c","function":"ODComSendBuffer","case":"unit/cases/ODCom/ODComSendBuffer.c","platforms":["unix","windows","dos16","dos32"],"configurations":[{"name":"isolated-io","defines":["inp=UTInp","outp=UTOutp","_disable=UTDisable","_enable=UTEnable"],"dos_tsr_fixture":"tests/fossil_tsr.asm","turbo_tsr_fixture":"tests/fossil_tsr.asm","turbo_late_declarations":["int utm_UTInp(unsigned);","int utm_UTOutp(unsigned, unsigned);"]}]},
+    {"source":"src/ODCom.c","function":"ODComSendSome","case":"unit/cases/ODCom/ODComSendSome.c","platforms":["unix","windows","dos16","dos32"],"configurations":[{"name":"isolated-io","defines":["inp=UTInp","outp=UTOutp","_disable=UTDisable","_enable=UTEnable"],"dos_tsr_fixture":"tests/fossil_tsr.asm","turbo_tsr_fixture":"tests/fossil_tsr.asm","turbo_late_declarations":["int utm_UTInp(unsigned);","int utm_UTOutp(unsigned, unsigned);"]}]},
+    {"source":"src/ODCom.c","function":"od_set_telnet_binary_fallback","case":"unit/cases/ODCom/od_set_telnet_binary_fallback.c","platforms":["unix","windows"],"configurations":[{"name":"socket","platforms":["unix"],"undefines":["_POSIX_C_SOURCE"],"defines":["_DARWIN_C_SOURCE=1"]},{"name":"winsock","platforms":["windows"]}]},
+    {"source":"src/ODCom.c","function":"od_get_telnet_binary","case":"unit/cases/ODCom/od_get_telnet_binary.c","platforms":["unix","windows"],"configurations":[{"name":"socket","platforms":["unix"],"undefines":["_POSIX_C_SOURCE"],"defines":["_DARWIN_C_SOURCE=1"]},{"name":"winsock","platforms":["windows"]}]},
+    {"source":"src/ODCom.c","function":"ODComParseTelnetBinary","case":"unit/cases/ODCom/ODComParseTelnetBinary.c","platforms":["unix","windows"],"configurations":[{"name":"socket","platforms":["unix"],"undefines":["_POSIX_C_SOURCE"],"defines":["_DARWIN_C_SOURCE=1"]},{"name":"winsock","platforms":["windows"]}]},
+    {"source":"src/ODCom.c","function":"ODComTelnetStatus","case":"unit/cases/ODCom/ODComTelnetStatus.c","platforms":["unix","windows"],"configurations":[{"name":"socket","platforms":["unix"],"undefines":["_POSIX_C_SOURCE"],"defines":["_DARWIN_C_SOURCE=1"]},{"name":"winsock","platforms":["windows"]}]},
+    {"source":"src/ODCom.c","function":"ODComFlushTelnet","case":"unit/cases/ODCom/ODComFlushTelnet.c","platforms":["unix","windows"],"configurations":[{"name":"socket","platforms":["unix"],"undefines":["_POSIX_C_SOURCE"],"defines":["_DARWIN_C_SOURCE=1"]},{"name":"winsock","platforms":["windows"]}]},
+    {"source":"src/ODCom.c","function":"ODComSendSocket","case":"unit/cases/ODCom/ODComSendSocket.c","platforms":["unix","windows"],"configurations":[{"name":"socket","platforms":["unix"],"undefines":["_POSIX_C_SOURCE"],"defines":["_DARWIN_C_SOURCE=1"]},{"name":"winsock","platforms":["windows"]}]},
+    {"source":"src/ODCore.c","function":"ODCoreAppendDrawing","case":"unit/cases/ODCore/ODCoreAppendDrawing.c","platforms":["unix","windows"]},
+    {"source":"src/ODCore.c","function":"ODCoreFlushOutput","case":"unit/cases/ODCore/ODCoreFlushOutput.c","platforms":["unix","windows"]},
+    {"source":"src/ODCore.c","function":"od_send","case":"unit/cases/ODCore/od_send.c","platforms":["unix","windows","dos16","dos32"]},
     {"source":"src/ODInEx2.c","function":"ODAPISleep","case":"unit/cases/ODInEx2/ODAPISleep.c","platforms":["windows"]},
     {"source":"src/ODInEx2.c","function":"ODDiagnosticMessage","case":"unit/cases/ODInEx2/ODDiagnosticMessage.c","platforms":["windows"],"configurations":[{"name":"diagnostics","defines":["OD_DIAGNOSTICS=1"]}]},
     {"source":"src/ODInEx2.c","function":"ODInExDisableDTR","case":"unit/cases/ODInEx2/ODInExDisableDTR.c","platforms":["windows"],"configurations":[{"name":"release"},{"name":"diagnostics","defines":["OD_DIAGNOSTICS=1"]}]},
@@ -484,11 +504,16 @@
     {"source":"src/ODScrn.c","function":"ODScrnPublish","case":"unit/cases/ODScrn/ODScrnPublish.c","platforms":["unix","windows"],"configurations":[{"name":"default","platforms":["windows"]},{"name":"local-display","platforms":["unix"],"defines":["OD_UNIX_LOCAL_DISPLAY=1"]}]},
     {"source":"src/ODScrn.c","function":"ODScrnWindowProc","case":"unit/cases/ODScrn/ODScrnWindowProc.c","platforms":["windows"]},
     {"source":"src/ODScrn.c","function":"ODScrnInitialize","case":"unit/cases/ODScrn/ODScrnInitialize.c","platforms":["unix","windows","dos16","dos32"],"configurations":[{"name":"default","platforms":["windows","dos16","dos32"]},{"name":"unix","platforms":["unix"],"provided_variables":["od_control"]},{"name":"local-display","platforms":["unix"],"defines":["OD_UNIX_LOCAL_DISPLAY=1"],"provided_variables":["od_control"]}]},
+    {"source":"src/ODKrnl.c","function":"od_notify_hangup","case":"unit/cases/ODKrnl/od_notify_hangup.c","platforms":["unix"]},
+    {"source":"src/ODKrnl.c","function":"ODKrnlHangupPending","case":"unit/cases/ODKrnl/ODKrnlHangupPending.c","platforms":["unix"]},
+    {"source":"src/ODKrnl.c","function":"ODKrnlRestoreHangup","case":"unit/cases/ODKrnl/ODKrnlRestoreHangup.c","platforms":["unix"]},
     {"source":"src/ODKrnl.c","function":"ODKrnlInitialize","case":"unit/cases/ODKrnl/ODKrnlInitialize.c","platforms":["unix","windows","dos16","dos32"]},
     {"source":"src/ODKrnl.c","function":"ODKrnlDeliverTimeMessage","case":"unit/cases/ODKrnl/ODKrnlDeliverTimeMessage.c","platforms":["unix","windows","dos16","dos32"]},
     {"source":"src/ODKrnl.c","function":"ODKrnlForceOpenDoorsShutdown","case":"unit/cases/ODKrnl/ODKrnlForceOpenDoorsShutdown.c","platforms":["unix","windows","dos16","dos32"]},
     {"source":"src/ODKrnl.c","function":"ODKrnlDispatchPending","case":"unit/cases/ODKrnl/ODKrnlDispatchPending.c","platforms":["unix","windows","dos16","dos32"]},
     {"source":"src/ODKrnl.c","function":"ODKrnlTimeUpdate","case":"unit/cases/ODKrnl/ODKrnlTimeUpdate.c","platforms":["unix","windows","dos16","dos32"]},
+    {"source":"src/ODKrnl.c","function":"od_enable_unsolicited_output","case":"unit/cases/ODKrnl/od_enable_unsolicited_output.c","platforms":["unix","windows","dos16","dos32"]},
+    {"source":"src/ODKrnl.c","function":"od_reset_inactivity","case":"unit/cases/ODKrnl/od_reset_inactivity.c","platforms":["unix","windows","dos16","dos32"]},
     {"source":"src/ODKrnl.c","function":"od_chat","case":"unit/cases/ODKrnl/od_chat.c","platforms":["unix","windows","dos16","dos32"]},
     {"source":"src/ODKrnl.c","function":"ODKrnlChatMode","case":"unit/cases/ODKrnl/ODKrnlChatMode.c","platforms":["unix","windows","dos16","dos32"]},
     {"source":"src/ODKrnl.c","function":"ODKrnlChatCleanup","case":"unit/cases/ODKrnl/ODKrnlChatCleanup.c","platforms":["unix","windows","dos16","dos32"]},
@@ -504,6 +529,7 @@
     {"source":"src/ODKrnl.c","function":"ODKrnlRequestLockout","case":"unit/cases/ODKrnl/ODKrnlRequestLockout.c","platforms":["unix","windows","dos16","dos32"]},
     {"source":"src/ODKrnl.c","function":"ODKrnlRequestExit","case":"unit/cases/ODKrnl/ODKrnlRequestExit.c","platforms":["unix","windows","dos16","dos32"]},
     {"source":"src/ODKrnl.c","function":"ODKrnlRequestShutdown","case":"unit/cases/ODKrnl/ODKrnlRequestShutdown.c","platforms":["windows"]},
+    {"source":"src/ODKrnl.c","function":"ODKrnlAdjustedTime","case":"unit/cases/ODKrnl/ODKrnlAdjustedTime.c","platforms":["windows"]},
     {"source":"src/ODKrnl.c","function":"ODKrnlQueueUIChange","case":"unit/cases/ODKrnl/ODKrnlQueueUIChange.c","platforms":["windows"]},
     {"source":"src/ODKrnl.c","function":"ODKrnlRefreshUIState","case":"unit/cases/ODKrnl/ODKrnlRefreshUIState.c","platforms":["windows"]},
     {"source":"src/ODKrnl.c","function":"ODKrnlGetUIState","case":"unit/cases/ODKrnl/ODKrnlGetUIState.c","platforms":["windows"]},
@@ -714,12 +740,6 @@
         "name": "default",
         "turbo_late_defines": ["atol=utm_atoi"]
       }]
-    },
-    {
-      "source": "src/ODCmdLn.c",
-      "function": "ODParseOpenHandle",
-      "case": "unit/cases/ODCmdLn/ODParseOpenHandle.c",
-      "platforms": ["unix", "windows"]
     },
     {
       "source": "src/ODEmu.c",
@@ -974,6 +994,8 @@
       "case": "unit/cases/ODCom/ODComOpenFromExistingHandle.c",
       "platforms": ["unix", "windows", "dos16", "dos32"]
     },
+    {"source":"src/ODCom.c","function":"ODStdioEOF","case":"unit/cases/ODCom/ODStdioEOF.c","platforms":["unix"]},
+    {"source":"src/ODGetIn.c","function":"ODInputExhausted","case":"unit/cases/ODGetIn/ODInputExhausted.c","platforms":["unix"]},
     {
       "source": "src/ODCom.c",
       "function": "ODComCarrier",
@@ -1031,6 +1053,42 @@
     },
     {
       "source": "src/ODCom.c",
+      "function": "od_cp437_to_unicode",
+      "case": "unit/cases/ODCom/od_cp437_to_unicode.c",
+      "platforms": ["unix", "windows", "dos16", "dos32"]
+    },
+    {
+      "source": "src/ODCom.c",
+      "function": "od_unicode_to_cp437",
+      "case": "unit/cases/ODCom/od_unicode_to_cp437.c",
+      "platforms": ["unix", "windows", "dos16", "dos32"]
+    },
+    {
+      "source": "src/ODCom.c",
+      "function": "ODDecodeUTF8",
+      "case": "unit/cases/ODCom/ODDecodeUTF8.c",
+      "platforms": ["unix", "windows", "dos16", "dos32"]
+    },
+    {
+      "source": "src/ODCom.c",
+      "function": "od_utf8_to_cp437",
+      "case": "unit/cases/ODCom/od_utf8_to_cp437.c",
+      "platforms": ["unix", "windows", "dos16", "dos32"]
+    },
+    {
+      "source": "src/ODCom.c",
+      "function": "ODEncodeCP437",
+      "case": "unit/cases/ODCom/ODEncodeCP437.c",
+      "platforms": ["unix", "windows", "dos16", "dos32"]
+    },
+    {
+      "source": "src/ODCom.c",
+      "function": "od_cp437_to_utf8",
+      "case": "unit/cases/ODCom/od_cp437_to_utf8.c",
+      "platforms": ["unix", "windows", "dos16", "dos32"]
+    },
+    {
+      "source": "src/ODCom.c",
       "function": "ODComCP437ToUnicodeLen",
       "case": "unit/cases/ODCom/ODComCP437ToUnicodeLen.c",
       "platforms": ["unix", "windows", "dos16", "dos32"]
@@ -1075,6 +1133,12 @@
       "source": "src/ODUtil.c",
       "function": "ODStringCopy",
       "case": "unit/cases/ODUtil/ODStringCopy.c",
+      "platforms": ["unix", "windows", "dos16", "dos32"]
+    },
+    {
+      "source": "src/ODUtil.c",
+      "function": "ODParseOpenHandle",
+      "case": "unit/cases/ODUtil/ODParseOpenHandle.c",
       "platforms": ["unix", "windows", "dos16", "dos32"]
     },
     {
@@ -1205,6 +1269,12 @@
     },
     {
       "source": "src/ODGetIn.c",
+      "function": "ODGetInputReset",
+      "case": "unit/cases/ODGetIn/ODGetInputReset.c",
+      "platforms": ["unix", "windows", "dos16", "dos32"]
+    },
+    {
+      "source": "src/ODGetIn.c",
       "function": "ODGetInputWait",
       "case": "unit/cases/ODGetIn/ODGetInputWait.c",
       "platforms": ["unix", "windows", "dos16", "dos32"]
@@ -1219,6 +1289,24 @@
       "source": "src/ODGetIn.c",
       "function": "ODGetInputWaitUntil",
       "case": "unit/cases/ODGetIn/ODGetInputWaitUntil.c",
+      "platforms": ["unix", "windows", "dos16", "dos32"]
+    },
+    {
+      "source": "src/ODGetIn.c",
+      "function": "od_set_input_utf8",
+      "case": "unit/cases/ODGetIn/od_set_input_utf8.c",
+      "platforms": ["unix", "windows", "dos16", "dos32"]
+    },
+    {
+      "source": "src/ODGetIn.c",
+      "function": "ODGetInputBuffered",
+      "case": "unit/cases/ODGetIn/ODGetInputBuffered.c",
+      "platforms": ["unix", "windows", "dos16", "dos32"]
+    },
+    {
+      "source": "src/ODGetIn.c",
+      "function": "ODReadInput",
+      "case": "unit/cases/ODGetIn/ODReadInput.c",
       "platforms": ["unix", "windows", "dos16", "dos32"]
     },
     {
@@ -1591,6 +1679,12 @@
       "source": "src/ODLog.c",
       "function": "od_log_write",
       "case": "unit/cases/ODLog/od_log_write.c",
+      "platforms": ["unix", "windows", "dos16", "dos32"]
+    },
+    {
+      "source": "src/ODLog.c",
+      "function": "ODLogWriteEntry",
+      "case": "unit/cases/ODLog/ODLogWriteEntry.c",
       "platforms": ["unix", "windows", "dos16", "dos32"]
     },
     {
@@ -2245,31 +2339,6 @@
       "source": "src/ODMulti.c", "function": "ODMultiResolvePersonality",
       "case": "unit/cases/ODMulti/ODMultiResolvePersonality.c",
       "platforms": ["unix", "windows", "dos16", "dos32"]
-    },
-    {
-      "source": "src/ODMulti.c", "function": "ODPersonalityOpenDoors",
-      "case": "unit/cases/ODMulti/ODPersonalityOpenDoors.c",
-      "platforms": ["windows"]
-    },
-    {
-      "source": "src/ODMulti.c", "function": "ODPersonalityOneRow",
-      "case": "unit/cases/ODMulti/ODPersonalityOneRow.c",
-      "platforms": ["windows"]
-    },
-    {
-      "source": "src/ODMulti.c", "function": "ODPersonalityPCBoard",
-      "case": "unit/cases/ODMulti/ODPersonalityPCBoard.c",
-      "platforms": ["windows"]
-    },
-    {
-      "source": "src/ODMulti.c", "function": "ODPersonalityRemoteAccess",
-      "case": "unit/cases/ODMulti/ODPersonalityRemoteAccess.c",
-      "platforms": ["windows"]
-    },
-    {
-      "source": "src/ODMulti.c", "function": "ODPersonalityWildcat",
-      "case": "unit/cases/ODMulti/ODPersonalityWildcat.c",
-      "platforms": ["windows"]
     },
     {
       "source": "src/ODPlat.c", "function": "ODPlatGetWindowsSubsystem",

@@ -55,9 +55,10 @@ The manner in which `pszCommandLine` is interpreted is platform dependent:
   use [`od_spawnvpe()`](od_spawnvpe.md) when starting a conventional child from
   an array of raw argument values. The simple program-name split does not
   recognize a quoted program path containing spaces.
-- On Unix-like targets, the complete string is passed to `system()`. OpenDoors
-  temporarily blocks `SIGALRM`, the signal used by its kernel timer, while
-  `system()` is running and then restores the caller's complete signal mask.
+- On Unix-like targets, OpenDoors passes the complete string to `system()`
+  without changing the caller's signal mask. The cooperative kernel does
+  not use `SIGALRM`, so OpenDoors leaves that signal under the caller's
+  control while the command runs.
 
 DOS and Windows return [`FALSE`](../constants/general.md#false) only when the
 spawn runtime returns `-1`. On Unix-like targets, OpenDoors decodes the wait
@@ -69,11 +70,6 @@ distinguished from that condition. Other child exit statuses report
 [`TRUE`](../constants/general.md#true), consistently with the DOS and Windows
 launch-success result. The function does not assign an
 [`ERR_*`](../constants/errors.md) value of its own.
-
-On Unix-like targets, failure to block `SIGALRM` prevents the command from
-being launched and returns [`FALSE`](../constants/general.md#false). Failure to
-restore the caller's signal mask after the command returns also produces a
-[`FALSE`](../constants/general.md#false) result.
 
 ## Examples
 

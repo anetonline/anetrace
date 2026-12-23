@@ -77,7 +77,7 @@ static void ODRADisplayTime(void);
  *
  *     Return: void
  */
-ODAPIDEF void ODCALL pdef_ra(BYTE btOperation)
+ODAPIDEF void ODCALLBACK pdef_ra(BYTE btOperation)
 {
 #if defined(ODPLAT_DOS) || defined(ODPLAT_DOS32) || defined(ODPLAT_WIN32)
    static char abtGreyBlock[2] = {' ', 0x70};
@@ -317,7 +317,9 @@ ODAPIDEF void ODCALL pdef_ra(BYTE btOperation)
                || btInfoType == RA2EXITINFO)
             {
                ODScrnSetCursorPos(18, 25);
-               ODScrnPrintf("%u.00", (unsigned int)od_control.user_net_credit);
+               /* Ten columns precede Handle. Keep all digits on DOS too. */
+               ODScrnPrintf(od_control.user_net_credit > 9999999UL ? "%lu" : "%lu.00",
+                  (unsigned long)od_control.user_net_credit);
             }
             if(btInfoType == CHAINTXT || btInfoType == RA1EXITINFO
                || btInfoType == RA2EXITINFO || btInfoType == DOORSYS_WILDCAT)

@@ -116,32 +116,65 @@ static void purges_win32_and_reports_failure(void)
 #endif
 
 #ifdef INCLUDE_DOOR32_COM
-static void rejects_door32(void)
+static void clears_door32(void)
 {
    reset_clear();
    ut_port.Method = kComMethodDoor32;
+#ifdef UT_CLEAR_OUTBOUND
    UT_ASSERT_EQ_INT(kODRCUnsupported,
       UT_CALL(ODPTR2HANDLE(&ut_port, tPortInfo)));
+#else
+   prepare_drain();
+   UT_ASSERT_EQ_INT(kODRCSuccess, UT_CALL(ODPTR2HANDLE(&ut_port, tPortInfo)));
+   UT_ASSERT_EQ_UINT(1025, ut_reads);
+#endif
 }
 #endif
 
 #ifdef INCLUDE_SOCKET_COM
-static void rejects_sockets(void)
+static void clears_sockets(void)
 {
    reset_clear();
    ut_port.Method = kComMethodSocket;
+#ifdef UT_CLEAR_OUTBOUND
    UT_ASSERT_EQ_INT(kODRCUnsupported,
       UT_CALL(ODPTR2HANDLE(&ut_port, tPortInfo)));
+#else
+   prepare_drain();
+   UT_ASSERT_EQ_INT(kODRCSuccess, UT_CALL(ODPTR2HANDLE(&ut_port, tPortInfo)));
+   UT_ASSERT_EQ_UINT(1026, ut_reads);
+   UT_ASSERT_EQ_UINT(2, ut_probes);
+   UT_ASSERT_EQ_UINT(100, ODMaxMSToWait);
+
+   prepare_drain();
+   ut_expire = 3;
+   UT_ASSERT_EQ_INT(kODRCTimeout, UT_CALL(ODPTR2HANDLE(&ut_port, tPortInfo)));
+   UT_ASSERT_EQ_UINT(3, ut_reads);
+   UT_ASSERT_EQ_UINT(100, ODMaxMSToWait);
+
+   prepare_drain();
+   ut_end = kODRCGeneralFailure;
+   ut_available = 0;
+   UT_ASSERT_EQ_INT(kODRCGeneralFailure, UT_CALL(ODPTR2HANDLE(&ut_port, tPortInfo)));
+   UT_ASSERT_EQ_UINT(1, ut_reads);
+   UT_ASSERT_EQ_UINT(100, ODMaxMSToWait);
+#endif
 }
 #endif
 
 #ifdef INCLUDE_STDIO_COM
-static void rejects_stdio(void)
+static void clears_stdio(void)
 {
    reset_clear();
    ut_port.Method = kComMethodStdIO;
+#ifdef UT_CLEAR_OUTBOUND
    UT_ASSERT_EQ_INT(kODRCUnsupported,
       UT_CALL(ODPTR2HANDLE(&ut_port, tPortInfo)));
+#else
+   prepare_drain();
+   UT_ASSERT_EQ_INT(kODRCSuccess, UT_CALL(ODPTR2HANDLE(&ut_port, tPortInfo)));
+   UT_ASSERT_EQ_UINT(1025, ut_reads);
+#endif
 }
 #endif
 
@@ -164,13 +197,13 @@ static const UTTestCase ut_cases[] = {
    {"Win32", purges_win32_and_reports_failure},
 #endif
 #ifdef INCLUDE_DOOR32_COM
-   {"Door32", rejects_door32},
+   {"Door32", clears_door32},
 #endif
 #ifdef INCLUDE_SOCKET_COM
-   {"socket", rejects_sockets},
+   {"socket", clears_sockets},
 #endif
 #ifdef INCLUDE_STDIO_COM
-   {"stdio", rejects_stdio},
+   {"stdio", clears_stdio},
 #endif
    {"unknown", accepts_an_unknown_method_without_an_operation}
 };

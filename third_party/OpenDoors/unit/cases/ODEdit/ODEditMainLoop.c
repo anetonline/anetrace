@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #define UT_CUSTOM_MOCK_od_get_input
 #define UT_CUSTOM_MOCK_ODEditUpdateCursorPos
 #define UT_CUSTOM_MOCK_ODEditGotoPreviousLine
@@ -187,6 +188,7 @@ static tODEditMenuResult ut_menu_callback(void *unused)
 #endif
 {
    UT_ASSERT_NULL(unused);
+   UT_FLUSHED();
    ++ut_menu_calls;
    return(ut_menu_result);
 }
@@ -535,7 +537,30 @@ static void handles_printable_and_ignored_characters(void)
    UT_ASSERT_EQ_INT(ERR_MEMORY, od_control.od_error);
 }
 
+static void accepts_high_bytes(void)
+{
+   tEditInstance instance;
+   tODEditOptions options;
+   unsigned b;
+
+   for(b = 127; b <= 255; ++b)
+   {
+      reset_loop(&instance, &options);
+      options.dwEditFlags = EFLAG_CP437;
+      add_event(EVENT_CHARACTER, (char)b);
+      utt_ODEditMainLoop(&instance);
+      UT_ASSERT_EQ_UINT(1, ut_enter_calls);
+      UT_ASSERT_EQ_UINT(b, (BYTE)ut_entered_text[0]);
+   }
+   reset_loop(&instance, &options);
+   options.dwEditFlags = EFLAG_CP437;
+   add_event(EVENT_CHARACTER, 1);
+   utt_ODEditMainLoop(&instance);
+   UT_ASSERT_EQ_UINT(0, ut_enter_calls);
+}
+
 static const UTTestCase ut_cases[] = {
+   {"multiline CP437", accepts_high_bytes},
    {"input end", exits_successfully_when_input_ends},
    {"vertical and left", handles_vertical_and_left_navigation_boundaries},
    {"right", handles_right_navigation_in_both_wrap_modes},

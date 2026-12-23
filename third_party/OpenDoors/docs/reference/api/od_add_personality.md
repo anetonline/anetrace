@@ -23,9 +23,9 @@ initialize OpenDoors.
 `pszName` points to the name by which the personality will be selected. Names
 are case-insensitive. OpenDoors copies, converts to upper case, and retains the
 first 32 characters; the caller may therefore release or reuse the source
-string after this function returns. The name can subsequently be supplied to
-[`od_set_personality()`](od_set_personality.md), the `Personality`
-configuration-file keyword, or the `-PERSONALITY` command-line option.
+string after this function returns. Select the name with
+[`od_set_personality()`](od_set_personality.md) or the `Personality`
+configuration-file keyword.
 
 `btOutputTop` and `btOutputBottom` specify the one-based first and last local
 screen rows assigned to ordinary door output while the personality is active.
@@ -40,7 +40,8 @@ The current interface does not validate a null name, a null callback, or the
 order and range of the output rows. Supplying any of them incorrectly results
 in undefined behavior or an unusable local display.
 
-This function is supported by DOS, DOS32, and Windows console builds. Other builds
+DOS, DOS32 and Windows console builds support registration. Expanded Windows
+consoles skip personality selection even if registration succeeded. Other builds
 return [`FALSE`](../constants/general.md#false) and set
 [`od_control.od_error`](../control/runtime.md#od_error) to
 [`ERR_UNSUPPORTED`](../constants/errors.md#err_unsupported).

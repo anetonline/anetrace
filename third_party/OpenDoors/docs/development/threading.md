@@ -8,8 +8,20 @@ should use the public rules in
 
 The public API has one process-wide [`od_control`](../reference/control/index.md)
 object and one active door session. OpenDoors does not serialize application
-access or impose thread affinity. An application using multiple threads must
-serialize every public function, public global, and returned public pointer.
+access or track an owning thread. An application using multiple threads must
+serialize ordinary calls and access to public globals and returned pointers.
+Unix [`od_notify_hangup()`](../reference/api/od_notify_hangup.md) is the sole
+signal-safe exception. It sets a lock-free atomic flag without touching the
+session. The kernel reads the flag during standard I/O carrier checks.
+
+The default Unix implementation uses `sigprocmask` at initialization and,
+if it introduced the block, at shutdown on the calling thread. A signal
+delivered elsewhere will escape the pending-signal check. Threaded hosts
+should set [`DIS_SIGHUP`](../reference/constants/session.md#dis_sighup)
+before initialization and [manage delivery](../reference/api/od_notify_hangup.md#threaded-applications).
+This switch only affects `SIGHUP`. The temporary `SIGPIPE` mask around writes
+is independent.
+
 The implementation must retain the `tODControl` layout and established calling
 conventions, including support for legacy Win32 and 16-bit DOS targets.
 
@@ -20,7 +32,7 @@ communications, detects carrier loss, interprets input, updates time and
 status, runs chat mode, mutates terminal state, invokes callbacks, and
 performs initialization and shutdown.
 
-Windows retains one library UI thread. It owns the top-level window, screen
+Windows GUI applications use one OpenDoors frame thread. It owns the top-level window, screen
 child, and their message queue; converts operator commands to pending
 application operations; and paints published screen generations. Startup and
 shutdown use events and a cooperative message-loop stop followed by a join.
@@ -48,7 +60,7 @@ The input queue mutex protects its indices, event storage, last-activity time,
 and last list-control key. Its semaphore counts available events.
 Communications serialization remains inside the communications module.
 
-## Owner dispatch and callbacks
+## UI dispatch and callbacks
 
 Frame requests are nodes in an ordered linked FIFO: chat, keyboard,
 sysop-next, inactivity, time-limit, lockout, or shutdown. Dispatch detaches the

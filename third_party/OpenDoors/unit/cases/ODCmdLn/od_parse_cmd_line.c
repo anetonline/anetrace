@@ -17,6 +17,8 @@
 #define UT_CUSTOM_MOCK_strcasecmp
 #define UT_CUSTOM_MOCK_stricmp
 #define UT_CUSTOM_MOCK_strlen
+#define UT_CUSTOM_MOCK_strcpy
+char *utm_strcpy(char *dest, const char *src);
 #define UT_CUSTOM_MOCK_strncasecmp
 #define UT_CUSTOM_MOCK_strnicmp
 #define UT_CUSTOM_MOCK_strncpy
@@ -96,6 +98,9 @@ static tCommandLineParameter ut_parameter(const char *argument)
       {"SECURITY", kParamSecurity}, {"LOCATION", kParamLocation},
       {"GRAPHICS", kParamGraphics}, {"BBSNAME", kParamBBSName},
       {"HANDLE", kParamPortHandle}, {"SOCKET", kParamSocketDescriptor},
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+      {"TELNETBINARY", kParamTelnetBinary},
+#endif
       {"SILENT", kParamSilentMode}, {"CP437UTF8", kParamCP436UTF8}
    };
    unsigned index;
@@ -250,16 +255,41 @@ int WINAPI utm_MessageBoxA(HWND window, LPCSTR text, LPCSTR title, UINT type)
 int utm_sprintf(char *destination, const char *format, ...)
 {
    (void)format;
-   strcpy(destination, "Command Line Options");
+   utm_strcpy(destination, "Command Line Options");
    return (int)utm_strlen(destination);
 }
+#endif
 size_t utm_strlen(const char *text)
 {
    size_t length = 0;
    while(text[length] != '\0') ++length;
    return length;
 }
-#endif
+#define UT_CUSTOM_MOCK_ODStringHasTail
+#define UT_CUSTOM_MOCK_malloc
+#define UT_CUSTOM_MOCK_free
+#define UT_CUSTOM_MOCK_ODInitError
+static char ut_path[96];
+static BOOL ut_no_mem;
+BOOL utm_ODStringHasTail(char *s, char *tail)
+{
+   size_t n = utm_strlen(s);
+   UT_ASSERT(strcmp(tail, ".ini") == 0);
+   return n >= 4 && ut_casecmp(s + n - 4, tail, 4) == 0;
+}
+void *utm_malloc(size_t size)
+{
+   UT_ASSERT(size <= sizeof(ut_path));
+   return ut_no_mem ? NULL : ut_path;
+}
+void utm_free(void *p) { UT_ASSERT_EQ_PTR(ut_path, p); }
+char *utm_strcpy(char *dest, const char *src)
+{
+   char *p = dest;
+   while((*p++ = *src++) != 0) {}
+   return dest;
+}
+void utm_ODInitError(char *text) { UT_ASSERT(ut_no_mem); }
 
 static void UT_CALLBACK ut_help_callback(void)
 {
@@ -276,8 +306,8 @@ static BOOL UT_CALLBACK ut_flag_callback(const char *keyword)
 static void UT_CALLBACK ut_command_callback(char *keyword, char *options)
 {
    ++ut_handler_count;
-   strcpy(ut_handler_keyword, keyword);
-   strcpy(ut_handler_options, options);
+   utm_strcpy(ut_handler_keyword, keyword);
+   utm_strcpy(ut_handler_options, options);
 }
 
 static void reset_fixture(void)
@@ -378,6 +408,25 @@ static void covers_port_graphics_handle_and_socket_alternatives(void)
    UT_ASSERT_EQ_UINT(456, od_control.od_open_handle);
 }
 
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+#define UT_CUSTOM_MOCK_ODComParseTelnetBinary
+int utm_ODComParseTelnetBinary(const char *mode)
+{
+   return mode[0] == 'R' ? 1 : -1;
+}
+
+static void sets_telnet_fallback_only_for_valid_values(void)
+{
+   char *arguments[] = {"door", "-TELNETBINARY", "RX", "-TELNETBINARY", "bad"};
+   reset_fixture();
+   nODTelnetBinary = -1;
+   invoke_parser(5, arguments);
+   UT_ASSERT_EQ_INT(1, nODTelnetBinary);
+   UT_ASSERT_EQ_INT(ERR_PARAMETER, od_control.od_error);
+   UT_ASSERT(!od_control.od_use_socket);
+}
+#endif
+
 static void dispatches_unknown_options_to_callbacks(void)
 {
    char *arguments[] = {"door", "-UNKNOWN", "value"};
@@ -417,7 +466,7 @@ static void help_callback_and_builtin_help_exit(void)
 
    reset_fixture();
    od_control.od_cmd_line_help = "custom help";
-   strcpy(od_control.od_prog_name, "Door");
+   utm_strcpy(od_control.od_prog_name, "Door");
    if(setjmp(ut_exit_target) == 0) invoke_parser(2, arguments);
 #ifdef ODPLAT_WIN32
    UT_ASSERT_EQ_UINT(1, ut_message_count);
@@ -452,10 +501,36 @@ static void rejects_a_terminal_session(void)
    UT_ASSERT_EQ_INT(FALSE, bParsedCmdLine);
 }
 
+static void long_ini_path(void)
+{
+   char *args[] = { "door", "-DROPFILE",
+      "/one/two/three/four/five/six/seven/eight/nine/ten/eleven/node7.INI" };
+   reset_fixture();
+   invoke_parser(3, args);
+   UT_ASSERT_EQ_INT(0, od_control.info_path[0]);
+   UT_ASSERT(strcmp(args[2], pszDoorDropPath) == 0);
+   args[2] = "/short.ini";
+   invoke_parser(3, args);
+   UT_ASSERT_NULL(pszDoorDropPath);
+   UT_ASSERT(strcmp(args[2], od_control.info_path) == 0);
+   args[2] = ut_path;
+   ut_no_mem = TRUE;
+   if(setjmp(ut_exit_target) == 0)
+   {
+      invoke_parser(3, args);
+      UT_ASSERT(FALSE);
+   }
+   ut_no_mem = FALSE;
+}
+
 static const UTTestCase ut_cases[] = {
+   {"long INI path", long_ini_path},
    {"terminal session", rejects_a_terminal_session},
    {"standard options", parses_standard_value_and_flag_options},
    {"option alternatives", covers_port_graphics_handle_and_socket_alternatives},
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   {"Telnet fallback", sets_telnet_fallback_only_for_valid_values},
+#endif
    {"unknown callbacks", dispatches_unknown_options_to_callbacks},
    {"help", help_callback_and_builtin_help_exit},
    {"invalid argument vector", rejects_missing_argument_vector_or_failed_split}

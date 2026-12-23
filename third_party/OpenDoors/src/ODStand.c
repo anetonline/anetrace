@@ -57,7 +57,7 @@
  *
  *     Return: void
  */
-ODAPIDEF void ODCALL pdef_opendoors(BYTE btOperation)
+ODAPIDEF void ODCALLBACK pdef_opendoors(BYTE btOperation)
 {
 #if defined(ODPLAT_DOS) || defined(ODPLAT_DOS32) || defined(ODPLAT_WIN32)
    static char abtGreyBlock[2] = {' ', 0x70};
@@ -242,7 +242,7 @@ ODAPIDEF void ODCALL pdef_opendoors(BYTE btOperation)
  *
  *     Return: void
  */
-ODAPIDEF void ODCALL pdef_od_onerow(BYTE btOperation)
+ODAPIDEF void ODCALLBACK pdef_od_onerow(BYTE btOperation)
 {
 #if defined(ODPLAT_DOS) || defined(ODPLAT_DOS32) || defined(ODPLAT_WIN32)
    static char abtGreyBlock[2] = {' ', 0x70};

@@ -206,7 +206,8 @@ def callable_from(node: dict[str, object], source_text: str = "") -> Callable:
     end = location(node_range, "end").get("offset")
     if source_text and isinstance(begin, int) and isinstance(end, int):
         signature = source_text[begin:end + 1]
-    calling_macro = "ODCALL" if "ODCALL" in signature else ""
+    calling_macro = next((word for word in signature.split()
+                          if word in ("ODCALL", "ODCALLBACK")), "")
     type_suffix = function_type_suffix(node["type"]["qualType"])
     if calling_macro:
         type_suffix = ""

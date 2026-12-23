@@ -116,7 +116,7 @@ def control_fields() -> set[str]:
         if not declaration:
             continue
         match = re.search(
-            r"\(\s*(?:OD_DOS32_CALLBACK\s*)?\*\s*(\w+)\s*\)",
+            r"\(\s*(?:ODCALLBACK\s*)?\*\s*(\w+)\s*\)",
             declaration,
         )
         if match is None:
@@ -161,6 +161,7 @@ def public_constants() -> set[str]:
             "OD_WIN32_STATIC",
             "OD_DLL",
             "ODCALL",
+            "ODCALLBACK",
             "ODVCALL",
             "OD_GLOBAL_CONV",
             "ODAPIDEF",
@@ -270,7 +271,7 @@ def reference_symbols(
         "TRUE",
         "FALSE",
         "tODMilliSec",
-        "tODReserveResult",
+        "tODReserveResult", "tODSendResult",
         "tODBitmap", "tODBitmapResult", "tODBitmapPixelFormat", "tODBitmapMode",
         "tODBitmapColor", "tODBitmapFrame", "tODBitmapEventType", "tODBitmapEvent",
         "tODInputEventType",

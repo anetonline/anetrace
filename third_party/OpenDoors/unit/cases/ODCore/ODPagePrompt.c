@@ -11,6 +11,7 @@ static char ut_prompt_text[6];
 static unsigned ut_key_count;
 static unsigned ut_key_index;
 static unsigned ut_shutdown_key;
+static unsigned ut_pending_key;
 static unsigned ut_text_info_calls;
 static unsigned ut_attrib_calls;
 static INT ut_attrib_values[2];
@@ -69,6 +70,7 @@ char ODCALL utm_od_get_key(BOOL wait)
    }
    ++ut_key_index;
    if(ut_key_index == ut_shutdown_key) bODInitialized = FALSE;
+   if(ut_key_index == ut_pending_key) eODLifecycleState = kODLifecycleExitPending;
    return ut_keys[ut_key_index - 1];
 }
 
@@ -88,6 +90,8 @@ static void reset_prompt(void)
    ut_key_count = 0;
    ut_key_index = 0;
    ut_shutdown_key = 0;
+   ut_pending_key = 0;
+   eODLifecycleState = kODLifecycleActive;
    ut_text_info_calls = 0;
    ut_attrib_calls = 0;
    ut_display_calls = 0;
@@ -196,7 +200,48 @@ static void shutdown_aborts_without_erasing_the_prompt(void)
    UT_ASSERT_EQ_UINT(2, ut_attrib_calls);
 }
 
+static void stops_on_pending_exit_even_while_initialized(void)
+{
+   BOOL pausing = TRUE;
+   reset_prompt();
+   ut_keys[0] = '\0';
+   ut_keys[1] = 'y';
+   ut_key_count = 2;
+   ut_pending_key = 1;
+   UT_ASSERT(utt_ODPagePrompt(&pausing));
+   UT_ASSERT_EQ_UINT(1, ut_key_index);
+   UT_ASSERT_EQ_UINT(1, ut_display_calls);
+}
+
+#ifdef ODPLAT_NIX
+#define UT_CUSTOM_MOCK_ODInputExhausted
+static BOOL ut_exhausted;
+BOOL utm_ODInputExhausted(void) { return ut_exhausted; }
+static void stops_on_stream_eof(void)
+{
+   BOOL pausing = TRUE;
+   reset_prompt();
+   ut_keys[0] = 0;
+   ut_keys[1] = 'y';
+   ut_key_count = 2;
+   UT_ASSERT(!utt_ODPagePrompt(&pausing));
+   UT_ASSERT_EQ_UINT(2, ut_key_index);
+   reset_prompt();
+   ut_keys[0] = 0;
+   ut_keys[1] = 'y';
+   ut_key_count = 2;
+   ut_exhausted = TRUE;
+   UT_ASSERT(utt_ODPagePrompt(&pausing));
+   UT_ASSERT_EQ_UINT(1, ut_key_index);
+   ut_exhausted = FALSE;
+}
+#endif
+
 static const UTTestCase ut_cases[] = {
+#ifdef ODPLAT_NIX
+   {"stream EOF", stops_on_stream_eof},
+#endif
+   {"pending exit", stops_on_pending_exit_even_while_initialized},
    {"pausing disabled", disabled_pausing_returns_without_display},
    {"continue keys", every_continue_key_preserves_pausing},
    {"nonstop keys", every_nonstop_key_disables_pausing},

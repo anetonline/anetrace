@@ -16,7 +16,7 @@ N/A
 
 [`od_set_color()`](od_set_color.md) selects the foreground and background used for subsequently
 displayed text. It combines both arguments into an IBM-PC attribute and passes
-the result to [`od_set_attrib()`](od_set_attrib.md). ANSI, AVATAR, or RIP
+the result to [`od_set_attrib()`](od_set_attrib.md). ANSI or AVATAR
 operation is required for the color change to take effect on the caller's
 terminal.
 

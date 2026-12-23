@@ -41,6 +41,7 @@ int fclose(FILE *stream);
 
 static struct tm ut_time_block;
 static unsigned ut_init_calls;
+static char ut_parsed_sysop[40];
 static unsigned ut_error_calls;
 static unsigned ut_exit_calls;
 static int ut_exit_status;
@@ -138,6 +139,12 @@ char *utm_strncpy(char *destination, const char *source, size_t count)
 
 char *utm_strcat(char *destination, const char *source)
 {
+   size_t limit = destination == od_control.user_name ? 35 : 39;
+   if(ut_text_length(destination) + ut_text_length(source) > limit)
+   {
+      UT_ASSERT(0);
+      return destination;
+   }
    ut_copy(destination + ut_text_length(destination), source);
    return destination;
 }
@@ -145,6 +152,10 @@ char *utm_strcat(char *destination, const char *source)
 char *utm_strncat(char *destination, const char *source, size_t count)
 {
    char *position = destination + ut_text_length(destination);
+   size_t limit = destination == od_control.user_name ? 35 : 39;
+   UT_ASSERT(count <= limit - ut_text_length(destination));
+   if(count > limit - ut_text_length(destination))
+      count = limit - ut_text_length(destination);
    while(count-- != 0 && *source != '\0') *position++ = *source++;
    *position = '\0';
    return destination;
@@ -363,6 +374,7 @@ void ODCALL utm_od_init(void)
    od_control.od_pageendmin = 9;
    od_control.od_inactivity = 9;
    od_control.od_page_len = 9;
+   ut_copy(ut_parsed_sysop, od_control.sysop_name);
    ut_copy(od_control.sysop_name, "Initialized Sysop");
    ut_copy(od_control.system_name, "Initialized System");
    if(ut_clear_original_during_init) szOriginalDir = NULL;
@@ -381,11 +393,7 @@ void utm_exit(int status)
    longjmp(ut_exit_target, 1);
 }
 
-#ifdef ODPLAT_DOS32
-static void ODCALL ut_custom_line(char *keyword, char *options)
-#else
-static void ut_custom_line(char *keyword, char *options)
-#endif
+static void ODCALLBACK ut_custom_line(char *keyword, char *options)
 {
    UT_ASSERT(keyword != NULL);
    UT_ASSERT(options != NULL);
@@ -775,6 +783,19 @@ static void handles_custom_drop_file_selection_failures_and_eof(void)
 static void retains_initialized_inactivity_for_explicit_zero(void)
 {
    reset_fixture();
+   ut_write_config_text("INACTIVITYTIMEOUT 30\n");
+   ut_open_enabled = TRUE;
+   szOriginalDir = ut_allocation;
+   od_control.od_config_filename = "UTCFG.CFG";
+   wDoorDropIdle = 10;
+   utt_ODConfigInit();
+   UT_ASSERT_EQ_INT(10, od_control.od_inactivity);
+   wDoorDropIdle = 40;
+   utt_ODConfigInit();
+   UT_ASSERT_EQ_INT(30, od_control.od_inactivity);
+   wDoorDropIdle = 0;
+   remove("UTCFG.CFG");
+   reset_fixture();
    ut_write_config_text("INACTIVITYTIMEOUT 0\n");
    ut_open_enabled = TRUE;
    szOriginalDir = ut_allocation;
@@ -785,7 +806,33 @@ static void retains_initialized_inactivity_for_explicit_zero(void)
    remove("UTCFG.CFG");
 }
 
+static void bounds_custom_names_by_the_destination(void)
+{
+   FILE *file;
+   reset_fixture();
+   ut_write_config_text("CUSTOMFILENAME UTDROP.DAT\n"
+      "CUSTOMFILELINE USERFIRSTNAME\nCUSTOMFILELINE USERLASTNAME\n"
+      "CUSTOMFILELINE USERLASTNAME\nCUSTOMFILELINE SYSOPFIRSTNAME\n"
+      "CUSTOMFILELINE SYSOPLASTNAME\nCUSTOMFILELINE SYSOPLASTNAME\n");
+   file = ut_create_file("UTDROP.DAT");
+   fputs("123456789012345678901234567890123\nLee\nAgain\n"
+      "123456789012345678901234567890123456\nSmith\nAgain\n", file);
+   fclose(file);
+   ut_open_enabled = TRUE;
+   od_control.od_config_filename = "UTCFG.CFG";
+   ut_search_result = 0;
+   ut_copy(ut_search_path, "UTDROP.DAT");
+   utt_ODConfigInit();
+   UT_ASSERT(utm_strcmp(od_control.user_name,
+      "123456789012345678901234567890123 L") == 0);
+   UT_ASSERT(utm_strcmp(ut_parsed_sysop,
+      "123456789012345678901234567890123456 Sm") == 0);
+   remove("UTCFG.CFG");
+   remove("UTDROP.DAT");
+}
+
 static const UTTestCase ut_cases[] = {
+   {"custom name bounds", bounds_custom_names_by_the_destination},
    {"terminal session", rejects_a_terminal_session},
    {"optional default", missing_default_configuration_is_optional},
    {"required file", missing_explicit_configuration_is_fatal},

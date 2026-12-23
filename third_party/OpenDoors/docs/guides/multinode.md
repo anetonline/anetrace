@@ -19,43 +19,70 @@ od_init();
 ```
 
 Every cooperating process must use the same registry path. At initialization,
-the process finds or appends a fixed-size record for its `NodeX` identity, or
-for the nodeless `Local` identity, and holds that record's lifetime lock. A
-later session with the same identity reuses its committed record. Because two
-processes may not legitimately use the same identity, failure to acquire that
-record's lifetime lock is a fatal initialization error rather than a reason to
-append a duplicate record.
+OpenDoors selects the `Local` identity when
+[`od_force_local`](../reference/control/customization.md#od_force_local)
+is set. DOS and Windows also select `Local` when the baud rate is zero.
+Other sessions use `NodeX`, where X is the node number.
 
-Use a reservation name for each independently protected resource:
+OpenDoors finds or appends a fixed-size record for that identity and holds
+its lifetime lock. A later session with the same identity reuses the
+committed record. Failure to acquire its lifetime lock is a fatal
+initialization error. OpenDoors never appends a duplicate to avoid the lock.
+
+Use 1–31 printable ASCII characters for each reservation name. This example
+skips the update if the wait for `Users` expires after 20 seconds.
 
 ```c
-if(od_reserve_request("Users")
-    && od_reserve_wait(20000) == OD_RESERVE_ACQUIRED)
 {
-    FILE *users = fopen("USERS.DAT", "r+b");
-    if(users != NULL)
+    tODReserveResult result;
+
+    if(!od_reserve_request("Users"))
+        return 1;
+    result = od_reserve_wait(20000);
+    if(result == OD_RESERVE_ERROR)
+        return 1;
+
+    if(result == OD_RESERVE_ACQUIRED)
     {
-        /* Read the current record, update it, flush it, then close it. */
-        fclose(users);
+        FILE *users = fopen("USERS.DAT", "r+b");
+        if(users != NULL)
+        {
+            /* Read the current record, update it, flush it, then close it. */
+            fclose(users);
+        }
     }
-    od_reserve_end();
+    /* Release the acquired ticket or cancel the pending request. */
+    if(!od_reserve_end())
+        return 1;
 }
 ```
 
-Requests with the same case-sensitive name are ordered using a bakery ticket.
-Different names do not block one another. Equal ticket values are expected and
-are ordered by the participants' stable record indices. A participant does not
-rewrite its ticket while that request remains queued. A timeout leaves the
-request queued, so call
-[`od_reserve_end()`](../reference/api/od_reserve_end.md) to cancel it.
+A session can have only one outstanding request. If the wait returns
+`OD_RESERVE_PENDING`, wait again to keep your place or call
+[`od_reserve_end()`](../reference/api/od_reserve_end.md) to cancel. Once
+cancellation succeeds, the same session can request another resource, such
+as `Scores`, even while another node still holds `Users`.
 
-The registry format is fixed-size and little-endian. Its header is immutable
-after creation. Each live participant writes only its own record payload and
-read-locks peer payloads; the registry lock serializes append and record-count
-snapshots. A new identity is allocated at physical end-of-file, while a later
-session of the same identity reclaims its previous committed record. An
-abandoned or partially written append slot becomes a permanent tombstone and
-is not adopted by another identity.
+A registry I/O or locking failure during the wait returns `OD_RESERVE_ERROR`
+and detaches the session from the registry. A failure to write the registry
+during release or cancellation also detaches the session. After detachment,
+skip protected updates for the rest of the session.
+
+Requests with the same case-sensitive name are ordered using a bakery ticket.
+Different names have independent ticket order. Brief contention on the
+registry or a peer record can still make a scan return `OD_RESERVE_PENDING`
+before it can compare names. Equal ticket values are expected and
+are ordered by the participants' stable record indices. A participant does not
+rewrite its ticket while that request remains queued.
+
+The registry has a 128-byte header and 128-byte records with little-endian
+integers. Its header is immutable after creation. Each participant writes
+only its own record payload and locks peer payloads while reading them.
+Unix uses shared locks for reads. Windows and DOS use exclusive locks.
+The registry lock serializes appends and record-count snapshots. OpenDoors
+appends a new identity at the physical end of the file. An abandoned or
+partially written append slot becomes a permanent tombstone that no other
+identity can use.
 
 These guarantees are cooperative. All programs which access the protected
 application resource must request the same reservation name. The shared

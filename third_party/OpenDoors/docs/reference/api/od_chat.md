@@ -44,12 +44,15 @@ Chat continues until the sysop presses Escape or application code sets
 records the chat-end log message, restores the display attribute which was
 active on entry, and clears [`od_chat_active`](../control/runtime.md#od_chat_active).
 
-Multithreaded builds run the same chat processing in a dedicated thread and
-wait for that thread before returning. If the thread cannot be started,
-[`od_chat()`](od_chat.md) returns immediately, clears
-[`od_control.od_chat_active`](../control/runtime.md#od_chat_active), and sets
-[`od_control.od_error`](../control/runtime.md#od_error) to
-[`ERR_GENERALFAILURE`](../constants/errors.md#err_generalfailure).
+Chat runs synchronously on the thread handling the request. That thread
+invokes both chat callbacks, including the cleanup callback when the start
+callback cancels chat. Return promptly from callbacks so session processing can
+continue.
+
+The Windows GUI queues operator requests for the next API checkpoint. During a long
+computation, call [`od_kernel()`](od_kernel.md) regularly so the door can
+process a queued request. Once chat starts, the chat loop services operator
+controls until chat ends.
 
 ## Examples
 

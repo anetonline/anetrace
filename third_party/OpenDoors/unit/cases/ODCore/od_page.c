@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #define UT_CUSTOM_MOCK_ODSyncAPIEntry
 #define UT_CUSTOM_MOCK_ODSyncAPIExit
 #define UT_CUSTOM_MOCK_ODTimerElapsed
@@ -165,6 +166,7 @@ void utm_ODTimerStart(tODTimer *timer, tODMilliSec duration)
 BOOL utm_ODTimerElapsed(tODTimer *timer)
 {
    UT_ASSERT(timer != NULL);
+   UT_FLUSHED();
    UT_ASSERT(ut_elapsed_index < ut_elapsed_count);
    return ut_elapsed_values[ut_elapsed_index++];
 }

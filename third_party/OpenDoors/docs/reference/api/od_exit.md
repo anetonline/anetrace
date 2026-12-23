@@ -21,6 +21,14 @@ door-information files, closes the activity log, optionally disconnects the
 caller, shuts down the kernel and communications objects, restores the local
 display, and terminates the process with `nErrorLevel`.
 
+On Unix, if initialization blocked `SIGHUP`, shutdown unblocks it on the
+calling thread. Run shutdown on the initializing thread to restore that
+thread's mask. Other signals are unaffected. A pending `SIGHUP` that standard I/O did not consume for
+[`carrier loss`](od_carrier.md) can then run the host's handler or terminate
+the process under the default disposition.
+With [`DIS_SIGHUP`](../constants/session.md#dis_sighup) set at startup,
+shutdown leaves the host's `SIGHUP` mask unchanged.
+
 Failure of the activity log's final entry, flush, or close does not prevent the
 remaining shutdown work and does not replace `nErrorLevel`. OpenDoors records
 the logging diagnosis in
@@ -32,6 +40,8 @@ failure records
 [`ERR_GENERALFAILURE`](../constants/errors.md#err_generalfailure). Because the
 text formats are opened in replacement mode and `EXITINFO.BBS` is updated in
 place, a failed rewrite may leave a truncated or partially updated file.
+On case-sensitive filesystems, use the lowercase name `exitinfo.bbs` for
+the binary file. Both startup and shutdown use this spelling.
 
 If `bTermCall` is [`TRUE`](../constants/general.md#true), OpenDoors treats the operation as termination of the
 call. For a remote session it waits up to ten seconds for pending output,
@@ -69,12 +79,13 @@ file. Setting
 [`od_control.od_noexit`](../control/customization.md#od_noexit) causes
 [`od_exit()`](od_exit.md) to perform the complete OpenDoors shutdown and then return instead
 of terminating the process. The application may continue doing work which does
-not use OpenDoors. The library is permanently terminal: it cannot initialize a
-second session, and a later OpenDoors function call is rejected with its normal
-neutral or failure value and
+not use OpenDoors. The library cannot initialize a second session. Calls that
+check the session lifecycle return their neutral or failure value and set
 [`ERR_GENERALFAILURE`](../constants/errors.md#err_generalfailure). The exported
 [`od_control`](../control/index.md) object remains available for direct reads
-by the host after shutdown.
+by the host after shutdown. If a window handle remains outstanding,
+[`od_window_remove()`](od_window_remove.md) releases it even though it
+returns [`FALSE`](../constants/general.md#false) and leaves the screen alone.
 
 The before-exit callback runs before OpenDoors decides whether
 [`od_noexit`](../control/customization.md#od_noexit) applies, so it may set or

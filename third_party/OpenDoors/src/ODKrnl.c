@@ -79,6 +79,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <fcntl.h>
 #include <errno.h>
 #endif
@@ -106,6 +107,7 @@
 
 /* Pending command identifiers. */
 #define KERNEL_FUNC_CHATTOGGLE      0x0001
+#define KERNEL_FUNC_SHELL           0x0002
 
 #ifdef ODPLAT_WIN32
 typedef enum
@@ -148,6 +150,14 @@ static BOOL ODKrnlDeliverTimeMessage(char *pszMessage,
    BYTE btReasonForShutdown, BOOL bAllowApplicationCallbacks);
 
 /* Local working variables. */
+#ifdef ODPLAT_NIX
+static sigset_t HangupMask;
+static BOOL bRestoreHangup;
+static BOOL bHostHandlesHangup;
+/* A host handler may run before initialization or on another thread. */
+_Static_assert(ATOMIC_INT_LOCK_FREE == 2, "Hangup notification must be lock-free");
+static atomic_int bCarrierHangup;
+#endif
 #ifdef ODPLAT_WIN32
 static tODMutex KernelStateLock;
 static BOOL bKernelStateLockInitialized;
@@ -158,6 +168,9 @@ static tODUIState UIState;
 #endif
 #endif /* ODPLAT_WIN32 */
 static BOOL bKernelActive = FALSE;
+static BOOL bDeferOutput = FALSE;
+static BOOL bResumingOutput = FALSE;
+static BOOL bTimeWarningPending = FALSE;
 static BOOL bWarnedAboutInactivity = FALSE;
 static INT16 nLastInactivitySetting = 0;
 static time_t nNextStatusUpdateTime;
@@ -224,14 +237,18 @@ void ODStatEndArrowUse(void)
 tODResult ODKrnlInitialize(void)
 {
 #ifdef ODPLAT_NIX
-   sigset_t		block;
-#endif
-   
-#ifdef ODPLAT_NIX
-   /* Carrier state is polled by the kernel; do not catch SIGHUP. */
-   sigemptyset(&block);
-   sigaddset(&block,SIGHUP);
-   sigprocmask(SIG_BLOCK,&block,NULL);
+   sigset_t previous;
+
+   bHostHandlesHangup = (od_control.od_disable & DIS_SIGHUP) != 0;
+   bRestoreHangup = FALSE;
+   if(!bHostHandlesHangup)
+   {
+      /* Only undo a block introduced by this session. */
+      if(sigemptyset(&HangupMask) == -1 || sigaddset(&HangupMask, SIGHUP) == -1
+         || sigprocmask(SIG_BLOCK, &HangupMask, &previous) == -1)
+         return kODRCGeneralFailure;
+      bRestoreHangup = sigismember(&previous, SIGHUP) == 0;
+   }
 #endif
 
    /* Initialize time of next status update and next time deduction. */
@@ -269,6 +286,51 @@ tODResult ODKrnlInitialize(void)
 }
 
 
+#ifdef ODPLAT_NIX
+/* Async-signal-safe. Leave all session work to the next carrier check. */
+ODAPIDEF void ODCALL od_notify_hangup(void)
+{
+   bCarrierHangup = TRUE;
+}
+
+/* Consume only the first SIGHUP used for stdio carrier detection. Keep
+ * reporting carrier loss without taking a subsequent signal from the host. */
+BOOL ODKrnlHangupPending(void)
+{
+   sigset_t pending;
+#ifdef __APPLE__
+   int signo;
+#else
+   struct timespec immediate = {0, 0};
+#endif
+
+   if(bCarrierHangup) return TRUE;
+   if(bHostHandlesHangup) return FALSE;
+   if(sigpending(&pending) == -1 || sigismember(&pending, SIGHUP) != 1)
+      return FALSE;
+   if(!bRestoreHangup) return TRUE;
+
+#ifdef __APPLE__
+   /* Darwin provides sigwait for the signal just found pending. */
+   if(sigwait(&HangupMask, &signo) != 0) return FALSE;
+#else
+   if(sigtimedwait(&HangupMask, NULL, &immediate) != SIGHUP) return FALSE;
+#endif
+   bCarrierHangup = TRUE;
+   return TRUE;
+}
+
+/* Also called in the forked child, where pending signals are not inherited. */
+int ODKrnlRestoreHangup(void)
+{
+   if(!bRestoreHangup) return 0;
+   if(sigprocmask(SIG_UNBLOCK, &HangupMask, NULL) == -1) return -1;
+   bRestoreHangup = FALSE;
+   return 0;
+}
+#endif
+
+
 /* ----------------------------------------------------------------------------
  * ODKrnlShutdown()
  *
@@ -280,6 +342,10 @@ tODResult ODKrnlInitialize(void)
  */
 void ODKrnlShutdown(void)
 {
+#ifdef ODPLAT_NIX
+   if(ODKrnlRestoreHangup() == -1)
+      od_control.od_error = ERR_GENERALFAILURE;
+#endif
 #ifdef ODPLAT_WIN32
    tODUIChange *pChange;
    tODUIChange *pNext;
@@ -322,11 +388,15 @@ ODAPIDEF void ODCALL od_kernel(void)
    char ch;
    tODInputEvent InputEvent;
    tODResult InputResult;
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   unsigned nRemoteBytes = 0;
+#endif
 #if defined(ODPLAT_DOS) || defined(ODPLAT_DOS32) || defined(ODPLAT_WIN32)
    WORD wKey;
    BYTE btShiftStatus;
    INT nKeyIndex;
    char *pszShellName;
+   BOOL bShellReturned;
 #endif
    BOOL bCarrier;
 
@@ -351,7 +421,7 @@ ODAPIDEF void ODCALL od_kernel(void)
    if(eODLifecycleState == kODLifecycleActive
       && od_control.od_ker_exec != NULL)
    {
-      (*od_control.od_ker_exec)();
+      OD_CALL_CLIENT((*od_control.od_ker_exec)());
       if(!bODInitialized || eODLifecycleState >= kODLifecycleExitPending)
          goto kernel_finished;
    }
@@ -365,7 +435,12 @@ ODAPIDEF void ODCALL od_kernel(void)
       if(!(od_control.od_disable&DIS_CARRIERDETECT))
       {
          ODComCarrier(hSerialPort, &bCarrier);
-         if(!bCarrier)
+         if(!bCarrier
+#ifdef ODPLAT_NIX
+            /* Handle stream EOF below, after any final queued bytes. */
+            && !ODStdioEOF()
+#endif
+           )
          {
             ODKrnlForceOpenDoorsShutdown(ERRORLEVEL_NOCARRIER);
          }
@@ -384,6 +459,18 @@ ODAPIDEF void ODCALL od_kernel(void)
          {
             if(od_control.od_user_keyboard_on)
                ODInQueueCancelReservedEvent(hODInputQueue);
+#ifdef ODPLAT_NIX
+            /* A forced local session can have a nonzero baud rate.
+             * It can still use stdout after stdin reaches EOF. */
+            if(InputResult == kODRCEndOfFile
+               && !od_control.od_force_local
+               && !(od_control.od_disable & DIS_CARRIERDETECT)
+               && ODInputExhausted())
+            {
+               ODKrnlForceOpenDoorsShutdown(ERRORLEVEL_NOCARRIER);
+               goto kernel_finished;
+            }
+#endif
             break;
          }
          if(od_control.od_user_keyboard_on)
@@ -394,6 +481,13 @@ ODAPIDEF void ODCALL od_kernel(void)
             ODInQueueCommitReservedEvent(hODInputQueue, &InputEvent);
          }
          ODMaxMSToWait = 0;
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+         /* A disabled keyboard discards input without filling the queue.
+          * Yield even on non-socket streams so a clear can start its drain. */
+         if((od_control.od_com_method == COM_SOCKET
+            || !od_control.od_user_keyboard_on) && ++nRemoteBytes == 64)
+            break;
+#endif
       }
 #ifdef OD_UNIX_LOCAL_DISPLAY
       ODUnixDisplayPoll();
@@ -429,19 +523,38 @@ ODAPIDEF void ODCALL od_kernel(void)
 
 #if defined(ODPLAT_DOS) || defined(ODPLAT_DOS32) || defined(ODPLAT_WIN32)
 check_keyboard_again:
+   /* A queued chat request can also come from the Windows GUI. */
+   if(nKrnlFuncPending && !bShellChatActive && !bDeferOutput)
+   {
+      /* An expired session takes priority over a deferred interruption. */
+      if(ODKrnlTimeUpdate(TRUE))
+         goto kernel_finished;
+      if(nKrnlFuncPending & KERNEL_FUNC_CHATTOGGLE)
+      {
+         nKrnlFuncPending &= ~KERNEL_FUNC_CHATTOGGLE;
+         goto chat_pressed;
+      }
+      if(nKrnlFuncPending & KERNEL_FUNC_SHELL)
+      {
+         nKrnlFuncPending &= ~KERNEL_FUNC_SHELL;
+         goto shell_pressed;
+      }
+   }
 #ifdef ODPLAT_WIN32
    if(ODPlatGetWindowsSubsystem() != kODWindowsSubsystemConsole)
       goto after_console_text_interface;
-#endif
-    if(nKrnlFuncPending && !bShellChatActive)
-    {
-       if(nKrnlFuncPending & KERNEL_FUNC_CHATTOGGLE)
-       {
-          nKrnlFuncPending &=~ KERNEL_FUNC_CHATTOGGLE;
-          goto chat_pressed;
-       }
-    }
 
+   {
+      int result = ODConsoleReadKey(&wKey, &btShiftStatus);
+      if(result < 0)
+      {
+         ODKrnlForceOpenDoorsShutdown(ERRORLEVEL_DROPTOBBS);
+         goto kernel_finished;
+      }
+      if(result == 0)
+         goto after_key_check;
+   }
+#else /* !ODPLAT_WIN32 */
    /* Don't check local keyboard if sysop DIS_SYSOP_KEYS is set, or if we */
    /* are operatingin silent mode.                                        */
    if(od_control.od_disable & DIS_SYSOP_KEYS
@@ -450,10 +563,6 @@ check_keyboard_again:
       goto after_key_check;
    }
 
-#ifdef ODPLAT_WIN32
-   if(!ODConsoleReadKey(&wKey, &btShiftStatus))
-      goto after_key_check;
-#else /* !ODPLAT_WIN32 */
 #if defined(__WATCOMC__)
    if(_bios_keybrd(_KEYBRD_READY) == 0)
       goto after_key_check;
@@ -500,6 +609,12 @@ key_waiting:
 
       else if(wKey == od_control.key_dosshell)
       {
+         if(bDeferOutput)
+         {
+            nKrnlFuncPending |= KERNEL_FUNC_SHELL;
+            goto check_keyboard_again;
+         }
+shell_pressed:
          if(!bShellChatActive)
          {
             if(pfLogWrite != NULL)
@@ -510,7 +625,7 @@ key_waiting:
             {
                /* Then call it. */
                bShellChatActive = TRUE;
-               (*od_control.od_cbefore_shell)();
+               OD_CALL_CLIENT((*od_control.od_cbefore_shell)());
                bShellChatActive = FALSE;
             }
 
@@ -522,22 +637,22 @@ key_waiting:
                pszShellName = (char *)"COMMAND.COM";
             }
             bIsShell = TRUE;
-            od_spawnvpe(P_WAIT, pszShellName, NULL, NULL);
+            bShellReturned = od_spawnvpe(P_WAIT, pszShellName, NULL, NULL) != -1;
             bIsShell = FALSE;
 
-            if(od_control.od_after_shell != NULL)
+            if(bShellReturned && od_control.od_after_shell != NULL)
                od_disp_str(od_control.od_after_shell);
 
-            /* If a function hook is defined. */
+            /* Restore application state even when the shell never started. */
             if(od_control.od_cafter_shell != NULL)
             {
                /* Then call it. */
                bShellChatActive = TRUE;
-               (*od_control.od_cafter_shell)();
+               OD_CALL_CLIENT((*od_control.od_cafter_shell)());
                bShellChatActive = FALSE;
             }
 
-            if(pfLogWrite != NULL)
+            if(bShellReturned && pfLogWrite != NULL)
                (*pfLogWrite)(7);
          }
       }
@@ -546,7 +661,7 @@ key_waiting:
       else if(wKey == od_control.key_chat)
       {
 chat_pressed:
-         if(!bShellChatActive || od_control.od_chat_active)
+         if((!bShellChatActive && !bDeferOutput) || od_control.od_chat_active)
          {
             /* If chat mode is active. */
             if(od_control.od_chat_active)
@@ -704,7 +819,7 @@ statup:
          /* Enable writes to whole screen. */
          ODScrnSetBoundary(1, 1, 80, 25);
          ODScrnEnableCaret(FALSE);
-         (*pfCurrentPersonality)((BYTE)(10 + btCurrentStatusLine));
+         OD_CALL_CLIENT((*pfCurrentPersonality)((BYTE)(10 + btCurrentStatusLine)));
          ODRestoreTextInfo();
          ODScrnEnableCaret(TRUE);
       }
@@ -738,9 +853,9 @@ static void ODKrnlDispatchLocalInput(WORD wKey, BOOL bAllowHotkeys)
          {
             od_control.od_last_hot = wKey;
             if(pfCurrentPersonality != NULL)
-               (*pfCurrentPersonality)(PEROP_CUSTOMKEY);
+               OD_CALL_CLIENT((*pfCurrentPersonality)(PEROP_CUSTOMKEY));
             if(od_control.od_hot_function[nKeyIndex] != NULL)
-               (*od_control.od_hot_function[nKeyIndex])();
+               OD_CALL_CLIENT((*od_control.od_hot_function[nKeyIndex])());
             return;
          }
       }
@@ -748,7 +863,7 @@ static void ODKrnlDispatchLocalInput(WORD wKey, BOOL bAllowHotkeys)
 
    if(od_control.od_local_input != NULL)
    {
-      (*od_control.od_local_input)(wKey);
+      OD_CALL_CLIENT((*od_control.od_local_input)(wKey));
       if(!bODInitialized || eODLifecycleState >= kODLifecycleExitPending)
          return;
    }
@@ -836,6 +951,56 @@ static void ODKrnlHandleReceivedChar(char chReceived, BOOL bFromRemote)
 }
 
 
+/* Only the outer restore runs the kernel. Explicit door output never
+ * consults this setting, including output from application callbacks. */
+ODAPIDEF BOOL ODCALL od_enable_unsolicited_output(BOOL bEnable)
+{
+   BOOL bPrevious;
+
+   TRACE(TRACE_API, "od_enable_unsolicited_output()");
+   if(!bODInitialized) od_init();
+   OD_RETURN_IF_SESSION_ENDED(FALSE);
+
+   OD_API_ENTRY();
+   bPrevious = !bDeferOutput;
+   bDeferOutput = !bEnable;
+   if(!bPrevious && bEnable)
+   {
+      BOOL bWasResuming = bResumingOutput;
+      bResumingOutput = TRUE;
+      od_kernel();
+      bResumingOutput = bWasResuming;
+   }
+   OD_API_EXIT();
+   return(bPrevious);
+}
+
+
+/* Start a fresh inactivity interval without checking the old deadline,
+ * consuming input, or changing the door's timeout policy. */
+ODAPIDEF BOOL ODCALL od_reset_inactivity(void)
+{
+   TRACE(TRACE_API, "od_reset_inactivity()");
+   if(!bODInitialized) od_init();
+   OD_RETURN_IF_SESSION_ENDED(FALSE);
+
+   OD_API_ENTRY();
+   if(eODLifecycleState != kODLifecycleActive || hODInputQueue == NULL)
+   {
+      od_control.od_error = ERR_GENERALFAILURE;
+      OD_API_EXIT();
+      return(FALSE);
+   }
+
+   ODInQueueResetLastActivity(hODInputQueue);
+   bWarnedAboutInactivity = FALSE;
+   /* The next kernel pass must not restart this interval a second time. */
+   nLastInactivitySetting = od_control.od_inactivity;
+   OD_API_EXIT();
+   return(TRUE);
+}
+
+
 /* ----------------------------------------------------------------------------
  * ODKrnlTimeUpdate()                                  *** PRIVATE FUNCTION ***
  *
@@ -853,6 +1018,17 @@ static BOOL ODKrnlTimeUpdate(BOOL bAllowApplicationCallbacks)
 
    /* Obtain the current time. */
    CurrentTime = time(NULL);
+
+   /* A relative host budget keeps running through chat, shell escapes
+    * and door-granted extra minutes. */
+   if(od_control.od_info_type == DOORDROPINI && bLauncherDeadlineSet
+      && ODDropRemaining() == 0)
+   {
+      od_control.user_timelimit = 0;
+      ODKrnlDeliverTimeMessage(od_control.od_no_time, ERRORLEVEL_TIMEOUT,
+         bAllowApplicationCallbacks);
+      return(TRUE);
+   }
 
    /* If inactivity setting has changed. */
    if(nLastInactivitySetting != od_control.od_inactivity)
@@ -886,13 +1062,12 @@ static BOOL ODKrnlTimeUpdate(BOOL bAllowApplicationCallbacks)
       < CurrentTime + od_control.od_inactive_warning)
    {
       if(!bWarnedAboutInactivity && od_control.od_inactivity != 0
-         && !od_control.od_disable_inactivity)
+         && !od_control.od_disable_inactivity && !bDeferOutput)
       {
-         /* Warn the user. */
+         /* A warning callback may reset the timer and rearm the warning. */
+         bWarnedAboutInactivity = TRUE;
          if(ODKrnlDeliverTimeMessage(od_control.od_inactivity_warning, 0,
             bAllowApplicationCallbacks)) return(TRUE);
-         /* Don't warn the user a second time. */
-         bWarnedAboutInactivity = TRUE;
       }
    }
    else
@@ -908,32 +1083,41 @@ static BOOL ODKrnlTimeUpdate(BOOL bAllowApplicationCallbacks)
       nNextTimeDeductTime = time(NULL) + 60;
    }
 
-   /* Apply every elapsed minute since the preceding cooperative update. */
-   while(CurrentTime >= nNextTimeDeductTime && bODInitialized)
+   /* Recheck a deferred warning against the current balance, even if no
+    * additional minute has elapsed. Never retain a callback's text. */
+   while(bODInitialized)
    {
-      /* Next time update should occur 60 seconds after this one was */
-      /* scheduled.                                                  */
-      nNextTimeDeductTime += 60;
+      if(CurrentTime >= nNextTimeDeductTime)
+      {
+         nNextTimeDeductTime += 60;
+         if(bLauncherSession && !bLauncherDeadlineSet
+            && od_control.user_timelimit == OD_TIMELIMIT_MAX)
+            continue;
+         bForceStatusUpdate = TRUE;
+         --od_control.user_timelimit;
+         /* The door may have made no kernel calls during the transfer. */
+         if((bTimeWarningPending || bResumingOutput)
+            && CurrentTime >= nNextTimeDeductTime)
+            continue;
+      }
+      else if(!bTimeWarningPending || bDeferOutput)
+         break;
 
-      /* Force status line to be updated immediately. */
-      bForceStatusUpdate = TRUE;
-
-      /* Decrement time left. */
-      --od_control.user_timelimit;
-
-      /* If the user's time limit is close to expiring, then notify */
-      /* the user.                                                  */
+      bTimeWarningPending = FALSE;
       if(od_control.user_timelimit <= 3 &&
          od_control.user_timelimit > 0 &&
          !(od_control.od_disable & DIS_TIMEOUT))
       {
-         /* If less than 3 mins left, tell user. */
+         if(bDeferOutput)
+         {
+            bTimeWarningPending = TRUE;
+            continue;
+         }
          sprintf(szTemp, od_control.od_time_warning,
             od_control.user_timelimit);
          if(ODKrnlDeliverTimeMessage(szTemp, 0,
             bAllowApplicationCallbacks)) return(TRUE);
       }
-
    }
 
    /* If user has no time left. */
@@ -962,10 +1146,17 @@ static BOOL ODKrnlDeliverTimeMessage(char *pszMessage,
 {
    (void)bAllowApplicationCallbacks;
 
-   if(od_control.od_time_msg_func == NULL)
-      od_disp_str(pszMessage);
-   else
-      (*od_control.od_time_msg_func)(pszMessage);
+   if(!bDeferOutput)
+   {
+      if(od_control.od_time_msg_func == NULL)
+      {
+         /* A blocked input call can outlive the warning interval. */
+         od_disp_str(pszMessage);
+         ODCoreFlushOutput(OD_NO_TIMEOUT);
+      }
+      else
+         OD_CALL_CLIENT((*od_control.od_time_msg_func)(pszMessage));
+   }
 
    if(!bODInitialized)
       return(TRUE);
@@ -978,6 +1169,22 @@ static BOOL ODKrnlDeliverTimeMessage(char *pszMessage,
 }
 
 #ifdef ODPLAT_WIN32
+/* The operator ceiling limits increases only. A larger balance, including
+ * unlimited BBSDEV time, becomes smaller only on an explicit decrease. */
+static INT ODKrnlAdjustedTime(INT nBalance, INT nMinutes)
+{
+   if(nMinutes > 0)
+   {
+      if(nBalance >= OD_MAX_USER_TIME_MINUTES)
+         return(nBalance);
+      nMinutes = MIN(nMinutes, OD_MAX_USER_TIME_MINUTES - nBalance);
+   }
+   else if(nBalance <= OD_MIN_USER_TIME_MINUTES)
+      return(OD_MIN_USER_TIME_MINUTES);
+
+   return(MAX(OD_MIN_USER_TIME_MINUTES, nBalance + nMinutes));
+}
+
 static BOOL ODKrnlQueueUIChange(tODUIChangeType Type, INT nValue,
    BYTE btReason)
 {
@@ -1023,8 +1230,7 @@ static BOOL ODKrnlQueueUIChange(tODUIChangeType Type, INT nValue,
          UIState.bInactivityDisabled = pChange->bValue;
          break;
       case kODUIChangeTime:
-         UIState.nTimeLimit = MAX(OD_MIN_USER_TIME_MINUTES,
-            MIN(OD_MAX_USER_TIME_MINUTES, UIState.nTimeLimit + nValue));
+         UIState.nTimeLimit = ODKrnlAdjustedTime(UIState.nTimeLimit, nValue);
          break;
       default:
          break;
@@ -1087,7 +1293,8 @@ BOOL ODKrnlRefreshUIState(void)
       UIState.bInactivityDisabled = od_control.od_disable_inactivity;
       UIState.bSysopNext = od_control.sysop_next;
       UIState.bUserKeyboardOn = od_control.od_user_keyboard_on;
-      UIState.bChatActive = od_control.od_chat_active;
+      UIState.bChatActive = od_control.od_chat_active
+         || (nKrnlFuncPending & KERNEL_FUNC_CHATTOGGLE);
       UIState.pfHelpCallback = od_control.od_help_callback;
       UIState.pfConfigCallback = od_control.od_config_callback;
    }
@@ -1233,6 +1440,8 @@ void ODKrnlDispatchPending(BOOL bAllowApplicationCallbacks)
 
    for(;;)
    {
+      int nChatRequest = -1;
+
       ODMutexLock(&KernelStateLock);
       pChange = pPendingUIHead;
       pPendingUIHead = NULL;
@@ -1241,10 +1450,8 @@ void ODKrnlDispatchPending(BOOL bAllowApplicationCallbacks)
 
       if(pChange == NULL)
       {
-#ifdef ODPLAT_WIN32
          if(!ODKrnlRefreshUIState())
             continue;
-#endif
          return;
       }
 
@@ -1254,10 +1461,9 @@ void ODKrnlDispatchPending(BOOL bAllowApplicationCallbacks)
          switch(pChange->Type)
          {
             case kODUIChangeChat:
-               if(pChange->bValue && !od_control.od_chat_active)
-                  ODKrnlChatMode();
-               else if(!pChange->bValue && od_control.od_chat_active)
-                  ODKrnlEndChatMode();
+               /* Each toggle carries the resulting state. Finish the batch
+                * before entering chat, which blocks until it is stopped. */
+               nChatRequest = pChange->bValue;
                break;
             case kODUIChangeKeyboard:
                od_control.od_user_keyboard_on = pChange->bValue;
@@ -1269,9 +1475,8 @@ void ODKrnlDispatchPending(BOOL bAllowApplicationCallbacks)
                od_control.od_disable_inactivity = pChange->bValue;
                break;
             case kODUIChangeTime:
-               od_control.user_timelimit = MAX(OD_MIN_USER_TIME_MINUTES,
-                  MIN(OD_MAX_USER_TIME_MINUTES,
-                  od_control.user_timelimit + pChange->nValue));
+               od_control.user_timelimit = (INT16)ODKrnlAdjustedTime(
+                  od_control.user_timelimit, pChange->nValue);
                break;
             case kODUIChangeLockout:
                od_control.user_security = 0;
@@ -1300,6 +1505,33 @@ void ODKrnlDispatchPending(BOOL bAllowApplicationCallbacks)
                pChange = pNext;
             }
             return;
+         }
+      }
+
+      if(nChatRequest == FALSE)
+      {
+         nKrnlFuncPending &= ~KERNEL_FUNC_CHATTOGGLE;
+         if(od_control.od_chat_active)
+         {
+            ODKrnlEndChatMode();
+            /* Let this chat unwind before accepting another start. */
+            return;
+         }
+      }
+      else if(nChatRequest == TRUE && !od_control.od_chat_active)
+      {
+         if(bDeferOutput)
+            nKrnlFuncPending |= KERNEL_FUNC_CHATTOGGLE;
+         else
+         {
+            /* Dispatch can run from od_kernel's own API exit. */
+            BOOL bWasKernelActive = bKernelActive;
+            /* The startup kernel must not replay a deferred chat start. */
+            nKrnlFuncPending &= ~KERNEL_FUNC_CHATTOGGLE;
+            bKernelActive = FALSE;
+            ODKrnlChatMode();
+            bKernelActive = bWasKernelActive;
+            if(eODLifecycleState != kODLifecycleActive) return;
          }
       }
    }
@@ -1397,6 +1629,7 @@ static void ODKrnlChatMode(void)
 
    bForceStatusUpdate = TRUE;
    CALL_KERNEL_IF_NEEDED();
+   if(eODLifecycleState >= kODLifecycleExitPending) goto cleanup;
 
    /* Note that chat mode is now active. */
    od_control.od_chat_active = TRUE;
@@ -1405,11 +1638,12 @@ static void ODKrnlChatMode(void)
    if(od_control.od_cbefore_chat!=NULL)
    {
       bShellChatActive = TRUE;
-      (*od_control.od_cbefore_chat)();
+      OD_CALL_CLIENT((*od_control.od_cbefore_chat)());
       bShellChatActive = FALSE;
 
       /* If chat has been deactivated, then return right away */
-      if(!od_control.od_chat_active) goto cleanup;
+      if(!od_control.od_chat_active || eODLifecycleState >= kODLifecycleExitPending)
+         goto cleanup;
    }
 
    /* Display a message indicating that the sysop has entered chat mode. */
@@ -1430,11 +1664,12 @@ static void ODKrnlChatMode(void)
    /* Start a timer that will elapse after 25 milliseconds. */
    ODTimerStart(&Timer, CHAT_YIELD_PERIOD);
 
-   /* Loop while sysop chat mode is stilil on. */
-   while(od_control.od_chat_active)
+   while(od_control.od_chat_active && eODLifecycleState < kODLifecycleExitPending)
    {
+      ODCoreFlushOutput(OD_NO_TIMEOUT);
       /* Obtain the next key from the user. */
       chKeyPressed = od_get_key(FALSE);
+      if(eODLifecycleState >= kODLifecycleExitPending) goto cleanup;
 
       /* If color not set correctly. */
       if(od_control.od_last_input != bSysopColor)
@@ -1572,9 +1807,14 @@ static void ODKrnlChatMode(void)
          goto cleanup;
       }
 
-      /* Give up processor after 25 milliseconds elapsed. */
-      else if(ODTimerElapsed(&Timer))
+      /* Service operator controls even when characters arrive continuously. */
+      if(ODTimerElapsed(&Timer))
       {
+#ifdef ODPLAT_WIN32
+         /* Publish output and process the GUI while this chat is active.
+          * A local stop must unwind before another start is dispatched. */
+         if(od_control.od_chat_active && !ODSyncAPICheckpoint()) goto cleanup;
+#endif
          od_sleep(0);
 
          /* Restart the timer, so that it will elapse after another */
@@ -1612,7 +1852,7 @@ static void ODKrnlChatCleanup(void)
    if(od_control.od_cafter_chat != NULL)
    {
       bShellChatActive = TRUE;
-      (*od_control.od_cafter_chat)();
+      OD_CALL_CLIENT((*od_control.od_cafter_chat)());
       bShellChatActive = FALSE;
    }
 

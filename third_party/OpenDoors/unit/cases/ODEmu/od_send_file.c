@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #define UT_CUSTOM_MOCK_od_init
 #define UT_CUSTOM_MOCK_ODSyncAPIEntry
 #define UT_CUSTOM_MOCK_ODSyncAPIExit
@@ -304,6 +305,7 @@ static void sends_an_explicit_local_file_to_eof(void)
    add_read((FILE *)&ut_remote_token, "line\n");
    add_read((FILE *)&ut_remote_token, NULL);
    UT_ASSERT(utt_od_send_file("screen.ans"));
+   UT_FLUSHED();
    UT_ASSERT_EQ_UINT(1, ut_emulate_calls);
    UT_ASSERT(ut_emulate_remote[0]);
    UT_ASSERT(ut_emulate_session[0]);

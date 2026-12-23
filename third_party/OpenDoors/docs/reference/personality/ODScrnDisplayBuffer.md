@@ -1,6 +1,6 @@
 # `ODScrnDisplayBuffer()`
 
-Writes a counted character buffer to the DOS local screen.
+Writes a counted character buffer to the local console screen.
 
 ## Synopsis
 

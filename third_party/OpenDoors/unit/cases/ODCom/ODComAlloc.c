@@ -93,8 +93,8 @@ static void initializes_every_generic_port_setting(void)
 #ifdef INCLUDE_SOCKET_COM
    UT_ASSERT_EQ_INT(FALSE, port->bTelnetSocket);
    UT_ASSERT_EQ_INT(kTelnetInputData, port->TelnetInputState);
-   UT_ASSERT_EQ_INT(FALSE, port->bTelnetInputReplay);
-   UT_ASSERT_EQ_INT(0, port->btTelnetInputReplay);
+   UT_ASSERT_EQ_INT(FALSE, port->bTelnetAfterCR);
+   UT_ASSERT_EQ_INT(0, port->btTelnetBinary);
 #endif
    UT_ASSERT_EQ_UINT(1, ut_set_port_calls);
 #ifdef ODPLAT_WIN32

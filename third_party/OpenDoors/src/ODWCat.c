@@ -60,7 +60,7 @@
  *
  *     Return: void
  */
-ODAPIDEF void ODCALL pdef_wildcat(BYTE btOperation)
+ODAPIDEF void ODCALLBACK pdef_wildcat(BYTE btOperation)
 {
 #if defined(ODPLAT_DOS) || defined(ODPLAT_DOS32) || defined(ODPLAT_WIN32)
    static char abtGreyBlock[2] = {' ', 0x70};

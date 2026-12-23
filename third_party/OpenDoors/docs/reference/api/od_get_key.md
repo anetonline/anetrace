@@ -10,16 +10,22 @@ char od_get_key(BOOL bWait);
 
 ## Description
 
-[`od_get_key()`](od_get_key.md) returns remote keystrokes and enabled local
+[`od_get_key()`](od_get_key.md) returns CP437 characters when
+[`UTF-8 input`](od_set_input_utf8.md) is enabled. It skips malformed and
+unmappable characters. For binary data use [`od_get_input()`](od_get_input.md)
+with [`GETIN_RAW`](../constants/input.md#getin_raw).
+
+It returns remote keystrokes and enabled local
 keyboard input in arrival order. Local keys consumed as OpenDoors sysop
 commands do not enter this queue; other local input can therefore operate the
 door in the same manner as remote input.
 
 If `bWait` is [`TRUE`](../constants/general.md#true), the function waits until
-an acceptable character is available. While waiting, a single-threaded build
-continues normal [`od_kernel()`](od_kernel.md) processing and yields time to
-other tasks. If `bWait` is [`FALSE`](../constants/general.md#false), an empty
-queue causes an immediate zero return.
+an acceptable character is available. The wait services [`od_kernel()`](od_kernel.md)
+periodically on all platforms. If `bWait` is
+[`FALSE`](../constants/general.md#false), an empty queue returns zero. Once Unix standard input ends and
+buffered keys run out, even a waiting call returns zero. With automatic
+carrier detection disabled, check [`od_carrier()`](od_carrier.md) before retrying.
 
 Line-feed bytes are discarded. This accommodates connections which supply the
 carriage-return/line-feed pair for Enter: the carriage return is returned and

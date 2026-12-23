@@ -3,15 +3,15 @@
 ;
 ; Keep every historical decorated and undecorated ordinal stable.  New
 ; exports must be appended after ordinal 145.
-LIBRARY ODOORS63
-VERSION 6.3
+LIBRARY ODOORS64
+VERSION 6.4
 EXPORTS
-   ODConfigInit=_ODConfigInit@0 @1
-   ODLogEnable=_ODLogEnable@0 @2
-   ODMPSEnable=_ODMPSEnable@0 @3
-   _ODConfigInit@0=_ODConfigInit@0 @4
-   _ODLogEnable@0=_ODLogEnable@0 @5
-   _ODMPSEnable@0=_ODMPSEnable@0 @6
+   ODConfigInit=ODConfigInit @1
+   ODLogEnable=ODLogEnable @2
+   ODMPSEnable=ODMPSEnable @3
+   _ODConfigInit=ODConfigInit @4
+   _ODLogEnable=ODLogEnable @5
+   _ODMPSEnable=ODMPSEnable @6
    _od_control=od_control @7 DATA
    _od_printf=od_printf @8
    _od_add_personality@16=_od_add_personality@16 @9
@@ -70,10 +70,10 @@ EXPORTS
    _od_split_cmd_line@8=_od_split_cmd_line@8 @62
    _od_window_create@36=_od_window_create@36 @63
    _od_window_remove@4=_od_window_remove@4 @64
-   _pdef_opendoors@4=_pdef_opendoors@4 @65
-   _pdef_pcboard@4=_pdef_pcboard@4 @66
-   _pdef_ra@4=_pdef_ra@4 @67
-   _pdef_wildcat@4=_pdef_wildcat@4 @68
+   _pdef_opendoors=pdef_opendoors @65
+   _pdef_pcboard=pdef_pcboard @66
+   _pdef_ra=pdef_ra @67
+   _pdef_wildcat=pdef_wildcat @68
    od_add_personality=_od_add_personality@16 @69
    od_autodetect=_od_autodetect@4 @70
    od_carrier=_od_carrier@0 @71
@@ -127,10 +127,10 @@ EXPORTS
    od_split_cmd_line=_od_split_cmd_line@8 @119
    od_window_create=_od_window_create@36 @120
    od_window_remove=_od_window_remove@4 @121
-   pdef_opendoors=_pdef_opendoors@4 @122
-   pdef_pcboard=_pdef_pcboard@4 @123
-   pdef_ra=_pdef_ra@4 @124
-   pdef_wildcat=_pdef_wildcat@4 @125
+   pdef_opendoors=pdef_opendoors @122
+   pdef_pcboard=pdef_pcboard @123
+   pdef_ra=pdef_ra @124
+   pdef_wildcat=pdef_wildcat @125
    _od_restore_screen_ex@8=_od_restore_screen_ex@8 @126
    _od_save_screen_ex@8=_od_save_screen_ex@8 @127
    _od_save_screen_size@0=_od_save_screen_size@0 @128
@@ -159,8 +159,8 @@ EXPORTS
    od_reserve_wait_until=_od_reserve_wait_until@8 @153
    _od_reserve_end@0=_od_reserve_end@0 @154
    od_reserve_end=_od_reserve_end@0 @155
-   _pdef_od_onerow@4=_pdef_od_onerow@4 @156
-   pdef_od_onerow=_pdef_od_onerow@4 @157
+   _pdef_od_onerow=pdef_od_onerow @156
+   pdef_od_onerow=pdef_od_onerow @157
    _od_get_user_id@0=_od_get_user_id@0 @158
    od_get_user_id=_od_get_user_id@0 @159
    _od_local_display_is_tty@0=_od_local_display_is_tty@0 @160
@@ -175,3 +175,23 @@ EXPORTS
    od_local_bitmap_close=_od_local_bitmap_close@4 @169
    _od_local_bitmap_set_pointer_visible@8=_od_local_bitmap_set_pointer_visible@8 @170
    od_local_bitmap_set_pointer_visible=_od_local_bitmap_set_pointer_visible@8 @171
+   _od_send@16=_od_send@16 @172
+   od_send=_od_send@16 @173
+   _od_reset_inactivity@0=_od_reset_inactivity@0 @174
+   od_reset_inactivity=_od_reset_inactivity@0 @175
+   _od_enable_unsolicited_output@4=_od_enable_unsolicited_output@4 @176
+   od_enable_unsolicited_output=_od_enable_unsolicited_output@4 @177
+   _od_set_telnet_binary_fallback@8=_od_set_telnet_binary_fallback@8 @178
+   od_set_telnet_binary_fallback=_od_set_telnet_binary_fallback@8 @179
+   _od_get_telnet_binary@12=_od_get_telnet_binary@12 @180
+   od_get_telnet_binary=_od_get_telnet_binary@12 @181
+   _od_unicode_to_cp437@4=_od_unicode_to_cp437@4 @182
+   od_unicode_to_cp437=_od_unicode_to_cp437@4 @183
+   _od_cp437_to_unicode@4=_od_cp437_to_unicode@4 @184
+   od_cp437_to_unicode=_od_cp437_to_unicode@4 @185
+   _od_utf8_to_cp437@16=_od_utf8_to_cp437@16 @186
+   od_utf8_to_cp437=_od_utf8_to_cp437@16 @187
+   _od_cp437_to_utf8@12=_od_cp437_to_utf8@12 @188
+   od_cp437_to_utf8=_od_cp437_to_utf8@12 @189
+   _od_set_input_utf8@4=_od_set_input_utf8@4 @190
+   od_set_input_utf8=_od_set_input_utf8@4 @191

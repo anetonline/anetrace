@@ -3,6 +3,7 @@
 #define UT_CUSTOM_MOCK_sigemptyset
 #define UT_CUSTOM_MOCK_sigaddset
 #define UT_CUSTOM_MOCK_sigprocmask
+#define UT_CUSTOM_MOCK_sigismember
 #endif
 #ifdef ODPLAT_WIN32
 #define UT_CUSTOM_MOCK_ODMutexInitialize
@@ -17,6 +18,8 @@ static unsigned ut_time_calls;
 static unsigned ut_empty_calls;
 static unsigned ut_add_calls;
 static unsigned ut_mask_calls;
+static int ut_failure;
+static int ut_preblocked;
 #endif
 #ifdef ODPLAT_WIN32
 static tODResult ut_mutex_result;
@@ -38,7 +41,7 @@ int utm_sigemptyset(sigset_t *set)
 {
    UT_ASSERT_NOT_NULL(set);
    ++ut_empty_calls;
-   return(0);
+   return ut_failure == 1 ? -1 : 0;
 }
 
 int utm_sigaddset(sigset_t *set, int signal_number)
@@ -46,16 +49,23 @@ int utm_sigaddset(sigset_t *set, int signal_number)
    UT_ASSERT_NOT_NULL(set);
    UT_ASSERT_EQ_INT(SIGHUP, signal_number);
    ++ut_add_calls;
-   return(0);
+   return ut_failure == 2 ? -1 : 0;
 }
 
 int utm_sigprocmask(int operation, const sigset_t *set, sigset_t *old_set)
 {
    UT_ASSERT_EQ_INT(SIG_BLOCK, operation);
    UT_ASSERT_NOT_NULL(set);
-   UT_ASSERT_NULL(old_set);
+   UT_ASSERT_NOT_NULL(old_set);
    ++ut_mask_calls;
-   return(0);
+   return ut_failure == 3 ? -1 : 0;
+}
+
+int utm_sigismember(const sigset_t *mask, int signo)
+{
+   UT_ASSERT_NOT_NULL(mask);
+   UT_ASSERT_EQ_INT(SIGHUP, signo);
+   return ut_preblocked;
 }
 #endif
 
@@ -91,7 +101,9 @@ static void reset_initialization(void)
    ut_times[1] = 200;
    ut_time_calls = 0;
 #ifdef ODPLAT_NIX
+   od_control.od_disable = 0;
    ut_empty_calls = ut_add_calls = ut_mask_calls = 0;
+   ut_failure = ut_preblocked = 0;
 #endif
 #ifdef OD_THREAD_SUPPORT
    ut_subsystem = kODWindowsSubsystemGUI;
@@ -123,6 +135,13 @@ static void initializes_cooperative_kernel_state(void)
    UT_ASSERT_EQ_UINT(1, ut_empty_calls);
    UT_ASSERT_EQ_UINT(1, ut_add_calls);
    UT_ASSERT_EQ_UINT(1, ut_mask_calls);
+   UT_ASSERT(bRestoreHangup);
+   UT_ASSERT(!bHostHandlesHangup);
+   reset_initialization();
+   ut_preblocked = 1;
+   UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODKrnlInitialize());
+   UT_ASSERT(!bRestoreHangup);
+   UT_ASSERT(!bHostHandlesHangup);
 #endif
 #ifdef ODPLAT_WIN32
    UT_ASSERT_EQ_UINT(1, ut_initialize_calls);
@@ -180,7 +199,38 @@ static void reports_state_lock_initialization_failure_and_reuses_the_lock(void)
 }
 #endif
 
+#ifdef ODPLAT_NIX
+static void leaves_host_signal_mask_alone(void)
+{
+   reset_initialization();
+   od_control.od_disable |= DIS_SIGHUP;
+   ut_failure = 3;
+   UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODKrnlInitialize());
+   UT_ASSERT_EQ_UINT(0, ut_empty_calls);
+   UT_ASSERT_EQ_UINT(0, ut_add_calls);
+   UT_ASSERT_EQ_UINT(0, ut_mask_calls);
+   UT_ASSERT(bHostHandlesHangup);
+   UT_ASSERT(!bRestoreHangup);
+}
+
+static void reports_signal_setup_failure(void)
+{
+   int i;
+   for(i = 1; i <= 3; ++i)
+   {
+      reset_initialization();
+      ut_failure = i;
+      UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODKrnlInitialize());
+      UT_ASSERT_EQ_UINT(0, ut_time_calls);
+   }
+}
+#endif
+
 static const UTTestCase ut_cases[] = {
+#ifdef ODPLAT_NIX
+   {"host signal mask", leaves_host_signal_mask_alone},
+   {"signal setup", reports_signal_setup_failure},
+#endif
    {"state", initializes_cooperative_kernel_state},
 #ifdef ODPLAT_WIN32
    {"console state", console_mode_uses_only_cooperative_kernel_state},

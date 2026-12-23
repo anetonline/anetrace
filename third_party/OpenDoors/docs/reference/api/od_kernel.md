@@ -10,25 +10,23 @@ void od_kernel(void);
 
 ## Description
 
-OpenDoors functions call [`od_kernel()`](od_kernel.md) regularly in builds
-which require explicit servicing. An application normally calls it directly
-only during a computation, polling loop, or wait which can run for more than
-about one second without making any other OpenDoors call.
+OpenDoors services the kernel cooperatively on all platforms. Many functions
+call [`od_kernel()`](od_kernel.md) internally. Call it directly during
+computations, polling loops or waits that can run for more than about a
+second without another OpenDoors call.
 
-Every invocation first calls
-[`od_control.od_ker_exec`](../control/customization.md#od_ker_exec), when that
-callback is installed. A recursive call made while the kernel is already
-active returns immediately, preventing callbacks and functions invoked by the
-kernel from re-entering the processing loop.
+A recursive call while the kernel is active returns immediately. Otherwise,
+the active session invokes [`od_control.od_ker_exec`](../control/customization.md#od_ker_exec)
+if installed, before processing input and timers.
 
-In a single-threaded build, periodic processing includes:
+Periodic processing includes the following tasks when applicable.
 
 - reading available remote bytes into the common input queue;
 - checking carrier detect unless
   [`DIS_CARRIERDETECT`](../constants/session.md#dis_carrierdetect) is set;
-- processing enabled DOS local-keyboard input, sysop command keys, custom hot
+- processing enabled local keyboard input, sysop command keys, custom hot
   keys, chat, and DOS shell requests;
-- updating or redrawing the DOS status line as required;
+- updating or redrawing the local personality status line as required;
 - deducting elapsed minutes from
   [`od_control.user_timelimit`](../control/caller.md#user_timelimit), issuing
   time warnings, and enforcing the session time limit; and
@@ -39,12 +37,9 @@ timeout can cause the normal OpenDoors shutdown path to terminate the door from
 inside this function. Delaying kernel calls therefore delays detection of those
 conditions and the handling of local keys; it does not disable them.
 
-On Win32, the connection and time processing is performed by background
-threads. A direct call still invokes
-[`od_control.od_ker_exec`](../control/customization.md#od_ker_exec), but the
-remainder of the single-threaded processing loop is omitted. Unix builds use
-the single-threaded path unless configured to provide their own periodic kernel
-mechanism.
+The Windows GUI queues operator commands for the application to process.
+Use [`od_enable_unsolicited_output()`](od_enable_unsolicited_output.md) to
+defer warnings and operator chat or shell requests during a transfer.
 
 ## Return value
 

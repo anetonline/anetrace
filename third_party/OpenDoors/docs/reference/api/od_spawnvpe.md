@@ -24,8 +24,10 @@ INT16 od_spawnvpe(INT16 nModeFlag, const char *pszPath,
   current `PATH` environment variable.
 
 `papszArg`
-: Null-terminated argument array. Supply the executable name in element zero
-  when required by the child program or host C runtime. On Windows and
+: Pass `NULL` to run the program without extra arguments. OpenDoors supplies
+  `{ pszPath, NULL }` on every platform. If you pass a null-terminated array,
+  put the program name in element zero and the first argument in element one.
+  OpenDoors uses the supplied array without inserting another name. On Windows and
   Unix-like systems, each string represents one raw argument; callers do not
   add quotation marks merely because an argument contains spaces. On DOS, the
   compiler runtime serializes the array into a raw command tail, whose eventual
@@ -38,14 +40,17 @@ INT16 od_spawnvpe(INT16 nModeFlag, const char *pszPath,
 ## Return value
 
 With [`P_WAIT`](../constants/general.md#p_wait), the function returns `-1` if
-the child could not be launched. Otherwise, it returns the exit status supplied
-by the child process. The public return type is
+the launch fails or OpenDoors cannot suspend or restore communications.
+In the latter case, [`od_control.od_error`](../control/runtime.md#od_error)
+is [`ERR_GENERALFAILURE`](../constants/errors.md#err_generalfailure).
+The child may already have run when restoration fails. Otherwise, the
+function returns the child's exit status. The public return type is
 [`INT16`](../types.md#int16), so a wider native result is narrowed.
 
-With [`P_NOWAIT`](../constants/general.md#p_nowait), `-1` reports that the
-asynchronous child could not be launched. Any other value reports a successful
-launch. The successful value is platform dependent and must not be treated as
-a portable process identifier.
+With [`P_NOWAIT`](../constants/general.md#p_nowait), Windows and Unix return
+zero on successful launch and `-1` on failure. The caller receives no process
+handle, process ID or child exit status. When supporting older releases,
+treat any result other than `-1` as a successful launch.
 
 ## Description
 
@@ -55,13 +60,23 @@ child's environment, searches for an executable named without a directory, and
 returns the child's exit status when called with
 [`P_WAIT`](../constants/general.md#p_wait).
 
-Before a waited-for launch, OpenDoors drains pending output and suspends the
-communications and kernel resources which cannot remain active across the
-child. On platforms with a local screen, it preserves the screen state as
-described below. After the child finishes, OpenDoors reopens those resources,
-clears stale input, restores the saved local state, and adjusts the caller's
-remaining-time accounting according to
-[`od_spawn_freeze_time`](../control/customization.md#od_spawn_freeze_time).
+On Unix, before executing the program, the child removes the `SIGHUP` block
+introduced by OpenDoors. A block already in place when the session started
+is preserved. With [`DIS_SIGHUP`](../constants/session.md#dis_sighup) set
+at startup the child inherits the launching thread's `SIGHUP` mask unchanged.
+The parent's signal mask stays in effect during the launch.
+
+Before a waited-for launch, OpenDoors drains pending output. It keeps supplied
+sockets and serial handles open in the parent, including any Telnet negotiation
+in progress. It prevents the child from inheriting the supplied handle and
+restores its inheritance settings even if the launch fails. Ports opened by
+OpenDoors are suspended and reopened around the wait.
+
+When the wait ends, OpenDoors clears stale input and restores the saved local
+state. The kernel charges each elapsed minute boundary once, including a
+partial first minute on a BBSDEV deadline. Set
+[`od_spawn_freeze_time`](../control/customization.md#od_spawn_freeze_time)
+to preserve the remaining balance and the time until the next deduction.
 
 On Windows, OpenDoors quotes and escapes each raw argument before passing it to
 the target's `_spawnvpe()`-compatible interface. Unix-like targets pass the
@@ -91,12 +106,11 @@ whose value is `two words` reaches a conventional C child as one argument
 containing those two words; caller-supplied quotation marks are preserved as
 literal characters in that argument. Programs which intentionally use a
 different command-line decoder may instead use [`od_spawn()`](od_spawn.md) to
-supply preformatted Windows command text. A successful
-[`P_NOWAIT`](../constants/general.md#p_nowait) value originates as a native
-process handle, but the public interface narrows it to
-[`INT16`](../types.md#int16); portable code must use it only as a success
-result. A waited-for child is accompanied by a local "Running sub-program..."
-message.
+supply preformatted Windows command text. For
+[`P_NOWAIT`](../constants/general.md#p_nowait), OpenDoors checks the
+full-width runtime result for failure and closes the process handle on
+success. The child continues to run. A waited-for child is accompanied by
+a local "Running sub-program..." message.
 
 On Unix-like targets, executable names do not receive DOS `.COM` or `.EXE`
 suffixes. A bare name is checked in the current directory and then in the
@@ -109,14 +123,17 @@ zombie owned by the door. This operation does not change the application's
 
 Allocation of the DOS screen or directory buffers, or of the temporary Windows
 quoted argument vector, can fail with
-[`ERR_MEMORY`](../constants/errors.md#err_memory). On Windows, a null argument
-array or a null element zero fails with
+[`ERR_MEMORY`](../constants/errors.md#err_memory). On Windows, a supplied
+argument array whose first element is `NULL` fails with
 [`ERR_PARAMETER`](../constants/errors.md#err_parameter). Other native launch
 failures are represented by the return value and the platform runtime's error
 state; this function does not translate every native failure into
 [`od_control.od_error`](../control/runtime.md#od_error).
 
 ## Example
+
+To start the command interpreter with no switches, use
+`od_spawnvpe(P_WAIT, "cmd.exe", NULL, NULL)` on Windows.
 
 This example searches for `TEST.EXE`, supplies two arguments, and gives the
 child a copy of the current environment:

@@ -29,7 +29,7 @@ window can contain. The saved cursor row is moved upward by the number of
 skipped rows. If the saved cursor was above the retained portion, its row is
 clamped to the first restored row; its saved column is retained.
 
-When ANSI, AVATAR, or RIP operation is available, OpenDoors clears the screen,
+When ANSI or AVATAR operation is available, OpenDoors clears the screen,
 displays the saved character-and-attribute cells with
 [`od_puttext()`](od_puttext.md), then restores the saved cursor position and
 display attribute. In a remote session the block is also recorded in the

@@ -1,5 +1,5 @@
 static tInputQueueInfo ut_queue;
-static tODInputEvent ut_events[4];
+static tQueuedEvent ut_events[4];
 #ifdef OD_THREAD_SUPPORT
 static char ut_semaphore_token;
 #endif

@@ -1,6 +1,8 @@
-# Getting started
+# Getting started in C {#getting-started}
 
-Every OpenDoors program includes [`OpenDoor.h`](reference/api/index.md),
+For C++20, Go, Python or Rust, [choose the guide for your language](index.md#choose-a-language).
+
+A C door includes [`OpenDoor.h`](reference/api/index.md),
 supplies a small amount of program information through
 [`od_control`](reference/control/index.md), and then calls the API functions it
 needs. OpenDoors initializes itself when most API functions are first called,
@@ -8,14 +10,17 @@ but an explicit call to [`od_init()`](reference/api/od_init.md) makes the
 program's startup sequence much clearer.
 
 ```c
+#include <string.h>
 #include "OpenDoor.h"
 
 int main(int argc, char **argv)
 {
-    od_control.od_prog_name = "Hello Door";
-    od_control.od_prog_version = "1.0";
+    strcpy(od_control.od_prog_name, "Hello Door");
+    strcpy(od_control.od_prog_version, "1.0");
 
-#ifndef _WIN32
+#ifdef ODPLAT_WIN32
+    od_parse_cmd_line_cons(argc, argv);
+#else
     od_parse_cmd_line(argc, argv);
 #endif
     od_init();
@@ -48,7 +53,7 @@ target_link_libraries(mydoor PRIVATE OpenDoors::Shared)
 An installed OpenDoors package provides the same target names:
 
 ```cmake
-find_package(OpenDoors 6.3 CONFIG REQUIRED COMPONENTS Shared)
+find_package(OpenDoors 6.4 CONFIG REQUIRED COMPONENTS Shared)
 target_link_libraries(mydoor PRIVATE OpenDoors::Shared)
 ```
 

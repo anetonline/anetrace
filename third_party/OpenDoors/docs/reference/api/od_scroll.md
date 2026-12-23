@@ -39,7 +39,7 @@ scrolling every old row out of the area.
 particular previous value. The AVATAR implementation always blanks them while
 updating the screen model; the ANSI implementation leaves them uncleared.
 
-The function requires ANSI, AVATAR, or RIP operation. In AVATAR mode,
+The function requires ANSI or AVATAR operation. In AVATAR mode,
 OpenDoors transmits the terminal's rectangular-scroll command, updates the
 virtual or local screen, and blanks the newly exposed rows. In ANSI mode, it
 moves the retained cells using [`od_gettext()`](od_gettext.md) and

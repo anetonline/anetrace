@@ -43,16 +43,26 @@
 #include "OpenDoor.h"
 #include "ODGen.h"
 #include "ODInQue.h"
+#include "ODCom.h"
 #include "ODPlat.h"
 #include "ODKrnl.h"
 #include "ODSafe.h"
 #include "ODSync.h"
 
 
+/* The queue holds the byte event prefix only. ODReadInput decodes the
+ * character on removal, so dwCodePoint needs no space in the DOS ring. */
+typedef struct
+{
+   tODInputEventType EventType;
+   BOOL bFromRemote;
+   char chKeyPress;
+} tQueuedEvent;
+
 /* Input queue handle structure. */
 typedef struct
 {
-   tODInputEvent *paEvents;
+   tQueuedEvent *paEvents;
    INT nQueueEntries;
    INT nInIndex;
    INT nOutIndex;
@@ -102,7 +112,7 @@ typedef struct
 tODResult ODInQueueAlloc(tODInQueueHandle *phInQueue, INT nInitialQueueSize)
 {
    tInputQueueInfo *pInputQueueInfo = NULL;
-   tODInputEvent *pInputQueue = NULL;
+   tQueuedEvent *pInputQueue = NULL;
    tODResult Result = kODRCNoMemory;
    size_t nQueueBytes;
 
@@ -113,7 +123,7 @@ tODResult ODInQueueAlloc(tODInQueueHandle *phInQueue, INT nInitialQueueSize)
 
    if(nInitialQueueSize < 2)
       return(kODRCInvalidCall);
-   if(!ODSizeMultiply((size_t)nInitialQueueSize, sizeof(tODInputEvent),
+   if(!ODSizeMultiply((size_t)nInitialQueueSize, sizeof(tQueuedEvent),
       &nQueueBytes))
       return(kODRCNoMemory);
 
@@ -289,7 +299,7 @@ tODResult ODInQueueAddEvent(tODInQueueHandle hInQueue,
 
    /* Otherwise, add the new event to the input queue. */
    memcpy(&pInputQueueInfo->paEvents[pInputQueueInfo->nInIndex], pEvent,
-      sizeof(tODInputEvent));
+      sizeof(tQueuedEvent));
 
    OD_IN_QUEUE_RECORD_CONTROL_KEY(pEvent);
 
@@ -340,7 +350,7 @@ tODResult ODInQueueAddEvents(tODInQueueHandle hInQueue,
    for(nEvent = 0; nEvent < nEvents; ++nEvent)
    {
       memcpy(&pInputQueueInfo->paEvents[pInputQueueInfo->nInIndex],
-         &paEvents[nEvent], sizeof(tODInputEvent));
+         &paEvents[nEvent], sizeof(tQueuedEvent));
       OD_IN_QUEUE_RECORD_CONTROL_KEY(&paEvents[nEvent]);
       pInputQueueInfo->nInIndex = (pInputQueueInfo->nInIndex + 1)
          % pInputQueueInfo->nQueueEntries;
@@ -419,7 +429,7 @@ tODResult ODInQueueCommitReservedEvent(tODInQueueHandle hInQueue,
    --pInputQueueInfo->nReservedEntries;
    pInputQueueInfo->nLastActivityTime = time(NULL);
    memcpy(&pInputQueueInfo->paEvents[pInputQueueInfo->nInIndex], pEvent,
-      sizeof(tODInputEvent));
+      sizeof(tQueuedEvent));
    OD_IN_QUEUE_RECORD_CONTROL_KEY(pEvent);
    pInputQueueInfo->nInIndex = (pInputQueueInfo->nInIndex + 1)
       % pInputQueueInfo->nQueueEntries;
@@ -454,6 +464,10 @@ char ODInQueueExchangeLastControlKey(tODInQueueHandle hInQueue,
 }
 
 
+/* Kernel calls normally poll. Only an empty queue may grant a wait for
+ * input, and od_kernel clears it as soon as it receives a byte. */
+tODMilliSec ODMaxMSToWait = 0;
+
 /* ----------------------------------------------------------------------------
  * ODInQueueGetNextEvent()
  *
@@ -469,68 +483,70 @@ char ODInQueueExchangeLastControlKey(tODInQueueHandle hInQueue,
  *
  *             Timeout  - Maximum time, in milliseconds, to wait for next input
  *                        event. A value of OD_NO_TIMEOUT causes this function
- *                        to only return when an input event is obtained.
+ *                        to wait until input arrives or shutdown begins.
  *
- *     Return: kODRCSuccess on succes, or kODRCTimeout if the maximum wait time
- *             is exceeded.
+ *     Return: kODRCSuccess on success, kODRCTimeout if the maximum wait time
+ *             is exceeded, or kODRCGeneralFailure if shutdown has begun.
  */
-tODMilliSec ODMaxMSToWait = 1;
 tODResult ODInQueueGetNextEvent(tODInQueueHandle hInQueue,
    tODInputEvent *pEvent, tODMilliSec Timeout)
 {
    tInputQueueInfo *pInputQueueInfo = ODHANDLE2PTR(hInQueue, tInputQueueInfo);
+   BOOL bTimed = Timeout != 0 && Timeout != OD_NO_TIMEOUT;
+   tODTimer Timer;
+#ifdef ODPLAT_WIN32
+   BOOL bWaitOnPort = od_control.baud != 0
+      && (od_control.od_com_method == COM_SOCKET
+         || od_control.od_com_method == COM_DOOR32);
+#endif
+
+   /* The kernel can finish shutdown and free the queue during a wait.
+    * Check before the first access and after each kernel call. */
+   if(eODLifecycleState >= kODLifecycleExitPending)
+      return(kODRCGeneralFailure);
 
    ASSERT(pInputQueueInfo != NULL);
    ASSERT(pEvent != NULL);
 
+   if(bTimed) ODTimerStart(&Timer, Timeout);
+
 #ifdef OD_THREAD_SUPPORT
 
 #ifdef ODPLAT_WIN32
-   if(ODPlatGetWindowsSubsystem() == kODWindowsSubsystemConsole)
+   if(bWaitOnPort || ODPlatGetWindowsSubsystem() == kODWindowsSubsystemConsole)
    {
-      tODTimer Timer;
-
-      if(Timeout != 0 && Timeout != OD_NO_TIMEOUT)
-         ODTimerStart(&Timer, Timeout);
-
       for(;;)
       {
-         /* Console mode must never block on this semaphore: keyboard and
-          * communications producers run in the cooperative kernel below. */
+         /* Console keys and remote bytes are collected by the kernel.
+          * Waiting on the semaphore alone cannot wake it for those events. */
          if(ODSemaphoreDown(pInputQueueInfo->hItemCountSemaphore, 0)
             == kODRCSuccess)
          {
             break;
          }
-         /* Console mode has no keyboard producer thread.  Poll the same
-          * cooperative kernel as DOS, then check the semaphore again so a
-         * newly queued event can be consumed without an extra yield. */
+         /* Poll both sources before allowing a wait on the port. */
          CALL_KERNEL_IF_NEEDED();
-         if(ODSemaphoreDown(pInputQueueInfo->hItemCountSemaphore, 0)
-            == kODRCSuccess)
-         {
-            break;
-         }
          if(eODLifecycleState >= kODLifecycleExitPending)
             return(kODRCGeneralFailure);
+         if(bTimed && ODTimerElapsed(&Timer))
+            return(kODRCTimeout);
+         if(ODSemaphoreDown(pInputQueueInfo->hItemCountSemaphore, 0)
+            == kODRCSuccess)
+         {
+            break;
+         }
          if(Timeout == 0)
             return(kODRCTimeout);
-         if(Timeout != OD_NO_TIMEOUT && ODTimerElapsed(&Timer))
-            return(kODRCTimeout);
-
-         od_sleep(0);
-         if(Timeout == OD_NO_TIMEOUT)
-         {
-            ODMaxMSToWait = 250;
-         }
-         else
-         {
-            ODMaxMSToWait = ODTimerLeft(&Timer);
-            if(ODMaxMSToWait == 0)
-               ODMaxMSToWait = 1;
-         }
+         if(!bWaitOnPort)
+            od_sleep(0);
+         ODMaxMSToWait = Timeout == OD_NO_TIMEOUT ? 250 : ODTimerLeft(&Timer);
+         if(ODMaxMSToWait == 0) return(kODRCTimeout);
          CALL_KERNEL_IF_NEEDED();
-         ODMaxMSToWait = 1;
+         ODMaxMSToWait = 0;
+         if(eODLifecycleState >= kODLifecycleExitPending)
+            return(kODRCGeneralFailure);
+         if(bTimed && ODTimerElapsed(&Timer))
+            return(kODRCTimeout);
       }
    }
    else
@@ -544,62 +560,52 @@ tODResult ODInQueueGetNextEvent(tODInQueueHandle hInQueue,
       {
          return(kODRCTimeout);
       }
+      if(bTimed && ODTimerElapsed(&Timer))
+      {
+         /* Return the token without removing the late event. */
+         ODSemaphoreUp(pInputQueueInfo->hItemCountSemaphore, 1);
+         return(kODRCTimeout);
+      }
    }
 
 #else /* !OD_THREAD_SUPPORT */
 
-   /* In non-multithreaded implementations, we check queue in and out     */
-   /* indicies to determine whether there are any events waiting in the   */
-   /* queue. If the queue is empty we loop, calling od_kernel() to check  */
-   /* for new events and od_yeild() to give more time to other processors */
-   /* if there is nothing for us to do, until an event is added to the    */
-   /* queue.                                                              */
+   /* The cooperative kernel produces events on DOS and POSIX. */
    if(pInputQueueInfo->nInIndex == pInputQueueInfo->nOutIndex)
    {
-      tODTimer Timer;
-
-      /* If a timeout has been specified, then start timer to keep track */
-      /* of how long we have been waiting.                               */
-      if(Timeout != 0 && Timeout != OD_NO_TIMEOUT)
-      {
-         ODTimerStart(&Timer, Timeout);
-      }
-
       /* As soon as we see that there is nothing in the queue, we do an */
       /* od_kernel() call to check for new input.                       */
       CALL_KERNEL_IF_NEEDED();
 
       /* As long as we don't have new input, we loop, yielding to other */
       /* processes, and then giving od_kernel() a chance to run.        */
-      while(pInputQueueInfo->nInIndex == pInputQueueInfo->nOutIndex)
+      for(;;)
       {
          if(eODLifecycleState >= kODLifecycleExitPending)
             return(kODRCGeneralFailure);
-
-         /* If a timeout has been specified, then ensure that the maximum */
-         /* wait time has not elapsed.                                    */
-         if(Timeout != 0 && Timeout != OD_NO_TIMEOUT
-            && ODTimerElapsed(&Timer))
-         {
+         /* Check the clock before consuming an event from this poll. */
+         if(bTimed && ODTimerElapsed(&Timer))
             return(kODRCTimeout);
-         }
+         if(pInputQueueInfo->nInIndex != pInputQueueInfo->nOutIndex)
+            break;
 
+#ifdef ODPLAT_NIX
+         if(ODStdioEOF()) return(kODRCEndOfFile);
+#endif
          if (Timeout == 0)
             return(kODRCTimeout);
 
-         /* Yield the processor to other tasks. */
-         od_sleep(0);
+         /* POSIX sockets and standard input yield in poll/select. DOS
+          * and local display polling still need a cooperative yield. */
+#ifdef ODPLAT_NIX
+         if(od_control.baud == 0)
+#endif
+            od_sleep(0);
 
-         /* Call od_kernel(). */
-         if (Timeout == OD_NO_TIMEOUT)
-            ODMaxMSToWait = 250; /* Kernel timer period. */
-         else {
-            ODMaxMSToWait = ODTimerLeft(&Timer);
-            if (ODMaxMSToWait == 0)
-               ODMaxMSToWait = 1;
-         }
+         ODMaxMSToWait = Timeout == OD_NO_TIMEOUT ? 250 : ODTimerLeft(&Timer);
+         if(ODMaxMSToWait == 0) return(kODRCTimeout);
          CALL_KERNEL_IF_NEEDED();
-         ODMaxMSToWait = 1;
+         ODMaxMSToWait = 0;
       }
    }
 
@@ -610,7 +616,9 @@ tODResult ODInQueueGetNextEvent(tODInQueueHandle hInQueue,
 #endif
    /* Copy next input event from the queue into the caller's structure. */
    memcpy(pEvent, &pInputQueueInfo->paEvents[pInputQueueInfo->nOutIndex],
-      sizeof(tODInputEvent));
+      sizeof(tQueuedEvent));
+   pEvent->btFlags = 0;
+   pEvent->dwCodePoint = 0;
 
    /* Move out pointer to the next queue item, wrapping back to the start */
    /* of the queue if needed.                                             */
@@ -643,7 +651,8 @@ void ODInQueueEmpty(tODInQueueHandle hInQueue)
    /* Remove all items from the queue. */
    while(ODInQueueWaiting(hInQueue))
    {
-      ODInQueueGetNextEvent(hInQueue, &InputEvent, 0);
+      if(ODInQueueGetNextEvent(hInQueue, &InputEvent, 0) != kODRCSuccess)
+         return;
    }
 }
 

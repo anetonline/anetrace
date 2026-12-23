@@ -49,7 +49,7 @@
 
 /* DLL specific defintions. */
 #ifdef ODPLAT_WIN32
-#define OD_DLL_NAME "ODOORS63"
+#define OD_DLL_NAME "ODOORS64"
 #endif /* ODPLAT_WIN32 */
 
 /* Windows always needs synchronization primitives; GUI applications also
@@ -118,30 +118,30 @@
 #endif /* ODPLAT_DOS */
 /* VERSION INFORMATION CONSTANTS. */
 #define OD_VER_SHORTNAME   "OpenDoors"
-#define OD_VER_STATUSLINE  "  OpenDoors 6.30 - (C) Copyright 1991-2001" \
+#define OD_VER_STATUSLINE  "  OpenDoors 6.40 - (C) Copyright 1991-2001" \
                            " by Brian Pirie                      "
-#define OD_VER_UNREG_STAT  "  OpenDoors 6.30  *WARNING* Unregistered Version" \
+#define OD_VER_UNREG_STAT  "  OpenDoors 6.40  *WARNING* Unregistered Version" \
                            " - Limit 1 month trial period! "
 
 #ifdef ODPLAT_DOS
-#define OD_VER_SIGNON      "[OpenDoors 6.30/DOS - " \
+#define OD_VER_SIGNON      "[OpenDoors 6.40/DOS - " \
                            "(C) Copyright 1991-2001 by Brian Pirie]\r\n"
-#define OD_VER_FULLNAME    "OpenDoors 6.30/DOS"
+#define OD_VER_FULLNAME    "OpenDoors 6.40/DOS"
 #endif /* ODPLAT_DOS */
 #ifdef ODPLAT_DOS32
-#define OD_VER_SIGNON      "[OpenDoors 6.30/DOS32 - " \
+#define OD_VER_SIGNON      "[OpenDoors 6.40/DOS32 - " \
                            "(C) Copyright 1991-2001 by Brian Pirie]\r\n"
-#define OD_VER_FULLNAME    "OpenDoors 6.30/DOS32"
+#define OD_VER_FULLNAME    "OpenDoors 6.40/DOS32"
 #endif /* ODPLAT_DOS32 */
 #ifdef ODPLAT_WIN32
-#define OD_VER_SIGNON      "[OpenDoors 6.30/Win32 - " \
+#define OD_VER_SIGNON      "[OpenDoors 6.40/Win32 - " \
                            "(C) Copyright 1991-2001 by Brian Pirie]\r\n"
-#define OD_VER_FULLNAME    "OpenDoors 6.30/Win32"
+#define OD_VER_FULLNAME    "OpenDoors 6.40/Win32"
 #endif /* ODPLAT_WIN32 */
 #ifdef ODPLAT_NIX
-#define OD_VER_SIGNON      "[OpenDoors 6.30/*nix - " \
+#define OD_VER_SIGNON      "[OpenDoors 6.40/*nix - " \
                            "(C) Copyright 1991-2001 by Brian Pirie]\r\n"
-#define OD_VER_FULLNAME    "OpenDoors 6.30/*nix"
+#define OD_VER_FULLNAME    "OpenDoors 6.40/*nix"
 #endif /* ODPLAT_NIX */
 
 

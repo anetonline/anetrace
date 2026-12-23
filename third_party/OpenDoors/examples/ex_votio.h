@@ -14,6 +14,13 @@
 #define VOTE_USER_RECORD_SIZE     236
 #define VOTE_QUESTION_RECORD_SIZE 664
 
+#define USER_FILENAME             "vote.usr"
+#define QUESTION_FILENAME         "vote.qst"
+#define USER_RESERVATION_NAME     "VoteUsers"
+#define QUESTION_RESERVATION_NAME "VoteQuestions"
+#define FILE_ACCESS_MAX_WAIT      20
+#define NEW_ANSWER               -1
+
 typedef struct
 {
    char szUserName[36];
@@ -47,6 +54,8 @@ typedef struct
    char szError[160];
 } tVoteFile;
 
+void VoteCreatorName(char *pszDest, const char *pszName,
+   BOOL bSourceUTF8, BOOL bDestUTF8);
 BOOL VoteUserRecordEncode(unsigned char *pachRecord,
    const tUserRecord *pUser);
 tVoteIOResult VoteUserRecordDecode(tUserRecord *pUser,
@@ -72,5 +81,17 @@ BOOL VoteFileOpen(tVoteFile *pFile, const char *pszDataName,
    unsigned int nWaitSeconds);
 BOOL VoteFileClose(tVoteFile *pFile);
 const char *VoteFileError(const tVoteFile *pFile);
+
+typedef enum
+{
+   kVoteCastSuccess,
+   kVoteCastDuplicate,
+   kVoteCastFull,
+   kVoteCastFailed,
+   kVoteCastUncertain
+} tVoteCastResult;
+
+tVoteCastResult VoteCast(int nUser, tUserRecord *pUser, int nQuestion,
+   tQuestionRecord *pQuestion, int nAnswer, const char *pszNewAnswer);
 
 #endif

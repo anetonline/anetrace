@@ -232,6 +232,10 @@ static void closes_a_lowered_socket_and_rejects_raise(void)
    UT_ASSERT_EQ_INT(kODRCSuccess,
       utt_ODComSetDTR(ODPTR2HANDLE(&ut_port, tPortInfo), FALSE));
    UT_ASSERT_EQ_UINT(1, ut_close_calls);
+   UT_ASSERT(ut_port.socket == (SOCKET)-1);
+   UT_ASSERT_EQ_INT(kODRCSuccess,
+      utt_ODComSetDTR(ODPTR2HANDLE(&ut_port, tPortInfo), FALSE));
+   UT_ASSERT_EQ_UINT(1, ut_close_calls);
 }
 #endif
 

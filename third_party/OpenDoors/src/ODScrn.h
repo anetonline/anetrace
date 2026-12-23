@@ -49,7 +49,7 @@
 #if defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
 extern INT nODScrnWidth;
 extern INT nODScrnHeight;
-#define ODLocalTextWidth(width) MAX(OD_SCREEN_WIDTH, (width))
+#define ODLocalTextWidth(width) MAX(OD_SCREEN_WIDTH, MIN(UCHAR_MAX, (width)))
 #define ODLocalTextHeight(height) MAX(OD_SCREEN_HEIGHT, MIN(UCHAR_MAX, (height)))
 #endif
 

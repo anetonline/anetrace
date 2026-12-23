@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #define UT_CUSTOM_MOCK_ODKrnlHandleLocalKey
 
 #ifdef ODPLAT_DOS32
@@ -13,6 +14,7 @@ static int ut_end_session;
 
 static void UT_CALLBACK ut_local_input(INT16 key)
 {
+   UT_FLUSHED();
    UT_ASSERT_EQ_UINT(ut_expected_key, (WORD)key);
    UT_ASSERT(ut_calls < sizeof(ut_sequence));
    ut_sequence[ut_calls++] = 'L';

@@ -20,6 +20,7 @@ static tODReserveResult ut_results[3];
 static int ut_result_count;
 static int ut_result_index;
 static int ut_pause_calls;
+static tODMilliSec ut_pause_duration;
 static int ut_detach_calls;
 
 BOOL utm_ODSyncPublicCallAllowed(void) { return(ut_allowed); }
@@ -43,7 +44,7 @@ tODReserveResult utm_ODReserveWaitCore(tODMilliSec timeout)
    return(ut_results[ut_result_index++]);
 }
 void utm_ODReservePause(tODMilliSec duration)
-{ (void)duration; ++ut_pause_calls; }
+{ ut_pause_duration = duration; ++ut_pause_calls; }
 void utm_ODReserveDetach(void) { ++ut_detach_calls; }
 
 static void reset_until(void)
@@ -65,6 +66,7 @@ static void reset_until(void)
    ut_result_index = 0;
    ut_results[0] = OD_RESERVE_ACQUIRED;
    ut_pause_calls = 0;
+   ut_pause_duration = 0;
    ut_detach_calls = 0;
 }
 
@@ -118,13 +120,16 @@ static void services_until_acquired(void)
    ut_results[0] = OD_RESERVE_PENDING;
    ut_results[1] = OD_RESERVE_ACQUIRED;
    ut_result_count = 2;
-   ut_time_count = 2;
+   ut_time_count = 3;
    ut_now_seconds[0] = 1;
-   ut_now_seconds[1] = 2;
-   ut_now_milliseconds[1] = 400;
+   ut_now_seconds[1] = 1;
+   ut_now_milliseconds[1] = 0;
+   ut_now_seconds[2] = 2;
+   ut_now_milliseconds[2] = 400;
    UT_ASSERT_EQ_INT(OD_RESERVE_ACQUIRED,
       utt_od_reserve_wait_until(2, 500));
    UT_ASSERT_EQ_INT(1, ut_pause_calls);
+   UT_ASSERT_EQ_UINT(25, ut_pause_duration);
 
    reset_until();
    ut_now_seconds[0] = 1;
@@ -133,6 +138,38 @@ static void services_until_acquired(void)
    UT_ASSERT_EQ_INT(OD_RESERVE_ERROR,
       utt_od_reserve_wait_until(2, 500));
    UT_ASSERT_EQ_INT(1, ut_detach_calls);
+}
+
+static void bounds_pause_after_kernel_work(void)
+{
+   reset_until();
+   ut_results[0] = OD_RESERVE_PENDING;
+   ut_time_count = 3;
+   ut_now_seconds[1] = 1;
+   ut_now_milliseconds[1] = 999;
+   ut_now_seconds[2] = 2;
+   ut_now_milliseconds[2] = 2;
+   UT_ASSERT_EQ_INT(OD_RESERVE_PENDING, utt_od_reserve_wait_until(2, 2));
+   UT_ASSERT_EQ_UINT(3, ut_pause_duration);
+   UT_ASSERT_EQ_INT(1, ut_result_index);
+
+   reset_until();
+   ut_results[0] = OD_RESERVE_PENDING;
+   ut_time_count = 2;
+   ut_now_seconds[1] = 1;
+   ut_now_milliseconds[1] = 10;
+   UT_ASSERT_EQ_INT(OD_RESERVE_PENDING, utt_od_reserve_wait_until(1, 10));
+   UT_ASSERT_EQ_INT(0, ut_pause_calls);
+
+   reset_until();
+   ut_results[0] = OD_RESERVE_PENDING;
+   ut_time_count = 3;
+   ut_now_seconds[1] = 1;
+   ut_now_milliseconds[1] = 0;
+   ut_now_seconds[2] = 100;
+   ut_now_milliseconds[2] = 0;
+   UT_ASSERT_EQ_INT(OD_RESERVE_PENDING, utt_od_reserve_wait_until(100, 0));
+   UT_ASSERT_EQ_UINT(25, ut_pause_duration);
 }
 
 static void detaches_only_active_errors(void)
@@ -154,5 +191,6 @@ static const UTTestCase ut_cases[] = {
    {"reject", rejects_invalid_states},
    {"deadline", handles_acquired_and_reached_deadlines},
    {"service", services_until_acquired},
+   {"bounded pause", bounds_pause_after_kernel_work},
    {"errors", detaches_only_active_errors}
 };

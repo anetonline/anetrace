@@ -15,6 +15,11 @@
 
 static BOOL bSyncActive;
 static unsigned nAPILevel;
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+/* Temporary API releases do not transfer control to the application.
+ * Only public call boundaries and callbacks change the output depth. */
+unsigned nODOutputLevel;
+#endif
 
 tODResult ODMutexInitialize(tODMutex *pMutex)
 {
@@ -105,19 +110,30 @@ void ODSyncAPIEntry(void)
    ++nAPILevel;
    if(bOutermost && eODLifecycleState == kODLifecycleActive)
       ODKrnlDispatchPending(TRUE);
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   ++nODOutputLevel;
+#endif
 }
 
 void ODSyncAPIExit(void)
 {
    ASSERT(nAPILevel != 0);
    if(nAPILevel == 0) return;
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   ASSERT(nODOutputLevel != 0);
+   /* A pending exit drains the remaining bytes before closing the port,
+    * with the hangup deadline when one was requested. */
+   if(--nODOutputLevel == 0 && eODLifecycleState != kODLifecycleExitPending)
+      ODCoreFlushOutput(OD_NO_TIMEOUT);
+#endif
+   /* Dispatch can itself request a returning exit at this last boundary. */
+   if(nAPILevel == 1 && eODLifecycleState == kODLifecycleActive)
+      ODKrnlDispatchPending(TRUE);
    if(nAPILevel == 1 && eODLifecycleState == kODLifecycleExitPending)
    {
       eODLifecycleState = kODLifecycleFinalizing;
       od_exit(nODPendingExitErrorLevel, bODPendingExitTermCall);
    }
-   if(nAPILevel == 1 && eODLifecycleState == kODLifecycleActive)
-      ODKrnlDispatchPending(TRUE);
 #if defined(ODPLAT_WIN32) || defined(OD_UNIX_LOCAL_DISPLAY)
    if(nAPILevel == 1 && eODLifecycleState == kODLifecycleActive)
       ODScrnPublish();
@@ -140,7 +156,11 @@ BOOL ODSyncAPICheckpoint(void)
    ODKrnlDispatchPending(TRUE);
    if(eODLifecycleState == kODLifecycleActive)
       od_kernel();
-   return(eODLifecycleState == kODLifecycleActive);
+   if(eODLifecycleState != kODLifecycleActive)
+      return(FALSE);
+   /* Deliver any operator output before resuming a wait or od_send(). */
+   ODCoreFlushOutput(OD_NO_TIMEOUT);
+   return(TRUE);
 }
 
 unsigned ODSyncAPIRelease(void)

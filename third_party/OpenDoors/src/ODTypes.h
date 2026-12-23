@@ -59,15 +59,7 @@ typedef enum
 } tODResult;
 
 /* Callback function types. */
-#ifdef ODPLAT_DOS32
-typedef void ODCALL OD_COMPONENT_CALLBACK(void);
-#else
-typedef void OD_COMPONENT_CALLBACK(void);
-#endif
-#ifdef ODPLAT_DOS32
-typedef void ODCALL OD_PERSONALITY_CALLBACK(BYTE btOperation);
-#else
-typedef void OD_PERSONALITY_CALLBACK(BYTE btOperation);
-#endif
+typedef void ODCALLBACK OD_COMPONENT_CALLBACK(void);
+typedef void ODCALLBACK OD_PERSONALITY_CALLBACK(BYTE btOperation);
 
 #endif /* !_INC_ODTYPES */

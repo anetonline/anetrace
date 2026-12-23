@@ -41,6 +41,10 @@ jobs:
           -E '^(shared_link_smoke|static_link_smoke|acceptance\.)'
           --output-on-failure
 
+  windows-console:
+    name: Windows 95 and NT 4.0
+    uses: ./.github/workflows/windows-watcom.yml
+
   windows:
     name: Windows ${{ matrix.architecture }} implementation regressions
     runs-on: windows-2022

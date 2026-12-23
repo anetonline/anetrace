@@ -108,7 +108,35 @@ static void reports_time_remaining_and_expiration(void)
 #endif
 }
 
-#if defined(ODPLAT_DOS) || defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
+#ifdef ODPLAT_DOS32
+static void counts_down_across_two_midnights(void)
+{
+   /* 90,000,000 milliseconds rounded up to BIOS ticks. */
+   ut_timer.Start = OD_DOS32_TICKS_PER_DAY - 5;
+   ut_timer.Duration = 1636364UL;
+   ut_clock_value = 0;
+   UT_ASSERT_EQ_UINT(1636359UL * 55UL, utt_ODTimerLeft(&ut_timer));
+   ut_clock_value = OD_DOS32_TICKS_PER_DAY - 5;
+   UT_ASSERT_EQ_UINT(63324UL * 55UL, utt_ODTimerLeft(&ut_timer));
+   ut_clock_value = 0;
+   UT_ASSERT_EQ_UINT(63319UL * 55UL, utt_ODTimerLeft(&ut_timer));
+   ut_clock_value = 63318;
+   UT_ASSERT_EQ_UINT(55, utt_ODTimerLeft(&ut_timer));
+   ut_clock_value = 63319;
+   UT_ASSERT_EQ_UINT(0, utt_ODTimerLeft(&ut_timer));
+   ut_clock_value = 1;
+   UT_ASSERT_EQ_UINT(0, utt_ODTimerLeft(&ut_timer));
+}
+
+static void largest_finite_wait_stays_finite(void)
+{
+   ut_timer.Start = ut_clock_value = 100;
+   ut_timer.Duration = (OD_NO_TIMEOUT - 1UL) / 55UL + 1UL;
+   UT_ASSERT_EQ_UINT(OD_NO_TIMEOUT - 1UL, utt_ODTimerLeft(&ut_timer));
+   ++ut_clock_value;
+   UT_ASSERT_EQ_UINT((OD_NO_TIMEOUT / 55UL) * 55UL, utt_ODTimerLeft(&ut_timer));
+}
+#else
 static void reports_time_remaining_across_counter_rollover(void)
 {
    memset(&ut_timer, 0, sizeof(ut_timer));
@@ -157,7 +185,10 @@ static void reports_time_remaining_across_counter_rollover(void)
 
 static const UTTestCase ut_cases[] = {
    {"time left", reports_time_remaining_and_expiration},
-#if defined(ODPLAT_DOS) || defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
+#ifdef ODPLAT_DOS32
+   {"two midnights", counts_down_across_two_midnights},
+   {"largest finite wait", largest_finite_wait_stays_finite}
+#else
    {"counter rollover", reports_time_remaining_across_counter_rollover}
 #endif
 };

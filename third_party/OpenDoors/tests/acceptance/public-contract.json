@@ -63,7 +63,11 @@
     },
     "personality.sdk": {
       "tier": "push",
-      "description": "DOS personality SDK compile and screen-cell behavior"
+      "description": "DOS personality SDK and static Windows console helpers"
+    },
+    "unix.hangup": {
+      "tier": "push",
+      "description": "Host-managed stdio carrier loss"
     },
     "windows.control": {
       "tier": "push",
@@ -1680,6 +1684,19 @@
     },
     {
       "kind": "constant",
+      "name": "DIS_SIGHUP",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "surface.constants"
+      ]
+    },
+    {
+      "kind": "constant",
       "name": "DIS_SYSOP_KEYS",
       "platforms": [
         "windows",
@@ -1707,6 +1724,19 @@
     {
       "kind": "constant",
       "name": "DOOR32SYS",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "surface.constants"
+      ]
+    },
+    {
+      "kind": "constant",
+      "name": "DOORDROPINI",
       "platforms": [
         "windows",
         "unix",
@@ -1914,6 +1944,19 @@
     },
     {
       "kind": "constant",
+      "name": "EDIT_FLAG_CP437",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "surface.constants"
+      ]
+    },
+    {
+      "kind": "constant",
       "name": "EDIT_FLAG_EDIT_STRING",
       "platforms": [
         "windows",
@@ -2057,6 +2100,19 @@
     },
     {
       "kind": "constant",
+      "name": "EDIT_FLAG_UNRESTRICTED",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "surface.constants"
+      ]
+    },
+    {
+      "kind": "constant",
       "name": "EDIT_MENU_DO_NOTHING",
       "platforms": [
         "windows",
@@ -2136,6 +2192,19 @@
     {
       "kind": "constant",
       "name": "EDIT_RETURN_PREVIOUS",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "surface.constants"
+      ]
+    },
+    {
+      "kind": "constant",
+      "name": "EFLAG_CP437",
       "platforms": [
         "windows",
         "unix",
@@ -2603,6 +2672,32 @@
     },
     {
       "kind": "constant",
+      "name": "GETIN_UNICODE",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "surface.constants"
+      ]
+    },
+    {
+      "kind": "constant",
+      "name": "GETIN_UTF8",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "surface.constants"
+      ]
+    },
+    {
+      "kind": "constant",
       "name": "INCLUDE_CONFIG_FILE",
       "platforms": [
         "windows",
@@ -2915,6 +3010,19 @@
     },
     {
       "kind": "constant",
+      "name": "ODCALLBACK",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "surface.constants"
+      ]
+    },
+    {
+      "kind": "constant",
       "name": "ODFAR",
       "platforms": [
         "windows",
@@ -3109,6 +3217,19 @@
     {
       "kind": "constant",
       "name": "OD_IMPORT",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "surface.constants"
+      ]
+    },
+    {
+      "kind": "constant",
+      "name": "OD_INPUT_MALFORMED",
       "platforms": [
         "windows",
         "unix",
@@ -6719,6 +6840,21 @@
     },
     {
       "kind": "control-field",
+      "name": "user_account_credit",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "surface.abi",
+        "control.storage",
+        "dropfiles.all"
+      ]
+    },
+    {
+      "kind": "control-field",
       "name": "user_address",
       "platforms": [
         "windows",
@@ -6855,21 +6991,6 @@
     {
       "kind": "control-field",
       "name": "user_comment",
-      "platforms": [
-        "windows",
-        "unix",
-        "dos16",
-        "dos32"
-      ],
-      "evidence": [
-        "surface.abi",
-        "control.storage",
-        "dropfiles.all"
-      ]
-    },
-    {
-      "kind": "control-field",
-      "name": "user_credit",
       "platforms": [
         "windows",
         "unix",
@@ -8147,6 +8268,34 @@
     },
     {
       "kind": "function",
+      "name": "od_cp437_to_unicode",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "symbols.exports",
+        "surface.compile"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "od_cp437_to_utf8",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "symbols.exports",
+        "surface.compile"
+      ]
+    },
+    {
+      "kind": "function",
       "name": "od_disp",
       "platforms": [
         "windows",
@@ -8227,6 +8376,20 @@
       "evidence": [
         "symbols.exports",
         "terminal.screen"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "od_enable_unsolicited_output",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "symbols.exports",
+        "terminal.socket"
       ]
     },
     {
@@ -8325,6 +8488,18 @@
       "evidence": [
         "symbols.exports",
         "input.interactive"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "od_get_telnet_binary",
+      "platforms": [
+        "windows",
+        "unix"
+      ],
+      "evidence": [
+        "symbols.exports",
+        "lifecycle.defaults"
       ]
     },
     {
@@ -8595,6 +8770,17 @@
     },
     {
       "kind": "function",
+      "name": "od_notify_hangup",
+      "platforms": [
+        "unix"
+      ],
+      "evidence": [
+        "symbols.exports",
+        "unix.hangup"
+      ]
+    },
+    {
+      "kind": "function",
       "name": "od_page",
       "platforms": [
         "windows",
@@ -8774,6 +8960,20 @@
     },
     {
       "kind": "function",
+      "name": "od_reset_inactivity",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "symbols.exports",
+        "terminal.socket"
+      ]
+    },
+    {
+      "kind": "function",
       "name": "od_restore_screen",
       "platforms": [
         "windows",
@@ -8854,6 +9054,20 @@
       "evidence": [
         "symbols.exports",
         "terminal.screen"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "od_send",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "symbols.exports",
+        "terminal.socket"
       ]
     },
     {
@@ -8942,6 +9156,20 @@
     },
     {
       "kind": "function",
+      "name": "od_set_input_utf8",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "symbols.exports",
+        "input.interactive"
+      ]
+    },
+    {
+      "kind": "function",
       "name": "od_set_personality",
       "platforms": [
         "windows",
@@ -8976,6 +9204,18 @@
         "unix",
         "dos16",
         "dos32"
+      ],
+      "evidence": [
+        "symbols.exports",
+        "lifecycle.defaults"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "od_set_telnet_binary_fallback",
+      "platforms": [
+        "windows",
+        "unix"
       ],
       "evidence": [
         "symbols.exports",
@@ -9050,6 +9290,34 @@
       "evidence": [
         "symbols.exports",
         "command-line.behavior"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "od_unicode_to_cp437",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "symbols.exports",
+        "surface.compile"
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "od_utf8_to_cp437",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "symbols.exports",
+        "surface.compile"
       ]
     },
     {
@@ -9168,6 +9436,7 @@
       "kind": "personality-function",
       "name": "ODScrnDisplayBuffer",
       "platforms": [
+        "windows",
         "dos16",
         "dos32"
       ],
@@ -9179,6 +9448,7 @@
       "kind": "personality-function",
       "name": "ODScrnDisplayChar",
       "platforms": [
+        "windows",
         "dos16",
         "dos32"
       ],
@@ -9190,6 +9460,7 @@
       "kind": "personality-function",
       "name": "ODScrnDisplayString",
       "platforms": [
+        "windows",
         "dos16",
         "dos32"
       ],
@@ -9201,6 +9472,7 @@
       "kind": "personality-function",
       "name": "ODScrnGetText",
       "platforms": [
+        "windows",
         "dos16",
         "dos32"
       ],
@@ -9212,6 +9484,7 @@
       "kind": "personality-function",
       "name": "ODScrnPrintf",
       "platforms": [
+        "windows",
         "dos16",
         "dos32"
       ],
@@ -9223,6 +9496,7 @@
       "kind": "personality-function",
       "name": "ODScrnPutText",
       "platforms": [
+        "windows",
         "dos16",
         "dos32"
       ],
@@ -9234,6 +9508,7 @@
       "kind": "personality-function",
       "name": "ODScrnSetAttribute",
       "platforms": [
+        "windows",
         "dos16",
         "dos32"
       ],
@@ -9245,6 +9520,7 @@
       "kind": "personality-function",
       "name": "ODScrnSetCursorPos",
       "platforms": [
+        "windows",
         "dos16",
         "dos32"
       ],
@@ -9256,6 +9532,7 @@
       "kind": "personality-function",
       "name": "ODStatAddKey",
       "platforms": [
+        "windows",
         "dos16",
         "dos32"
       ],
@@ -9267,6 +9544,7 @@
       "kind": "personality-function",
       "name": "ODStatForceStatusUpdate",
       "platforms": [
+        "windows",
         "dos16",
         "dos32"
       ],
@@ -9278,6 +9556,7 @@
       "kind": "personality-function",
       "name": "ODStatGetUserAge",
       "platforms": [
+        "windows",
         "dos16",
         "dos32"
       ],
@@ -9289,6 +9568,7 @@
       "kind": "personality-function",
       "name": "ODStatRemoveKey",
       "platforms": [
+        "windows",
         "dos16",
         "dos32"
       ],
@@ -9300,6 +9580,7 @@
       "kind": "personality-global",
       "name": "szStatusText",
       "platforms": [
+        "windows",
         "dos16",
         "dos32"
       ],
@@ -9688,6 +9969,20 @@
     {
       "kind": "type",
       "name": "tODReserveResult",
+      "platforms": [
+        "windows",
+        "unix",
+        "dos16",
+        "dos32"
+      ],
+      "evidence": [
+        "surface.compile",
+        "surface.abi"
+      ]
+    },
+    {
+      "kind": "type",
+      "name": "tODSendResult",
       "platforms": [
         "windows",
         "unix",

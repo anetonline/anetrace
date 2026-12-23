@@ -98,6 +98,12 @@ typedef enum
 } tComMethod;
 
 /* Serial I/O event types. */
+#if defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
+/* Command-line fallback for an inherited Telnet socket. -1 means unset. */
+extern int nODTelnetBinary;
+int ODComParseTelnetBinary(const char *mode);
+#endif
+
 /* Serial I/O function prototypes. */
 tODResult ODComAlloc(tPortHandle *phPort);
 tODResult ODComFree(tPortHandle hPort);
@@ -123,10 +129,16 @@ tODResult ODComClearOutbound(tPortHandle hPort);
 tODResult ODComInbound(tPortHandle hPort, int *pnInboundWaiting);
 tODResult ODComOutbound(tPortHandle hPort, int *pnOutboundWaiting);
 tODResult ODComCarrier(tPortHandle hPort, BOOL *pbIsCarrier);
+#ifdef ODPLAT_NIX
+BOOL ODStdioEOF(void);
+#endif
 tODResult ODComSetDTR(tPortHandle hPort, BOOL bHigh);
 tODResult ODComSendByte(tPortHandle hPort, BYTE btToSend);
 tODResult ODComGetByte(tPortHandle hPort, char *pbtNext, BOOL bWait);
-tODResult ODComSendBuffer(tPortHandle hPort, BYTE *pbtBuffer, int nSize);
+tODResult ODComSendSome(tPortHandle hPort, const BYTE *pBuffer, INT nSize,
+   INT *pnSent);
+tODResult ODComSendBuffer(tPortHandle hPort, BYTE *pbtBuffer, int nSize,
+   tODMilliSec maxWait);
 tODResult ODComGetBuffer(tPortHandle hPort, BYTE *pbtBuffer, int nSize,
    int *pnBytesRead);
 #ifdef ODPLAT_DOS32

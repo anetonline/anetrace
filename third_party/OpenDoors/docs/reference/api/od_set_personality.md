@@ -28,18 +28,18 @@ the new output-screen boundaries, and displays its normal status line. The
 function does nothing beyond reporting success when the requested personality
 is already active.
 
-To permit selection through the `Personality` configuration keyword or the
-`-PERSONALITY` command-line option during initialization, set
-[`od_control.od_mps`](../control/customization.md#od_mps) to
-[`INCLUDE_MPS`](../constants/components.md#include_mps) before calling
-[`od_init()`](od_init.md). A program can call this function directly without
-using those configuration interfaces.
+To select a personality through the `Personality` configuration keyword,
+enable [`INCLUDE_CONFIG_FILE`](../constants/components.md#include_config_file)
+and [`INCLUDE_MPS`](../constants/components.md#include_mps) before
+[`od_init()`](od_init.md). The [command-line parser](od_parse_cmd_line.md)
+ignores `-PERSONALITY`. A direct call requires neither component.
 
 Personalities affect only the local operator display and keys. They do not
 change the remote user's terminal mode or the contents sent to the remote
 connection.
 
-This function is supported by DOS, DOS32, and Windows console builds. Other builds
+DOS, DOS32 and standard Windows console sessions support this function.
+Expanded Windows consoles, Windows GUI applications and Unix sessions
 return [`FALSE`](../constants/general.md#false) and set
 [`od_control.od_error`](../control/runtime.md#od_error) to
 [`ERR_UNSUPPORTED`](../constants/errors.md#err_unsupported).

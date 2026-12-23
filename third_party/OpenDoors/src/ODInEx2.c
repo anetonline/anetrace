@@ -362,13 +362,14 @@ ODAPIDEF void ODCALL od_exit(INT nErrorLevel, BOOL bTermCall)
       /* Update remaining time. */
       od_control.user_timelimit += od_control.od_maxtime_deduction;
 
-   /* Calculate deducted time */
-   nDoorEndTime = time(NULL);
-   if(ODGetElapsedMinutes(&dwActiveMinutes, nStartupUnixTime, nDoorEndTime))
-   {
-      od_control.user_time_used += ((nInitialRemaining
-         - od_control.user_timelimit) - (int)dwActiveMinutes);
-   }
+      /* A deadline-free launcher session has no BBS balance to adjust. */
+      nDoorEndTime = time(NULL);
+      if((!bLauncherSession || bLauncherDeadlineSet)
+         && ODGetElapsedMinutes(&dwActiveMinutes, nStartupUnixTime, nDoorEndTime))
+      {
+         od_control.user_time_used += ((nInitialRemaining
+            - od_control.user_timelimit) - (int)dwActiveMinutes);
+      }
 
    /* Reset to original bps rate that was stored in drop file */
       od_control.baud = dwFileBPS;
@@ -377,7 +378,7 @@ ODAPIDEF void ODCALL od_exit(INT nErrorLevel, BOOL bTermCall)
       if(od_control.od_before_exit != NULL)
       {
          /* Then call it. */
-         (*od_control.od_before_exit)();
+         OD_CALL_CLIENT((*od_control.od_before_exit)());
       }
 
       nODPendingExitErrorLevel = nErrorLevel;
@@ -425,7 +426,7 @@ ODAPIDEF void ODCALL od_exit(INT nErrorLevel, BOOL bTermCall)
 
    if(od_control.od_extended_info)     /* Update EXITINFO.BBS, if applicable */
    {
-      ODMakeFilename(szExitinfoBBSPath, szExitinfoBBSPath, "EXITINFO.BBS",
+      ODMakeFilename(szExitinfoBBSPath, szExitinfoBBSPath, "exitinfo.bbs",
          sizeof(szExitinfoBBSPath));
       if(ODDropFileOpen(&BinaryDropFile, szExitinfoBBSPath, "r+b"))
       {
@@ -457,7 +458,12 @@ ODAPIDEF void ODCALL od_exit(INT nErrorLevel, BOOL bTermCall)
                ODStringCToPascal(pRA2ExitInfoRecord->lastdate,8,od_control.user_lastdate);
                pRA2ExitInfoRecord->attrib=od_control.user_attribute;
                pRA2ExitInfoRecord->attrib2=od_control.user_attrib2;
-               memcpy(&pRA2ExitInfoRecord->flags,&od_control.user_flags,14);
+               /* tODControl can have padding between disk fields. */
+               memcpy(pRA2ExitInfoRecord->flags, od_control.user_flags,
+                  sizeof(od_control.user_flags));
+               pRA2ExitInfoRecord->credit = od_control.user_net_credit;
+               pRA2ExitInfoRecord->pending = od_control.user_pending;
+               pRA2ExitInfoRecord->posted = od_control.user_messages;
                pRA2ExitInfoRecord->sec=od_control.user_security;
                pRA2ExitInfoRecord->lastread=od_control.user_lastread;
                memcpy(&pRA2ExitInfoRecord->nocalls,&od_control.user_numcalls,29);
@@ -466,11 +472,17 @@ ODAPIDEF void ODCALL od_exit(INT nErrorLevel, BOOL bTermCall)
                ODStringCToPascal(pRA2ExitInfoRecord->firstcall,8,od_control.user_firstcall);
                ODStringCToPascal(pRA2ExitInfoRecord->birthday,8,od_control.user_birthday);
                ODStringCToPascal(pRA2ExitInfoRecord->subdate,8,od_control.user_subdate);
-               pRA2ExitInfoRecord->screenwidth=od_control.user_screenwidth;
+               pRA2ExitInfoRecord->screenwidth = (BYTE)(MIN(255, od_control.user_screenwidth));
                pRA2ExitInfoRecord->language=od_control.user_language;
                pRA2ExitInfoRecord->dateformat=od_control.user_date_format;
                ODStringCToPascal(pRA2ExitInfoRecord->forwardto,35,od_control.user_forward_to);
-               memcpy(&pRA2ExitInfoRecord->msgarea,&od_control.user_msg_area,15);
+               pRA2ExitInfoRecord->msgarea = od_control.user_msg_area;
+               pRA2ExitInfoRecord->filearea = od_control.user_file_area;
+               pRA2ExitInfoRecord->default_protocol = (BYTE)od_control.user_protocol;
+               pRA2ExitInfoRecord->file_group = od_control.user_file_group;
+               pRA2ExitInfoRecord->last_dob_check = od_control.user_last_birthday_check;
+               pRA2ExitInfoRecord->xirecord = od_control.user_xi_record;
+               pRA2ExitInfoRecord->msg_group = od_control.user_msg_group;
                pRA2ExitInfoRecord->sex = (od_control.user_sex == 'M') ? 1 : 2;
                pRA2ExitInfoRecord->btAttribute3=od_control.user_attrib3;
                ODStringCToPascal(pRA2ExitInfoRecord->sPassword,15,od_control.user_password);
@@ -481,7 +493,8 @@ ODAPIDEF void ODCALL od_exit(INT nErrorLevel, BOOL bTermCall)
                memcpy(&pRA2ExitInfoRecord->netmailentered,&od_control.user_netmailentered,2);
                ODStringCToPascal(pRA2ExitInfoRecord->logintime,5,od_control.user_logintime);
                ODStringCToPascal(pRA2ExitInfoRecord->logindate,8,od_control.user_logindate);
-               memcpy(&pRA2ExitInfoRecord->timelimit,&od_control.user_timelimit,6);
+               pRA2ExitInfoRecord->timelimit = od_control.user_timelimit;
+               pRA2ExitInfoRecord->loginsec = (DWORD)od_control.user_loginsec;
                memcpy(&pRA2ExitInfoRecord->userrecord,&od_control.user_num,8);
                ODStringCToPascal(pRA2ExitInfoRecord->timeofcreation,5,od_control.user_timeofcreation);
                pRA2ExitInfoRecord->logonpasswordcrc=od_control.user_logon_pwd_crc;
@@ -540,7 +553,7 @@ ODAPIDEF void ODCALL od_exit(INT nErrorLevel, BOOL bTermCall)
                memcpy(pExtendedExitInfo->combinedrecord,od_control.user_combinedrecord,25);
                ODStringCToPascal(pExtendedExitInfo->birthday,8,od_control.user_birthday);
                ODStringCToPascal(pExtendedExitInfo->subdate,8,od_control.user_subdate);
-               pExtendedExitInfo->screenwidth=od_control.user_screenwidth;
+               pExtendedExitInfo->screenwidth = (BYTE)(MIN(255, od_control.user_screenwidth));
                pExtendedExitInfo->msgarea = (BYTE)od_control.user_msg_area;
                pExtendedExitInfo->filearea = (BYTE)od_control.user_file_area;
                pExtendedExitInfo->language=od_control.user_language;
@@ -654,7 +667,7 @@ ODAPIDEF void ODCALL od_exit(INT nErrorLevel, BOOL bTermCall)
          {
             ODTextDropFileWrite(&TextDropFile,"NG\n");
          }
-         ODTextDropFileWrite(&TextDropFile,"%d\n",od_control.user_screen_length);
+         ODTextDropFileWrite(&TextDropFile,"%u\n",(unsigned)od_control.user_screen_length);
          ODTextDropFileWrite(&TextDropFile,"%s",apszDropFileInfo[8]);
          ODTextDropFileWrite(&TextDropFile,"%s",apszDropFileInfo[9]);
          ODTextDropFileWrite(&TextDropFile,"%s",apszDropFileInfo[10]);
@@ -822,8 +835,8 @@ ODAPIDEF void ODCALL od_exit(INT nErrorLevel, BOOL bTermCall)
          ODTextDropFileWrite(&TextDropFile,"%c\n",od_control.user_sex);
          ODTextDropFileWrite(&TextDropFile,"%s",apszDropFileInfo[1]);
          ODTextDropFileWrite(&TextDropFile,"%s\n",od_control.user_lastdate);
-         ODTextDropFileWrite(&TextDropFile,"%d\n",od_control.user_screenwidth);
-         ODTextDropFileWrite(&TextDropFile,"%d\n",od_control.user_screen_length);
+         ODTextDropFileWrite(&TextDropFile,"%u\n",(unsigned)od_control.user_screenwidth);
+         ODTextDropFileWrite(&TextDropFile,"%u\n",(unsigned)od_control.user_screen_length);
          ODTextDropFileWrite(&TextDropFile,"%d\n",od_control.user_security);
          ODTextDropFileWrite(&TextDropFile,"%d\n",bIsSysop);
          ODTextDropFileWrite(&TextDropFile,"%d\n",bIsCoSysop);
@@ -898,11 +911,11 @@ ODAPIDEF void ODCALL od_exit(INT nErrorLevel, BOOL bTermCall)
    {
       free(apszDropFileInfo[btCount]);
    }
-   if(pszBBSDevStorage != NULL)
+   if(pszLauncherStorage != NULL)
    {
-      free(pszBBSDevStorage);
-      pszBBSDevStorage = NULL;
-      pszBBSDevUserID = NULL;
+      free(pszLauncherStorage);
+      pszLauncherStorage = NULL;
+      pszLauncherUserID = NULL;
    }
 
    /* If logfile system is active. */
@@ -912,8 +925,9 @@ ODAPIDEF void ODCALL od_exit(INT nErrorLevel, BOOL bTermCall)
       (void)(*pfLogClose)(nErrorLevel);
    }
 
-   /* Disconnect the remote user if required. */
-   if(od_control.baud && bTermCall)
+   /* The restored drop-file baud can be nonzero even when a local
+    * session never opened a port. */
+   if(bTermCall && od_control.baud && hSerialPort != NULL)
    {
       BOOL bCarrier;
 
@@ -941,13 +955,18 @@ ODAPIDEF void ODCALL od_exit(INT nErrorLevel, BOOL bTermCall)
       ODSyncAPIReacquire(nSavedAPILevel);
 #endif
    }
+   else
+   {
+      /* Even a restored zero baud can have an open socket. */
+      ODCoreFlushOutput(bTermCall ? 10000 : OD_NO_TIMEOUT);
+   }
 
    /* In Win32 version, disable DTR before closing serial port, if */
    /* required.                                                    */
 #ifdef ODPLAT_WIN32
    /* If we are operating in remote mode, and we should not hangup on the */
    /* caller ...                                                          */
-   if(!bTermCall && od_control.baud)
+   if(!bTermCall && od_control.baud && hSerialPort != NULL)
    {
       ODInExDisableDTR();
    }
@@ -1032,8 +1051,8 @@ ODAPIDEF void ODCALL od_exit(INT nErrorLevel, BOOL bTermCall)
          "OpenDoors Diagnostics");
    }
 #endif
-   /* If not operating in local mode, then deallocate serial port resources. */
-   if(od_control.baud != 0)
+   /* Release the allocated port regardless of the restored baud rate. */
+   if(hSerialPort != NULL)
    {
       /* Close serial port. */
       ODComClose(hSerialPort);
@@ -1553,7 +1572,13 @@ BOOL ODReadExitInfoPrimitive(FILE *pfDropFile, INT nCount)
    /* been read from the DORINFOx.DEF file, and is not consistently written */
    /* to the EXITINFO.BBS file by various BBS packages.                     */
 
-   memcpy(&od_control.user_loginsec,&pExitInfoRecord->loginsec,16);
+   /* The later credit in the session record is distinct from UserInfo.Credit. */
+   od_control.user_loginsec = (INT32)pExitInfoRecord->loginsec;
+   od_control.user_account_credit = pExitInfoRecord->net_credit;
+   od_control.user_num = pExitInfoRecord->userrecord;
+   od_control.user_readthru = (INT16)pExitInfoRecord->readthru;
+   od_control.user_numpages = (INT16)pExitInfoRecord->numberpages;
+   od_control.user_downlimit = (INT16)pExitInfoRecord->downloadlimint;
    od_control.user_ansi=od_control.user_attribute&8;
    od_control.user_avatar=od_control.user_attrib2&2;
 
@@ -1629,7 +1654,12 @@ INT ODWriteExitInfoPrimitive(FILE *pfDropFile, INT nCount)
       pExitInfoRecord->timelimit -= nTimeSubtractedBySysop;
    }
 
-   memcpy(&pExitInfoRecord->loginsec,&od_control.user_loginsec,16);
+   pExitInfoRecord->loginsec = (DWORD)od_control.user_loginsec;
+   pExitInfoRecord->net_credit = od_control.user_account_credit;
+   pExitInfoRecord->userrecord = od_control.user_num;
+   pExitInfoRecord->readthru = (WORD)od_control.user_readthru;
+   pExitInfoRecord->numberpages = (WORD)od_control.user_numpages;
+   pExitInfoRecord->downloadlimint = (WORD)od_control.user_downlimit;
 
    ODExitInfoPrimitiveEndian(pExitInfoRecord, FALSE);
    nToReturn=(fwrite(pExitInfoRecord,1,nCount,pfDropFile) == (size_t)nCount);

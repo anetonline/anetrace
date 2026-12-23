@@ -250,7 +250,7 @@ def drive_display(peer: socket.socket, timeout: int) -> bytearray:
     peer.sendall(b"Q")
     finish(peer, transcript, b"DISPLAY-DONE", timeout)
     for expected in (
-        b"DISP-STRING-RRR-PRINTF-7",
+        b"COUNTEDDISP-STRING-RRR-PRINTF-7",
         b"-EMU-",
         b"ANSI-CONTENT",
         b"SECTION-CONTENT",
@@ -368,6 +368,8 @@ def drive_session(peer: socket.socket, timeout: int) -> bytearray:
     receive_until(peer, b"SESSION-AUTODETECT-FAIL", transcript, timeout)
     receive_until(peer, b"SESSION-TIMER-ARMED", transcript, timeout)
     receive_until(peer, b"TIME-MESSAGE", transcript, timeout + 3)
+    if b"SESSION-TIMER-ARMED-DATA-ENDTIME-MESSAGE" not in transcript:
+        raise RuntimeError(f"warning interrupted the transfer: {bytes(transcript)!r}")
     peer.sendall(b"Z")
     receive_until(peer, b"SESSION-DISCONNECT", transcript, timeout)
     peer.shutdown(socket.SHUT_RDWR)

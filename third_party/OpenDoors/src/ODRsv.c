@@ -933,6 +933,7 @@ static tODReserveResult ODReserveWaitCore(tODMilliSec TimeToWait)
 ODAPIDEF tODReserveResult ODCALL od_reserve_wait(tODMilliSec Milliseconds)
 {
    tODTimer Timer;
+   tODMilliSec Delay;
    tODReserveResult Result;
 
    TRACE(TRACE_API, "od_reserve_wait()");
@@ -959,7 +960,17 @@ ODAPIDEF tODReserveResult ODCALL od_reserve_wait(tODMilliSec Milliseconds)
          Result = OD_RESERVE_ERROR;
          break;
       }
-      ODReservePause(OD_RESERVE_POLL_DELAY);
+      /* Servicing the kernel can consume the rest of a finite wait. */
+      Delay = OD_RESERVE_POLL_DELAY;
+      if(Milliseconds != OD_NO_TIMEOUT)
+      {
+         Delay = ODTimerLeft(&Timer);
+         if(Delay == 0) break;
+         if(Delay > OD_RESERVE_POLL_DELAY) Delay = OD_RESERVE_POLL_DELAY;
+      }
+      ODReservePause(Delay);
+      if(Milliseconds != OD_NO_TIMEOUT && ODTimerElapsed(&Timer))
+         break;
    }
    if(Result == OD_RESERVE_ERROR && eODLifecycleState == kODLifecycleActive)
       ODReserveDetach();
@@ -972,6 +983,7 @@ ODAPIDEF tODReserveResult ODCALL od_reserve_wait_until(DWORD dwSeconds,
 {
    DWORD dwNowSeconds;
    WORD wNowMilliseconds;
+   BOOL bPause = FALSE;
    tODReserveResult Result;
 
    TRACE(TRACE_API, "od_reserve_wait_until()");
@@ -1004,6 +1016,22 @@ ODAPIDEF tODReserveResult ODCALL od_reserve_wait_until(DWORD dwSeconds,
          Result = OD_RESERVE_PENDING;
          break;
       }
+      /* Check the deadline after service and again after sleeping. */
+      if(bPause)
+      {
+         tODMilliSec Delay = OD_RESERVE_POLL_DELAY;
+         DWORD dwRemainingSeconds = dwSeconds - dwNowSeconds;
+
+         if(dwRemainingSeconds <= 1UL)
+         {
+            Delay = dwRemainingSeconds * 1000UL + wMilliseconds
+               - wNowMilliseconds;
+            if(Delay > OD_RESERVE_POLL_DELAY) Delay = OD_RESERVE_POLL_DELAY;
+         }
+         ODReservePause(Delay);
+         bPause = FALSE;
+         continue;
+      }
       Result = ODReserveWaitCore(0);
       if(Result != OD_RESERVE_PENDING) break;
       if(!ODSyncAPICheckpoint())
@@ -1011,7 +1039,7 @@ ODAPIDEF tODReserveResult ODCALL od_reserve_wait_until(DWORD dwSeconds,
          Result = OD_RESERVE_ERROR;
          break;
       }
-      ODReservePause(OD_RESERVE_POLL_DELAY);
+      bPause = TRUE;
    }
    if(Result == OD_RESERVE_ERROR && eODLifecycleState == kODLifecycleActive)
       ODReserveDetach();

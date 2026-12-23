@@ -1,7 +1,9 @@
 # Windows programming
 
 OpenDoors supports native Windows doors built with current 32-bit or 64-bit
-MSVC and MinGW toolchains. A Windows door can use a socket inherited from a
+MSVC and MinGW toolchains. For Windows 95 and NT 4.0, use the
+[Open Watcom Win32 SDK](building.md#open-watcom-for-windows-95-and-nt-40).
+A Windows door can use a socket inherited from a
 BBS, a caller-supplied communications handle, or local mode. The public API is
 the same API used on DOS and Unix-like systems, so most door logic should not
 need Windows-specific source code.
@@ -20,12 +22,13 @@ For a console entry point, pass the argument vector to the explicit
 [`od_parse_cmd_line_cons()`](../reference/api/od_parse_cmd_line_cons.md) interface:
 
 ```c
+#include <string.h>
 #include <OpenDoor.h>
 
 int
 main(int argc, char **argv)
 {
-    od_control.od_prog_name = "Example Door";
+    strcpy(od_control.od_prog_name, "Example Door");
     od_parse_cmd_line_cons(argc, argv);
     od_init();
 
@@ -68,6 +71,7 @@ before initialization so the local window honors the launcher's requested show
 state.
 
 ```c
+#include <string.h>
 #include <OpenDoor.h>
 
 int WINAPI
@@ -78,7 +82,7 @@ WinMain(HINSTANCE instance, HINSTANCE previous,
     (void)previous;
 
     od_control.od_cmd_show = show_command;
-    od_control.od_prog_name = "Example Door";
+    strcpy(od_control.od_prog_name, "Example Door");
     od_parse_cmd_line(command_line);
     od_init();
 
@@ -177,6 +181,15 @@ calling [`od_init()`](../reference/api/od_init.md) or any API function which can
 trigger automatic initialization. Once initialization has selected and opened
 the transport, changing the field does not migrate the active connection.
 
+OpenDoors enables nonblocking mode on raw and Telnet sockets during
+initialization. If Winsock rejects the change, initialization fails.
+This lets [`od_send()`](../reference/api/od_send.md) check its deadline even
+when the socket fills between the writability check and the write.
+
+The BBS and door share the socket's blocking mode. OpenDoors leaves it
+nonblocking when the door exits. A BBS that requires blocking I/O should
+restore that mode when it resumes using the socket.
+
 For a socket session, outgoing bytes are sent to the connected peer and remote
 input is read into OpenDoors' common input queue. Carrier state means that the
 socket remains connected, not that a physical modem's carrier-detect pin is
@@ -218,8 +231,8 @@ virtual screen and lets restoration validate the snapshot before using it.
 suppresses the normal local user interface. It does not make the remote session
 local, and it does not suppress output to the caller. Conversely,
 [`od_control.od_force_local`](../reference/control/customization.md#od_force_local)
-selects a local session and ignores a remote drop-file connection. These
-settings solve different problems.
+requests a local session. An explicit `BBSDEV_DRP` handoff takes precedence
+when drop-file reading is enabled. These settings solve different problems.
 
 A console-subsystem application which requests the local interface first uses
 its inherited Windows console. If it has none, OpenDoors allocates a console
@@ -231,12 +244,35 @@ console creation fails.
 [`od_control.od_silent_mode`](../reference/control/runtime.md#od_silent_mode)
 continues to bypass console creation and console state management.
 
+### Console character encoding
+
+The native console on Windows NT and later uses Unicode keyboard and
+screen-buffer calls. OpenDoors leaves the console's input and output code
+pages alone. A door still supplies CP437 cells. For example, byte `0xB3`
+displays as `│` and typing `é` produces byte `0x82`. Graphics in cells
+`0x01` through `0x1F` and `0x7F` use their IBM glyphs. Keyboard control
+characters keep their usual byte values. A character outside CP437
+produces `?`. The console font determines which glyphs are visible.
+
+On Windows 95, 98 and Me, the 32-bit console code uses byte-oriented
+calls. It requests code page 437 for input and output and restores the
+saved code pages on shutdown. A failed code-page request leaves the
+session running. Local characters may then differ from the intended
+CP437 characters. Running a door on these systems also requires a
+compatible executable, runtime and system libraries.
+
+The traditional GUI uses the Windows stock OEM font. The optional
+`OPENDOORS_LOCAL_DISPLAY=window` console backend uses its own 8×16
+bitmap font. Neither path changes the
+[remote output encoding](../reference/control/connection.md#od_cp437_to_utf8_out).
+
 ## Threads and serialized API access
 
-The GUI-subsystem interface uses one Windows frame/UI worker. A
-console-subsystem application starts no OpenDoors worker: console keyboard
-input, status handling, communications, and timers all run in the same
-cooperative application flow as DOS. Internal synchronization remains compiled
+The GUI subsystem uses one Windows frame thread. Console applications
+skip that frame thread. The application services console keyboard input,
+status, communications and timers cooperatively. The optional window
+display backend handles its own window events.
+Internal synchronization remains compiled
 into both modes because the same library binary and input-queue implementation
 also serve GUI producer/consumer operation. The public API and ABI are
 process-global and are not internally serialized.

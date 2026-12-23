@@ -4,17 +4,19 @@ on:
   workflow_dispatch:
   push:
     tags:
-      - 'v*'
+      - 'v6.*'
 
 permissions:
   contents: read
 
 jobs:
   acceptance:
+    needs: validate
     name: Full public acceptance suite
     uses: ./.github/workflows/acceptance.yml
 
   validate:
+    if: github.ref_type == 'branch' || startsWith(github.ref, 'refs/tags/v6.')
     name: Validate release version
     runs-on: ubuntu-latest
     outputs:
@@ -50,6 +52,13 @@ jobs:
     uses: ./.github/workflows/unit-tests.yml
     with:
       full: true
+
+  windows-openwatcom:
+    name: Open Watcom Win32 SDK
+    needs: validate
+    uses: ./.github/workflows/windows-watcom.yml
+    with:
+      asset_version: ${{ needs.validate.outputs.asset_version }}
 
   windows-msvc:
     name: MSVC ${{ matrix.architecture }} SDK
@@ -115,7 +124,8 @@ jobs:
                 --output-on-failure
           }
 
-          $dll = Join-Path $stage 'bin\ODoors63.dll'
+          $version = [version]((Get-Content VERSION -Raw).Trim())
+          $dll = Join-Path $stage "bin\ODoors$($version.Major)$($version.Minor).dll"
           foreach ($required in @(
               $dll,
               (Join-Path $stage 'lib\ODoorW.lib'),
@@ -157,14 +167,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: msys2/setup-msys2@v2
+      - uses: ./.github/actions/setup-mingw
         with:
           msystem: ${{ matrix.msystem }}
-          update: true
-          pacboy: >-
-            cmake:p
-            ninja:p
-            toolchain:p
 
       - name: Configure, build, and test
         shell: msys2 {0}
@@ -174,10 +179,12 @@ jobs:
             -B build/release-mingw \
             -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON \
+            -DPython3_EXECUTABLE="$MINGW_PYTHON" \
             -DOPENDOORS_BUILD_EXAMPLES=OFF \
             -DOPENDOORS_WARNINGS_AS_ERRORS=ON
           cmake --build build/release-mingw --parallel
-          ctest --test-dir build/release-mingw --output-on-failure
+          ctest --test-dir build/release-mingw --no-tests=error --output-on-failure
 
       - name: Stage and test installed SDK
         shell: msys2 {0}
@@ -187,17 +194,19 @@ jobs:
           name="OpenDoors-${ASSET_VERSION}-windows-${{ matrix.asset }}"
           stage="$PWD/build/release/$name"
           cmake --install build/release-mingw --prefix "$stage"
-          python3 tools/stage_release.py metadata \
+          "$MINGW_PYTHON" tools/stage_release.py metadata \
             --prefix "$stage" \
             --platform Windows \
             --architecture '${{ matrix.architecture }}' \
             --toolchain "GCC $(gcc -dumpfullversion) (${{ matrix.msystem }})" \
             --runtime '${{ matrix.runtime }}'
 
-          test -s "$stage/bin/ODoors63.dll"
+          abi=$(cut -d. -f1,2 VERSION | tr -d '.\r\n')
+          dll="$stage/bin/ODoors$abi.dll"
+          test -s "$dll"
           test -s "$stage/lib/libODoorW.dll.a"
           test -s "$stage/lib/libODoors-static.a"
-          objdump -p "$stage/bin/ODoors63.dll" > build/mingw-objdump.txt
+          objdump -p "$dll" > build/mingw-objdump.txt
           grep -q 'od_init' build/mingw-objdump.txt
           grep -q 'od_control' build/mingw-objdump.txt
           if grep -Eiq 'DLL Name: (msys-2\.0|libgcc|libstdc\+\+|libwinpthread).*\.dll' \
@@ -277,7 +286,8 @@ jobs:
             --toolchain "$(clang --version | head -n 1)" \
             --runtime 'macOS ${{ matrix.deployment }} or newer'
 
-          dylib="$stage/lib/libODoors.6.3.0.dylib"
+          version=$(tr -d '\r\n' < VERSION)
+          dylib="$stage/lib/libODoors.$version.dylib"
           test -s "$dylib"
           test -s "$stage/lib/libODoors.a"
           lipo "$dylib" -verify_arch '${{ matrix.architecture }}'
@@ -285,7 +295,7 @@ jobs:
           grep -Eq \
             '(minos|version)[[:space:]]+${{ matrix.deployment }}([.]0)?([[:space:]]|$)' \
             build/macos-build-version.txt
-          otool -D "$dylib" | grep -q 'libODoors.6.3.dylib'
+          otool -D "$dylib" | grep -Fq "libODoors.${version%.*}.dylib"
 
           for variant in Shared Static; do
             cmake \
@@ -308,6 +318,47 @@ jobs:
         with:
           name: release-macos-${{ matrix.architecture }}
           path: build/release/*.tar.gz
+          if-no-files-found: error
+
+  source:
+    name: Native C and C++ source distribution
+    needs: validate
+    runs-on: ubuntu-latest
+    env:
+      ASSET_VERSION: ${{ needs.validate.outputs.asset_version }}
+      PYTHONDONTWRITEBYTECODE: '1'
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Package and extract the committed sources
+        run: |
+          python3 tools/test_source_release.py
+          python3 tools/stage_release.py source --destination build/release \
+            --asset-version "$ASSET_VERSION"
+          archive="build/release/OpenDoors-$ASSET_VERSION-src.tar.gz"
+          mkdir "$RUNNER_TEMP/source"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/source"
+
+      - name: Build, test and install from the extracted tree
+        run: |
+          cd "$RUNNER_TEMP/source/OpenDoors-$ASSET_VERSION"
+          tools/turboc/stage "$RUNNER_TEMP/turboc"
+          python3 cpp/tools/check_contract.py
+          cmake -S . -B ../native -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdk"
+          cmake --build ../native --parallel
+          ctest --test-dir ../native --output-on-failure
+          cmake --install ../native
+          cmake -S cpp -B ../cpp -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/sdk"
+          cmake --build ../cpp --parallel
+          ctest --test-dir ../cpp --output-on-failure
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-native-source
+          path: build/release/*-src.tar.gz
           if-no-files-found: error
 
   companion:
@@ -708,7 +759,9 @@ jobs:
       - validate
       - windows-msvc
       - windows-mingw
+      - windows-openwatcom
       - macos
+      - source
       - companion
       - dos-openwatcom
       - dos-openwatcom32
@@ -731,10 +784,12 @@ jobs:
           merge-multiple: true
 
       - name: Verify collected assets
+        env:
+          ASSET_VERSION: ${{ needs.validate.outputs.asset_version }}
         run: |
-          find dist -maxdepth 1 -type f -print -exec file {} \;
-          count=$(find dist -maxdepth 1 -type f | wc -l)
-          test "$count" -eq 11
+          python3 tools/release_assets.py --collect "$ASSET_VERSION"
+          cd dist
+          sha256sum --check SHA256SUMS
 
       - name: Upload combined dry-run artifact
         uses: actions/upload-artifact@v7
@@ -753,32 +808,4 @@ jobs:
         if: needs.validate.outputs.tagged == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          tag=$GITHUB_REF_NAME
-          title="OpenDoors ${tag#v}"
-          prerelease=false
-          if [[ "$tag" == *-rc* ]]; then
-            prerelease=true
-          fi
-
-          if gh release view "$tag" --json isDraft --jq .isDraft \
-              > /tmp/opendoors-release-draft.txt 2>/dev/null; then
-            if [[ $(cat /tmp/opendoors-release-draft.txt) != true ]]; then
-              echo "Refusing to replace assets on a published release."
-              exit 1
-            fi
-            gh release edit "$tag" \
-              --draft \
-              --prerelease="$prerelease" \
-              --title "$title" \
-              --notes-file release/RELEASE_NOTES.md
-            gh release upload "$tag" dist/* --clobber
-            gh release edit "$tag" --draft=false
-          else
-            options=(--verify-tag --title "$title" \
-              --notes-file release/RELEASE_NOTES.md)
-            if [[ "$prerelease" == true ]]; then
-              options+=(--prerelease)
-            fi
-            gh release create "$tag" dist/* "${options[@]}"
-          fi
+        run: python3 tools/release_assets.py --publish "$GITHUB_REF_NAME"

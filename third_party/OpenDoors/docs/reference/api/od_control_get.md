@@ -29,11 +29,12 @@ overwrites live runtime state and library-owned pointers.
 OpenDoors keeps the information and settings for the active door session in
 one [`tODControl`](../control/index.md) structure. C and C++ applications
 normally access that structure through the global [`od_control`](../control/index.md)
-variable:
+variable. For example, with `<string.h>` included, copy short literals into
+the fixed-size buffers.
 
 ```c
-od_control.od_prog_name = "Example Door";
-od_control.od_prog_version = "1.0";
+strcpy(od_control.od_prog_name, "Example Door");
+strcpy(od_control.od_prog_version, "1.0");
 ```
 
 Some foreign-function interfaces and dynamic loaders can call an exported
@@ -65,8 +66,9 @@ implicitly.
 
 The function does not provide synchronization or create independent control
 structures. OpenDoors has one active control structure per loaded library
-instance. All API and ABI access must occur on the thread which calls
-[`od_init()`](od_init.md); obtaining the pointer does not transfer ownership.
+instance. In a multithreaded application, protect this call and all uses
+of the pointer with the same lock as other OpenDoors calls and public globals.
+See [Session lifecycle](../../guides/session-lifecycle.md).
 
 ## Errors
 

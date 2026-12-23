@@ -1,6 +1,6 @@
 #define UT_CUSTOM_MOCK_ODLogFormatWorkString
 #define UT_CUSTOM_MOCK_fclose
-#define UT_CUSTOM_MOCK_od_log_write
+#define UT_CUSTOM_MOCK_ODLogWriteEntry
 
 #include "errno_mock.h"
 
@@ -25,8 +25,9 @@ static BOOL ODCALL ut_dummy_hook(INT value)
    return TRUE;
 }
 
-BOOL ODCALL utm_od_log_write(const char *message)
+BOOL ODCALL utm_ODLogWriteEntry(const char *message)
 {
+   UT_ASSERT_EQ_PTR(ut_stream, logfile_pointer);
    UT_ASSERT_EQ_PTR(ut_expected_message, message);
    ++ut_write_calls;
    errno = ut_write_errno;
@@ -189,7 +190,17 @@ static void retains_limit_error_when_formatting_fails(void)
    UT_ASSERT_EQ_INT(62, errno);
 }
 
+static void writes_final_record_after_public_calls_are_closed(void)
+{
+   reset_close();
+   /* Finalization must bypass the public od_log_write guard. */
+   UT_ASSERT(utt_ODLogClose(99));
+   UT_ASSERT_EQ_UINT(1, ut_write_calls);
+   UT_ASSERT_EQ_UINT(1, ut_close_calls);
+}
+
 static const UTTestCase ut_cases[] = {
+   {"final record", writes_final_record_after_public_calls_are_closed},
    {"not open", returns_immediately_without_an_open_stream},
    {"disabled", disabled_logging_still_closes_and_clears_hooks},
    {"known reasons", writes_preexit_and_each_standard_exit_boundary},

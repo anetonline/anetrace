@@ -5,8 +5,10 @@ function keys as a unit. Each such unit is called a *personality*. OpenDoors
 includes Standard, OD_ONEROW, PCBoard, RemoteAccess, and Wildcat personalities;
 a door may also supply its own.
 
-Personality support is local to the DOS or Windows console. Output produced through the
-personality screen functions is never sent to the caller's remote terminal.
+DOS, DOS32 and standard Windows consoles display personalities locally.
+[Expanded Windows consoles](terminal-screen.md) skip personality selection
+and use the entire drawing area for door output. Personality screen
+functions never send output to the remote terminal.
 
 ## Writing a personality
 
@@ -42,7 +44,7 @@ requests its incremental update operation.
 
 The output procedures in [`ODStat.h`](../reference/personality/index.md) use
 one-based local-screen coordinates. During a display or update callback,
-OpenDoors permits access to the complete 80 by 25 DOS screen and restores the
+OpenDoors permits access to the complete 80 by 25 local screen and restores the
 door's output boundary afterward.
 
 [`ODScrnSetAttribute()`](../reference/personality/ODScrnSetAttribute.md) and
@@ -64,14 +66,24 @@ contain row-major character/attribute pairs and therefore require
 
 ## Selecting a personality
 
-To use one personality, assign its procedure to
-[`od_control.od_default_personality`](../reference/control/customization.md)
-before initialization. To permit runtime selection, set
-[`od_control.od_mps`](../reference/control/customization.md) to
-[`INCLUDE_MPS`](../reference/constants/components.md), register additional
-procedures with
-[`od_add_personality()`](../reference/api/od_add_personality.md), and select one
-with [`od_set_personality()`](../reference/api/od_set_personality.md).
+To choose a default, assign its procedure to
+[`od_control.od_default_personality`](../reference/control/customization.md#od_default_personality)
+before initialization. The default applies when configuration does not
+select a valid name. A null pointer selects the standard personality.
+
+Register a custom name and procedure before initialization with
+[`od_add_personality()`](../reference/api/od_add_personality.md). Select a
+registered name at run time with
+[`od_set_personality()`](../reference/api/od_set_personality.md). Both calls
+work without the configuration reader or the multiple-personality component.
+
+To let the operator select a registered name with the `Personality`
+configuration keyword, enable both components before initialization.
+
+```c
+od_control.od_config_file = INCLUDE_CONFIG_FILE;
+od_control.od_mps = INCLUDE_MPS;
+```
 
 The output bounds passed to [`od_add_personality()`](../reference/api/od_add_personality.md)
 describe the portion reserved for normal door output. For example, lines 1
@@ -79,13 +91,16 @@ through 23 leave lines 24 and 25 for the personality.
 
 ## Detailed reference
 
-The personality SDK is supported by DOS and by Windows console applications
-that define `OD_WINDOWS_CONSOLE` (directly or through a Console CMake target).
-Current public declarations are in [`ODStat.h`](../reference/personality/index.md); the operational description below is the complete original reference.
+DOS applications and statically linked Windows console applications can use
+the personality SDK. On Windows, `OpenDoors::StaticConsole` defines
+`OD_WINDOWS_CONSOLE` and selects the static library. The DLL lacks the
+personality helpers and shared status buffer.
+See [`ODStat.h`](../reference/personality/index.md) for the public declarations.
 
-The OpenDoors Multiple Personality System allows  the DOS version of OpenDoors to support multiple sysop function key / status line "personalities". Most commonly, you will use this feature in conjunction with the "Personality" setting in the OpenDoors configuration file, to allow the sysop to choose one of the built-in personalities that most closely mimics the BBS software they are using. OpenDoors includes the following personalities:
+The following table pairs each built-in name with the procedure to assign
+as the default.
 
-| Configuration keyword | Manifest constant |
+| Personality name | Procedure |
 | --- | --- |
 | `STANDARD` | [`PER_OPENDOORS`](../reference/constants/components.md#per_opendoors) |
 | `OD_ONEROW` | [`PER_OD_ONEROW`](../reference/constants/components.md#per_od_onerow) |
@@ -95,22 +110,6 @@ The OpenDoors Multiple Personality System allows  the DOS version of OpenDoors t
 
 The PCBoard, RemoteAccess and Wildcat personalities mimic the status lines and function keys used by the BBS packages with those names. The Standard personality, which is the personality used by default, is a trimmed down version of the status lines provided by OpenDoors 4.10 and earlier. OD_ONEROW is a compact Standard-style personality which reserves only row 25, leaving rows 1 through 24 for door output. Its normal row omits security and connection speed. F8 and F9 show its first and second help text, respectively; F10 hides the status row, and F1 restores the normal row.
 
-In addition to using the personalities supplied with OpenDoors, you can create your own personalities. This simply involves writing a function which OpenDoors will call to setup the sysop function keys and to display the status line.
-
-Include the following line before your first call to any OpenDoors function:
-
-```c
-od_control.od_mps = INCLUDE_MPS;
-```
-
-to include the multiple personality system in your program. This also enables the Personality setting in the configuration file, if you are using the configuration file system.
-
-You can set the default personality to be used by OpenDoors by setting od_control.od_default_personality to one of the manifest constants listed in the table above. If you have included the multiple personality system in your program, this setting will determine the personality to use if the "Personality" option is not set in the configuration file, and your program does not later change the personality using the [`od_set_personality()`](../reference/api/od_set_personality.md) function. If you do not include the multiple personality system in your program, this setting will determine the personality that will always be used.
-
-Creating your own personality involves writing a single function.. Whenever OpenDoors needs to perform an operation that involves the personality, it will call this function, passing one of the following message values:
-
-PEROP_INITIALIZE    Initialize the personality, installing any custom function keys. PEROP_DEINITIALIZE  Deinitialize the personality, returning any changed settings to their original values. PEROP_CUSTOMKEY     Indicates that a custom function key has been pressed. PEROP_DISPLAYx      Where x is a number from 1 to 10. Indicates that the specified status line should be drawn from scratch. PEROP_UPDATEx       Where x is a number from 1 to 10. Indicates that the specified status line should be updated to reflect any changes.
-
-If you have enabled the multiple personality system by setting [`od_control.od_mps`](../reference/control/customization.md#od_mps) to INCLUDE_MPS, you can install your personality function into OpenDoors by calling [`od_add_personality()`](../reference/api/od_add_personality.md). When you call [`od_add_personality()`](../reference/api/od_add_personality.md), you supply a string containing the name of the personality, along with the top and bottom output line numbers to use. These line numbers specify the portion of the screen to use for door output, leaving the remainder of the screen available for displaying the personality's status line. Once the personality has been installed into OpenDoors, it can be selected by the sysop using the "Personality" configuration file option, or manually activated using the [`od_set_personality()`](../reference/api/od_set_personality.md) function. For more information on the [`od_add_personality()`](../reference/api/od_add_personality.md) function, see page 47.
-
-You can make your personality function the default personality by setting od_control.od_default_personality to point to your personality function. As is the case with the built-in personalities, this setting will be used as the default personality if you have enabled the multiple personality system by setting [`od_control.od_mps`](../reference/control/customization.md#od_mps) to INCLUDE_MPS. If you have not enabled the multiple personality system in this manner, your personality function will become the one and only personality used within your program. When creating your own personality, you can use the [`od_control.od_page_statusline`](../reference/control/runtime.md#od_page_statusline) variable to set which status line (if any) will be activated when the user pages the system operator.
+A custom personality can set
+[`od_control.od_page_statusline`](../reference/control/runtime.md#od_page_statusline)
+to choose the status line shown when the caller pages the operator.

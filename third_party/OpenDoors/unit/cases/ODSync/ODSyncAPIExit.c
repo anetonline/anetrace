@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #define UT_CUSTOM_MOCK_ODKrnlDispatchPending
 #define UT_CUSTOM_MOCK_od_exit
 #define UT_CUSTOM_MOCK_ODSyncSessionShutdown
@@ -13,12 +14,19 @@ static unsigned ut_exit_calls;
 static INT ut_error_level;
 static BOOL ut_term_call;
 static unsigned ut_shutdown_calls;
+static BOOL ut_exit_in_dispatch;
 
 void ODCALL utm_od_exit(INT error_level, BOOL term_call)
 {
    ++ut_exit_calls;
    ut_error_level = error_level;
    ut_term_call = term_call;
+   if(ut_exit_in_dispatch)
+   {
+      UT_ASSERT_EQ_INT(kODLifecycleFinalizing, eODLifecycleState);
+      UT_ASSERT_EQ_UINT(1, nAPILevel);
+      eODLifecycleState = kODLifecycleTerminal;
+   }
 }
 
 void utm_ODSyncSessionShutdown(void) { ++ut_shutdown_calls; }
@@ -28,6 +36,12 @@ void utm_ODKrnlDispatchPending(BOOL allow_callbacks)
    ++ut_pending_dispatches;
    ut_allow_callbacks = allow_callbacks;
    ut_call_order[ut_call_order_length++] = 'D';
+   if(ut_exit_in_dispatch)
+   {
+      nODPendingExitErrorLevel = 42;
+      bODPendingExitTermCall = TRUE;
+      eODLifecycleState = kODLifecycleExitPending;
+   }
 }
 #if defined(ODPLAT_WIN32) || defined(OD_UNIX_LOCAL_DISPLAY)
 void utm_ODScrnPublish(void)
@@ -54,12 +68,17 @@ static void returns_defensively_when_no_api_level_is_active(void)
 static void defers_release_until_the_outermost_exit(void)
 {
    nAPILevel = 2;
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   nODOutputLevel = 2;
+   ut_output_flushes = 0;
+#endif
    eODLifecycleState = kODLifecycleActive;
    ut_publishes = 0;
    ut_pending_dispatches = 0;
    ut_call_order_length = 0;
    utt_ODSyncAPIExit();
    UT_ASSERT_EQ_UINT(1, nAPILevel);
+   UT_FLUSHES(0);
    UT_ASSERT_EQ_UINT(0, ut_publishes);
    UT_ASSERT_EQ_UINT(0, ut_pending_dispatches);
 
@@ -67,6 +86,8 @@ static void defers_release_until_the_outermost_exit(void)
    UT_ASSERT_EQ_UINT(0, nAPILevel);
    UT_ASSERT_EQ_UINT(1, ut_pending_dispatches);
    UT_ASSERT_EQ_INT(TRUE, ut_allow_callbacks);
+   UT_FLUSHES(1);
+   UT_BUDGET(OD_NO_TIMEOUT);
 #if defined(ODPLAT_WIN32) || defined(OD_UNIX_LOCAL_DISPLAY)
    UT_ASSERT_EQ_UINT(1, ut_publishes);
    UT_ASSERT_EQ_UINT(2, ut_call_order_length);
@@ -80,6 +101,10 @@ static void defers_release_until_the_outermost_exit(void)
 static void finalizes_a_pending_exit_at_the_outermost_boundary(void)
 {
    nAPILevel = 1;
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   nODOutputLevel = 1;
+   ut_output_flushes = 0;
+#endif
    eODLifecycleState = kODLifecycleExitPending;
    nODPendingExitErrorLevel = 23;
    bODPendingExitTermCall = TRUE;
@@ -89,6 +114,8 @@ static void finalizes_a_pending_exit_at_the_outermost_boundary(void)
    utt_ODSyncAPIExit();
    UT_ASSERT_EQ_UINT(1, ut_exit_calls);
    UT_ASSERT_EQ_INT(23, ut_error_level);
+   /* Finalization owns the bounded hangup drain. */
+   UT_FLUSHES(0);
    UT_ASSERT_EQ_INT(TRUE, ut_term_call);
    UT_ASSERT_EQ_INT(kODLifecycleFinalizing, eODLifecycleState);
    UT_ASSERT_EQ_UINT(0, ut_pending_dispatches);
@@ -98,13 +125,38 @@ static void finalizes_a_pending_exit_at_the_outermost_boundary(void)
 static void shuts_down_synchronization_after_terminal_unwind(void)
 {
    nAPILevel = 1;
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   nODOutputLevel = 1;
+#endif
    eODLifecycleState = kODLifecycleTerminal;
    ut_shutdown_calls = 0;
    utt_ODSyncAPIExit();
    UT_ASSERT_EQ_UINT(1, ut_shutdown_calls);
 }
 
+static void finalizes_exit_requested_during_last_dispatch(void)
+{
+   nAPILevel = 1;
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   nODOutputLevel = 1;
+#endif
+   eODLifecycleState = kODLifecycleActive;
+   ut_call_order_length = ut_pending_dispatches = ut_publishes = 0;
+   ut_exit_calls = ut_shutdown_calls = 0;
+   ut_exit_in_dispatch = TRUE;
+   utt_ODSyncAPIExit();
+   ut_exit_in_dispatch = FALSE;
+   UT_ASSERT_EQ_UINT(1, ut_pending_dispatches);
+   UT_ASSERT_EQ_UINT(1, ut_exit_calls);
+   UT_ASSERT_EQ_INT(42, ut_error_level);
+   UT_ASSERT(ut_term_call);
+   UT_ASSERT_EQ_UINT(0, nAPILevel);
+   UT_ASSERT_EQ_UINT(0, ut_publishes);
+   UT_ASSERT_EQ_UINT(1, ut_shutdown_calls);
+}
+
 static const UTTestCase ut_cases[] = {
+   {"exit in last dispatch", finalizes_exit_requested_during_last_dispatch},
    {"inactive exit", returns_defensively_when_no_api_level_is_active},
    {"nested exit", defers_release_until_the_outermost_exit},
    {"pending exit", finalizes_a_pending_exit_at_the_outermost_boundary},

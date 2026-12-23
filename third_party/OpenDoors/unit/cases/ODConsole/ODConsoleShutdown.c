@@ -27,8 +27,18 @@ BOOL WINAPI utm_SetConsoleMode(HANDLE handle, DWORD mode)
 {
    (void)handle; (void)mode; ++ut_restore_calls; return(TRUE);
 }
-BOOL WINAPI utm_SetConsoleCP(UINT value) { (void)value; ++ut_restore_calls; return(TRUE); }
-BOOL WINAPI utm_SetConsoleOutputCP(UINT value) { (void)value; ++ut_restore_calls; return(TRUE); }
+BOOL WINAPI utm_SetConsoleCP(UINT value)
+{
+   UT_ASSERT_EQ_UINT(850, value);
+   ++ut_restore_calls;
+   return(TRUE);
+}
+BOOL WINAPI utm_SetConsoleOutputCP(UINT value)
+{
+   UT_ASSERT_EQ_UINT(866, value);
+   ++ut_restore_calls;
+   return(TRUE);
+}
 BOOL WINAPI utm_SetConsoleCursorInfo(HANDLE handle,
    const CONSOLE_CURSOR_INFO *info)
 {
@@ -50,13 +60,14 @@ static void restores_active_console_and_releases_storage(void)
    static CHAR_INFO cells[2];
    hConsoleInput = (HANDLE)(UINT_PTR)1;
    hConsoleOutput = (HANDLE)(UINT_PTR)2;
+   bLegacyConsole = FALSE;
    bConsoleActive = TRUE; bConsoleOwned = FALSE; wRepeatCount = 3;
    pConsoleCells = cells; nConsoleCellCapacity = 2;
    ut_close_calls = ut_restore_calls = ut_free_console_calls = 0;
    ut_freed = NULL;
    utt_ODConsoleShutdown();
    UT_ASSERT_EQ_UINT(2, ut_close_calls);
-   UT_ASSERT_EQ_UINT(8, ut_restore_calls);
+   UT_ASSERT_EQ_UINT(6, ut_restore_calls);
    UT_ASSERT_EQ_PTR(cells, ut_freed);
    UT_ASSERT(!bConsoleActive);
    UT_ASSERT_EQ_UINT(0, wRepeatCount);
@@ -69,6 +80,9 @@ static void releases_a_console_allocated_by_opendoors(void)
 {
    hConsoleInput = (HANDLE)(UINT_PTR)1;
    hConsoleOutput = (HANDLE)(UINT_PTR)2;
+   bLegacyConsole = TRUE;
+   nSavedInputCodePage = 850;
+   nSavedOutputCodePage = 866;
    bConsoleActive = TRUE; bConsoleOwned = TRUE;
    pConsoleCells = NULL; nConsoleCellCapacity = 0;
    ut_close_calls = ut_restore_calls = ut_free_console_calls = 0;

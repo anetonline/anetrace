@@ -14,11 +14,12 @@ N/A
 
 ## Description
 
-[`od_putch()`](od_putch.md) applies `chToDisplay` to the current OpenDoors screen and, in a
-remote session, sends the same byte to the caller. Printable characters are
-displayed at the current cursor position using the current attribute. The
-cursor then advances; output at the end of a row wraps, and output at the end
-of the active window scrolls when scrolling is enabled.
+[`od_putch()`](od_putch.md) applies `chToDisplay` to the current OpenDoors
+screen. In a remote session, [character translation](../../guides/terminal-screen.md#character-translation)
+and Telnet escaping can expand the character into multiple bytes for the caller.
+Printable characters appear at the current cursor position using the current
+attribute. The cursor then advances. Output at the end of a row wraps, and
+output at the end of the active window scrolls when scrolling is enabled.
 
 The following control characters have screen-control meanings:
 
@@ -30,9 +31,8 @@ The following control characters have screen-control meanings:
 | `\t` | Advance to the next eight-column tab stop, wrapping or scrolling if necessary. |
 | `\a` | Ring the local bell and transmit the bell byte in remote mode. |
 
-Other byte values are treated as display characters. In ANSI, AVATAR, or RIP
-mode they use the current color attribute; in plain-ASCII mode no color can be
-transmitted.
+Other bytes are display characters. They use the current text attribute.
+Use [`od_set_attrib()`](od_set_attrib.md) to change it in ANSI or AVATAR mode.
 
 The function periodically gives the OpenDoors kernel an opportunity to run.
 It does not report communications or display errors and returns no value.

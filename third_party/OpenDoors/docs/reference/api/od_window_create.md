@@ -46,7 +46,8 @@ by itself is not tested: either
 
 On success, the returned value is an opaque, allocated window handle. Pass it
 exactly once to [`od_window_remove()`](od_window_remove.md), which restores the
-saved cells and releases the allocation. Windows may overlap, but they must be
+saved cells and releases the allocation. After shutdown it only releases the
+allocation. Windows may overlap, but they must be
 removed in reverse creation order if each one is to reveal the screen contents
 which existed before it was drawn.
 
@@ -72,7 +73,7 @@ void *window;
 window = od_window_create(17, 9, 63, 15, "DOS Shell",
     0x1f, 0x1e, 0x17, 0);
 if(window == NULL)
-    od_exit(10);
+    od_exit(10, FALSE);
 
 /* Display and input operations within the window go here. */
 

@@ -14,6 +14,48 @@ static int nFailures;
    } \
 } while(0)
 
+static void TestCreator(void)
+{
+   char name[36];
+   char source[36];
+   char utf8[36];
+   int i;
+
+   VoteCreatorName(name, "Jos\xc3\xa9\xf0\x9f\x99\x82", TRUE, FALSE);
+   CHECK(strcmp(name, "Jos\x82?") == 0);
+   VoteCreatorName(name, "Jos\xc3\xa9\xf0\x9f\x99\x82", TRUE, TRUE);
+   CHECK(strcmp(name, "Jos\xc3\xa9\xf0\x9f\x99\x82") == 0);
+   VoteCreatorName(name, "Jos\x82", TRUE, FALSE);
+   CHECK(strcmp(name, "Jos\x82") == 0);
+   VoteCreatorName(name, "Jos\x82", TRUE, TRUE);
+   CHECK(strcmp(name, "Jos\xc3\xa9") == 0);
+   VoteCreatorName(name, "\xc3\xa9", FALSE, FALSE);
+   CHECK(strcmp(name, "\xc3\xa9") == 0);
+   VoteCreatorName(name, "\xc3\xa9\xed\xa0\x80", TRUE, FALSE);
+   CHECK(strcmp(name, "\xc3\xa9\xed\xa0\x80") == 0);
+   VoteCreatorName(name, "\xc0\x80", TRUE, FALSE);
+   CHECK(strcmp(name, "\xc0\x80") == 0);
+   VoteCreatorName(name, "\xf4\x90\x80\x80", TRUE, FALSE);
+   CHECK(strcmp(name, "\xf4\x90\x80\x80") == 0);
+   VoteCreatorName(name, "\xe2\x80", TRUE, FALSE);
+   CHECK(strcmp(name, "\xe2\x80") == 0);
+   memset(source, 'x', 34);
+   strcpy(source + 34, "\x82");
+   VoteCreatorName(name, source, FALSE, TRUE);
+   CHECK(strlen(name) == 34);
+   strcpy(source + 33, "\x82");
+   VoteCreatorName(name, source, FALSE, TRUE);
+   CHECK(strlen(name) == 35 && strcmp(name + 33, "\xc3\xa9") == 0);
+   source[1] = '\0';
+   for(i = 1; i < 256; ++i)
+   {
+      source[0] = (char)i;
+      VoteCreatorName(utf8, source, FALSE, TRUE);
+      VoteCreatorName(name, utf8, TRUE, FALSE);
+      CHECK(strcmp(name, source) == 0);
+   }
+}
+
 static void TestRecords(void)
 {
    static unsigned char achUser[VOTE_USER_RECORD_SIZE];
@@ -119,6 +161,7 @@ static void TestFiles(void)
 
 int main(void)
 {
+   TestCreator();
    TestRecords();
    TestFiles();
    return(nFailures == 0 ? EXIT_SUCCESS : EXIT_FAILURE);

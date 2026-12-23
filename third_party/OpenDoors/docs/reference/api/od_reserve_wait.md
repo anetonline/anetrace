@@ -12,7 +12,9 @@ tODReserveResult od_reserve_wait(tODMilliSec Milliseconds);
 
 Pass zero to poll without waiting, or
 [`OD_NO_TIMEOUT`](../constants/general.md#od_no_timeout) to wait indefinitely.
-OpenDoors continues normal cooperative servicing while it waits.
+OpenDoors continues normal cooperative servicing while it waits. Without
+an active request, the function returns `OD_RESERVE_ERROR` and sets
+[`ERR_PARAMETER`](../constants/errors.md#err_parameter).
 
 A timeout returns `OD_RESERVE_PENDING` and leaves the request queued. The
 caller may wait again or cancel it with

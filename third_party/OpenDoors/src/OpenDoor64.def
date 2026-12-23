@@ -3,8 +3,8 @@
 ;
 ; Keep every ordinal from the first 64-bit release stable. New exports must
 ; be appended after ordinal 75.
-LIBRARY ODOORS63
-VERSION 6.3
+LIBRARY ODOORS64
+VERSION 6.4
 EXPORTS
    ODConfigInit @1
    ODLogEnable @2
@@ -93,3 +93,13 @@ EXPORTS
    od_local_bitmap_wait @86
    od_local_bitmap_close @87
    od_local_bitmap_set_pointer_visible @88
+   od_send @89
+   od_reset_inactivity @90
+   od_enable_unsolicited_output @91
+   od_set_telnet_binary_fallback @92
+   od_get_telnet_binary @93
+   od_unicode_to_cp437 @94
+   od_cp437_to_unicode @95
+   od_utf8_to_cp437 @96
+   od_cp437_to_utf8 @97
+   od_set_input_utf8 @98

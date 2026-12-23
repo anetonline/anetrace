@@ -122,6 +122,41 @@ size_t ODStringNormalizeLine(char *pszLine, BOOL *pbLineComplete)
 }
 
 
+/* Parse an unsigned decimal handle without narrowing through INT. The caller
+ * supplies the complete field without a line ending. Leave the destination
+ * unchanged on failure. */
+BOOL ODParseOpenHandle(const char *pszValue, DWORD_PTR *pdwValue)
+{
+   DWORD_PTR dwResult = 0;
+   DWORD_PTR dwMaximum = (DWORD_PTR)-1;
+   unsigned int nDigit;
+
+   ASSERT(pszValue != NULL);
+   ASSERT(pdwValue != NULL);
+
+   if(*pszValue == '+')
+      ++pszValue;
+
+   if(*pszValue == '\0')
+      return(FALSE);
+
+   do
+   {
+      if(*pszValue < '0' || *pszValue > '9')
+         return(FALSE);
+
+      nDigit = (unsigned int)(*pszValue - '0');
+      if(dwResult > (dwMaximum - nDigit) / 10)
+         return(FALSE);
+
+      dwResult = dwResult * 10 + nDigit;
+   } while(*++pszValue != '\0');
+
+   *pdwValue = dwResult;
+   return(TRUE);
+}
+
+
 /* ----------------------------------------------------------------------------
  * ODStringCToPascal()
  *

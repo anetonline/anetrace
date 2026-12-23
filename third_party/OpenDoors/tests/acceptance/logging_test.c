@@ -29,7 +29,10 @@ int main(void)
    OD_TEST_CHECK(od_log_write("lazy public log record"));
    OD_TEST_CHECK(od_log_open());
    OD_TEST_CHECK(od_log_write("second public log record"));
+   od_control.od_logfile_messages[5] = "Final record %d";
+   od_control.od_error = ERR_NONE;
    od_exit(23, FALSE);
+   OD_TEST_CHECK(od_control.od_error == ERR_NONE);
 
    file = fopen(LOG_FILE, "r");
    OD_TEST_CHECK(file != NULL);
@@ -39,6 +42,7 @@ int main(void)
    OD_TEST_CHECK(fclose(file) == 0);
    OD_TEST_CHECK(strstr(contents, "lazy public log record") != NULL);
    OD_TEST_CHECK(strstr(contents, "second public log record") != NULL);
+   OD_TEST_CHECK(strstr(contents, "Final record 23") != NULL);
    remove(LOG_FILE);
    return(0);
 }

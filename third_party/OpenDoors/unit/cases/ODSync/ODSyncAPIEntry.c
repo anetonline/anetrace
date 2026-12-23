@@ -25,6 +25,9 @@ static void dispatches_pending_work_only_at_the_outermost_entry(void)
    UT_ASSERT(ut_dispatch_allow_callbacks);
    utt_ODSyncAPIEntry();
    UT_ASSERT_EQ_UINT(2, nAPILevel);
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   UT_ASSERT_EQ_UINT(2, nODOutputLevel);
+#endif
    UT_ASSERT_EQ_UINT(1, ut_dispatches);
 
    nAPILevel = 0;

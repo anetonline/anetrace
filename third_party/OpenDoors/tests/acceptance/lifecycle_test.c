@@ -4,27 +4,32 @@ static int before_exit_calls;
 static int kernel_exit_calls;
 static int sleep_kernel_calls;
 
-static void BeforeExit(void)
+static void ODCALLBACK BeforeExit(void)
 {
    ++before_exit_calls;
    od_control.od_noexit = TRUE;
 }
 
-static void KernelExit(void)
+static void ODCALLBACK KernelExit(void)
 {
    ++kernel_exit_calls;
    od_control.od_ker_exec = NULL;
    od_exit(23, FALSE);
 }
 
-static void CountSleepKernel(void)
+static void ODCALLBACK CountSleepKernel(void)
 {
    ++sleep_kernel_calls;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
    tODInputEvent event;
+   char input[16];
+#if defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
+   BOOL rx, tx, reported;
+   OD_TEST_CHECK(od_set_telnet_binary_fallback(TRUE, FALSE));
+#endif
 
    ODTestConfigureLocal();
    strcpy(od_control.od_prog_name, "Acceptance Door");
@@ -36,6 +41,13 @@ int main(void)
    OD_TEST_CHECK(od_set_port(0));
    OD_TEST_CHECK(od_control.port == 0);
    od_init();
+#if defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
+   OD_TEST_CHECK(!od_set_telnet_binary_fallback(FALSE, TRUE));
+   OD_TEST_CHECK(od_control.od_error == ERR_GENERALFAILURE);
+   OD_TEST_CHECK(!od_get_telnet_binary(&rx, &tx, &reported));
+   OD_TEST_CHECK(od_control.od_error == ERR_UNSUPPORTED);
+   od_control.od_error = ERR_NONE;
+#endif
 
    OD_TEST_CHECK(od_control.od_info_type == NO_DOOR_FILE);
    OD_TEST_CHECK(od_control.od_force_local == TRUE);
@@ -77,12 +89,40 @@ int main(void)
 
    od_kernel();
 
+   od_control.user_ansi = TRUE;
    od_control.od_noexit = FALSE;
    od_control.od_ker_exec = KernelExit;
-   OD_TEST_CHECK(!od_get_input(&event, OD_NO_TIMEOUT, GETIN_RAW));
+   if(argc == 1)
+   {
+      OD_TEST_CHECK(!od_get_input(&event, OD_NO_TIMEOUT, GETIN_RAW));
+   }
+   else if(strcmp(argv[1], "answer") == 0)
+   {
+      OD_TEST_CHECK(od_get_answer("YN") == '\0');
+   }
+   else if(strcmp(argv[1], "input") == 0)
+   {
+      od_input_str(input, 15, 32, 126);
+   }
+   else if(strcmp(argv[1], "popup") == 0)
+   {
+      OD_TEST_CHECK(od_popup_menu(NULL, "One|Two", 1, 1, 0, 0) == POPUP_ESCAPE);
+   }
+   else
+   {
+      OD_TEST_CHECK(strcmp(argv[1], "chat") == 0);
+      od_chat();
+      OD_TEST_CHECK(!od_control.od_chat_active);
+   }
    OD_TEST_CHECK(kernel_exit_calls == 1);
    OD_TEST_CHECK(before_exit_calls == 1);
    OD_TEST_CHECK(od_control_get() == NULL);
+   OD_TEST_CHECK(od_control.od_error == ERR_GENERALFAILURE);
+   od_control.od_error = ERR_NONE;
+   OD_TEST_CHECK(!od_reset_inactivity());
+   OD_TEST_CHECK(od_control.od_error == ERR_GENERALFAILURE);
+   od_control.od_error = ERR_NONE;
+   OD_TEST_CHECK(!od_enable_unsolicited_output(TRUE));
    OD_TEST_CHECK(od_control.od_error == ERR_GENERALFAILURE);
    return(0);
 }

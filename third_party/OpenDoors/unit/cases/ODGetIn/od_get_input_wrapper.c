@@ -1,4 +1,4 @@
-#define UT_CUSTOM_MOCK_ODGetInputCore
+#define UT_CUSTOM_MOCK_ODReadInput
 #define UT_CUSTOM_MOCK_od_init
 #define UT_CUSTOM_MOCK_ODSyncAPIEntry
 #define UT_CUSTOM_MOCK_ODSyncAPIExit
@@ -25,9 +25,11 @@ void ODCALL utm_od_init(void)
 }
 void utm_ODSyncAPIEntry(void) { ++ut_entries; }
 void utm_ODSyncAPIExit(void) { ++ut_exits; }
-BOOL utm_ODGetInputCore(tODInputEvent *event, tODMilliSec timeout,
-   WORD flags, const tODInputDeadline *deadline)
+BOOL utm_ODReadInput(tODInputEvent *event,
+   tODMilliSec timeout,
+   WORD flags, const tODInputDeadline *deadline, BOOL literal)
 {
+   UT_ASSERT(!literal);
    ++ut_core_calls;
    UT_ASSERT_NOT_NULL(event);
    UT_ASSERT_EQ_UINT(123, timeout);

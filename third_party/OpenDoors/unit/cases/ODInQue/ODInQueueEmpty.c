@@ -3,6 +3,7 @@
 
 static int ut_waiting_calls;
 static int ut_get_calls;
+static tODResult ut_get_result;
 
 BOOL utm_ODInQueueWaiting(tODInQueueHandle handle)
 {
@@ -17,13 +18,14 @@ tODResult utm_ODInQueueGetNextEvent(tODInQueueHandle handle,
    UT_ASSERT(event != NULL);
    UT_ASSERT_EQ_INT(0, timeout);
    ++ut_get_calls;
-   return kODRCSuccess;
+   return ut_get_result;
 }
 
 static void removes_events_until_empty(void)
 {
    ut_waiting_calls = 0;
    ut_get_calls = 0;
+   ut_get_result = kODRCSuccess;
    utt_ODInQueueEmpty((tODInQueueHandle)123);
    UT_ASSERT_EQ_INT(3, ut_waiting_calls);
    UT_ASSERT_EQ_INT(2, ut_get_calls);
@@ -38,7 +40,18 @@ static void accepts_already_empty_queue(void)
    UT_ASSERT_EQ_INT(0, ut_get_calls);
 }
 
+static void stops_when_dequeue_fails(void)
+{
+   ut_waiting_calls = 0;
+   ut_get_calls = 0;
+   ut_get_result = kODRCGeneralFailure;
+   utt_ODInQueueEmpty((tODInQueueHandle)123);
+   UT_ASSERT_EQ_INT(1, ut_waiting_calls);
+   UT_ASSERT_EQ_INT(1, ut_get_calls);
+}
+
 static const UTTestCase ut_cases[] = {
    {"drain queue", removes_events_until_empty},
+   {"failed dequeue", stops_when_dequeue_fails},
    {"already empty", accepts_already_empty_queue}
 };

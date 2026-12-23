@@ -9,20 +9,39 @@ endfunction()
 add_executable(opendoors_vote_io_test vote_io_test.c
     "${PROJECT_SOURCE_DIR}/examples/ex_votio.c")
 target_include_directories(opendoors_vote_io_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/src"
     "${PROJECT_SOURCE_DIR}/examples" "${PROJECT_SOURCE_DIR}/include")
 set_target_properties(opendoors_vote_io_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 add_test(NAME vote_io COMMAND opendoors_vote_io_test)
+add_executable(opendoors_vote_cast_test vote_cast_test.c)
+if(WIN32)
+    # The fixture provides its own reservation functions.
+    target_compile_definitions(opendoors_vote_cast_test PRIVATE OD_WIN32_STATIC)
+endif()
+target_include_directories(opendoors_vote_cast_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/src"
+    "${PROJECT_SOURCE_DIR}/examples" "${PROJECT_SOURCE_DIR}/include")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/vote_cast")
+add_test(NAME vote_cast COMMAND opendoors_vote_cast_test)
+set_tests_properties(vote_cast PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/vote_cast")
 
 if((UNIX OR MINGW) AND NOT IS_ABSOLUTE "${CMAKE_INSTALL_LIBDIR}")
     find_program(OPENDOORS_PKG_CONFIG_EXECUTABLE pkg-config)
     if(OPENDOORS_PKG_CONFIG_EXECUTABLE)
+        set(native_unix OFF)
+        if(UNIX AND NOT CMAKE_CROSSCOMPILING)
+            set(native_unix ON)
+        endif()
         add_test(NAME pkg_config_install
             COMMAND "${CMAKE_COMMAND}"
                 "-DOPENDOORS_BINARY_DIR=${CMAKE_BINARY_DIR}"
                 "-DOPENDOORS_C_COMPILER=${CMAKE_C_COMPILER}"
                 "-DOPENDOORS_INSTALL_LIBDIR=${CMAKE_INSTALL_LIBDIR}"
                 "-DOPENDOORS_PKG_CONFIG=${OPENDOORS_PKG_CONFIG_EXECUTABLE}"
+                "-DOPENDOORS_NATIVE_UNIX=${native_unix}"
+                "-DOPENDOORS_READELF=${CMAKE_READELF}"
                 "-DOPENDOORS_SHARED=${OPENDOORS_BUILD_SHARED}"
                 "-DOPENDOORS_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/link_smoke.c"
                 "-DOPENDOORS_STATIC=${OPENDOORS_BUILD_STATIC}"
@@ -48,13 +67,15 @@ if(OPENDOORS_BUILD_STATIC)
         foreach(name IN ITEMS
             config_callback config_paths config_directory_failure
             custom_drop_lines default_config sfdoors_login_time dir_basename
-            dir_stat dir_file_type unix_spawn)
+            dir_stat dir_file_type unix_spawn spawn_time telnet_socket telnet_deadline)
             opendoors_add_library_test(${name})
         endforeach()
         set_tests_properties(
             config_callback config_paths config_directory_failure
-            custom_drop_lines default_config sfdoors_login_time unix_spawn
+            custom_drop_lines default_config sfdoors_login_time unix_spawn spawn_time telnet_socket telnet_deadline
             PROPERTIES TIMEOUT 10)
+        set_tests_properties(telnet_deadline PROPERTIES
+            RESOURCE_LOCK opendoors-dropfiles ENVIRONMENT "OPENDOORS_LOCAL_DISPLAY=off")
     endif()
 
     if(WIN32)

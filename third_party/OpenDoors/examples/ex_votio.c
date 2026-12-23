@@ -1,6 +1,78 @@
 #include "ex_votio.h"
+#include "ODCP437.h"
 
 #include <string.h>
+
+/* Convert a display name, never the vote.usr key. The screen uses CP437
+ * cells even when the terminal and the question file use UTF-8. */
+void VoteCreatorName(char *pszDest, const char *pszName,
+   BOOL bSourceUTF8, BOOL bDestUTF8)
+{
+   static const WORD aHigh[] = { OD_CP437_HIGH };
+   const unsigned char *p = (const unsigned char *)pszName;
+   size_t n = 0;
+   int i, width;
+   DWORD ch;
+
+   while(*p && n < 35)
+   {
+      ch = *p++;
+      if(ch < 128)
+      {
+         pszDest[n++] = (char)ch;
+         continue;
+      }
+      if(bSourceUTF8)
+      {
+         if(ch < 0xc2 || ch > 0xf4)
+            goto legacy;
+         width = ch < 0xe0 ? 2 : ch < 0xf0 ? 3 : 4;
+         ch &= 0x7f >> width;
+         for(i = 1; i < width; ++i)
+         {
+            if((*p & 0xc0) != 0x80)
+               goto legacy;
+            ch = (ch << 6) | (*p++ & 63);
+         }
+         if((width == 3 && ch < 0x800) || (width == 4 && ch < 0x10000UL)
+            || (ch >= 0xd800 && ch <= 0xdfff) || ch > 0x10ffffUL)
+            goto legacy;
+         if(bDestUTF8)
+         {
+            if(n + width > 35)
+               break;
+            memcpy(pszDest + n, p - width, width);
+            n += width;
+            continue;
+         }
+         for(i = 0; i < 128 && aHigh[i] != ch; ++i)
+            ;
+         pszDest[n++] = i == 128 ? '?' : (char)(128 + i);
+      }
+      else if(bDestUTF8)
+      {
+         ch = aHigh[(int)ch - 128];
+         if(n + (ch < 0x800 ? 2 : 3) > 35)
+            break;
+         if(ch < 0x800)
+            pszDest[n++] = (char)(0xc0 | (ch >> 6));
+         else
+         {
+            pszDest[n++] = (char)(0xe0 | (ch >> 12));
+            pszDest[n++] = (char)(0x80 | ((ch >> 6) & 63));
+         }
+         pszDest[n++] = (char)(0x80 | (ch & 63));
+      }
+      else
+         pszDest[n++] = (char)ch;
+   }
+   pszDest[n] = '\0';
+   return;
+
+legacy:
+   /* Invalid UTF-8 means the entire legacy field is CP437. */
+   VoteCreatorName(pszDest, pszName, FALSE, bDestUTF8);
+}
 
 static void VotePutDWORD(unsigned char *pachBuffer, DWORD uValue)
 {
@@ -352,6 +424,7 @@ BOOL VoteFileClose(tVoteFile *pFile)
    {
       if(fclose(pFile->pfFile) != 0)
       {
+         strcpy(pFile->szError, "Unable to close Vote data file");
          bSuccess = FALSE;
       }
       pFile->pfFile = NULL;
@@ -373,4 +446,121 @@ BOOL VoteFileClose(tVoteFile *pFile)
 const char *VoteFileError(const tVoteFile *pFile)
 {
    return(pFile->szError);
+}
+
+/* A prompt can outlive another session's vote. Read again under VoteUsers,
+ * including when undoing our claim, to preserve every unrelated flag. */
+static tVoteCastResult VoteSetFlag(int nUser, tUserRecord *pUser,
+   int nQuestion, BOOL bClaim)
+{
+   tVoteFile File;
+   tUserRecord Current;
+   tVoteCastResult Result = kVoteCastFailed;
+
+   if(!VoteFileOpen(&File, USER_FILENAME, USER_RESERVATION_NAME, "r+b",
+      FILE_ACCESS_MAX_WAIT))
+      return(kVoteCastFailed);
+
+   if(VoteUserRecordSeek(File.pfFile, nUser)
+      && VoteUserRecordRead(File.pfFile, &Current) == kVoteIOSuccess
+      && strcmp(Current.szUserName, pUser->szUserName) == 0)
+   {
+      if(bClaim && Current.bVotedOnQuestion[nQuestion])
+         Result = kVoteCastDuplicate;
+      else if(VoteUserRecordSeek(File.pfFile, nUser))
+      {
+         Current.bVotedOnQuestion[nQuestion] = bClaim ? 1 : 0;
+         Result = VoteUserRecordWrite(File.pfFile, &Current)
+            ? kVoteCastSuccess : kVoteCastUncertain;
+      }
+   }
+   if(!VoteFileClose(&File))
+      return(kVoteCastUncertain);
+   if(Result == kVoteCastSuccess || Result == kVoteCastDuplicate)
+      *pUser = Current;
+   return(Result);
+}
+
+/* Revalidate the selection while holding VoteQuestions. Other callers can
+ * append answers and change counts while the prompt is on screen. */
+static tVoteCastResult VoteCountAnswer(tQuestionRecord *pCurrent,
+   const tQuestionRecord *pDisplayed, int nAnswer, const char *pszNewAnswer)
+{
+   if(strcmp(pCurrent->szQuestion, pDisplayed->szQuestion) != 0
+      || strcmp(pCurrent->szCreatorName, pDisplayed->szCreatorName) != 0
+      || pCurrent->uCreationTime != pDisplayed->uCreationTime
+      || pCurrent->uTotalVotes == 0xffffffffUL)
+      return(kVoteCastFailed);
+
+   if(nAnswer == NEW_ANSWER)
+   {
+      if(pCurrent->nTotalAnswers >= MAX_ANSWERS)
+         return(kVoteCastFull);
+      if(!pCurrent->bCanAddAnswers || pszNewAnswer == NULL
+         || *pszNewAnswer == '\0'
+         || strlen(pszNewAnswer) >= sizeof(pCurrent->aszAnswer[0]))
+         return(kVoteCastFailed);
+      nAnswer = (int)pCurrent->nTotalAnswers++;
+      strcpy(pCurrent->aszAnswer[nAnswer], pszNewAnswer);
+      pCurrent->auVotesForAnswer[nAnswer] = 0;
+   }
+   else if(nAnswer < 0 || nAnswer >= pCurrent->nTotalAnswers
+      || nAnswer >= pDisplayed->nTotalAnswers
+      || strcmp(pCurrent->aszAnswer[nAnswer], pDisplayed->aszAnswer[nAnswer]) != 0
+      || pCurrent->auVotesForAnswer[nAnswer] == 0xffffffffUL)
+      return(kVoteCastFailed);
+
+   ++pCurrent->auVotesForAnswer[nAnswer];
+   ++pCurrent->uTotalVotes;
+   return(kVoteCastSuccess);
+}
+
+tVoteCastResult VoteCast(int nUser, tUserRecord *pUser, int nQuestion,
+   tQuestionRecord *pQuestion, int nAnswer, const char *pszNewAnswer)
+{
+   tVoteFile File;
+   tQuestionRecord Current;
+   tVoteCastResult Result;
+   BOOL bWriteAttempted = FALSE;
+
+   if(nQuestion < 0 || nQuestion >= MAX_QUESTIONS)
+      return(kVoteCastFailed);
+   Result = VoteSetFlag(nUser, pUser, nQuestion, TRUE);
+   if(Result != kVoteCastSuccess)
+      return(Result);
+
+   /* V6 allows one reservation at a time. Release VoteQuestions before
+    * reacquiring VoteUsers to compensate a known pre-write failure. */
+   Result = kVoteCastFailed;
+   if(VoteFileOpen(&File, QUESTION_FILENAME, QUESTION_RESERVATION_NAME,
+      "r+b", FILE_ACCESS_MAX_WAIT))
+   {
+      if(VoteQuestionRecordSeek(File.pfFile, nQuestion)
+         && VoteQuestionRecordRead(File.pfFile, &Current) == kVoteIOSuccess)
+      {
+         Result = VoteCountAnswer(&Current, pQuestion, nAnswer, pszNewAnswer);
+         if(Result == kVoteCastSuccess)
+         {
+            if(!VoteQuestionRecordSeek(File.pfFile, nQuestion))
+               Result = kVoteCastFailed;
+            else
+            {
+               bWriteAttempted = TRUE;
+               if(!VoteQuestionRecordWrite(File.pfFile, &Current))
+                  Result = kVoteCastUncertain;
+            }
+         }
+      }
+      if(!VoteFileClose(&File))
+         Result = bWriteAttempted ? kVoteCastUncertain : kVoteCastFailed;
+   }
+
+   /* A failed in-place write or close can leave changed counters on disk.
+    * In that case keep the claim and report the need for reconciliation. */
+   if(!bWriteAttempted
+      && VoteSetFlag(nUser, pUser, nQuestion, FALSE) != kVoteCastSuccess)
+      return(kVoteCastUncertain);
+   if(Result == kVoteCastSuccess)
+      *pQuestion = Current;
+   return(Result);
 }

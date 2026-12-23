@@ -10,10 +10,10 @@ BOOL od_key_pending(void);
 
 ## Return value
 
-Returns [`TRUE`](../constants/general.md#true) when the OpenDoors input queue
-contains an event which can be obtained by the input functions. Returns
-[`FALSE`](../constants/general.md#false) when the queue is empty at the time of
-the test.
+Returns [`TRUE`](../constants/general.md#true) if the queue holds an event
+or the key translator has pending sequence bytes. Otherwise it returns
+[`FALSE`](../constants/general.md#false). A partial character held only in
+the UTF-8 decoder does not count.
 
 ## Description
 
@@ -28,6 +28,9 @@ opportunity to run. The kernel transfers newly arrived local and remote input
 into the queue and performs normal connection, time-limit, inactivity, and
 status processing. Consequently, input which arrived just before the call may
 be visible in its result even if it had not previously been queued.
+
+A raw read can still retrieve a partial character's bytes. Queued bytes may be incomplete
+or map to no CP437 character.
 
 The result is only a snapshot. Another part of the program may consume the
 input after [`od_key_pending()`](od_key_pending.md) returns, and new input may arrive immediately

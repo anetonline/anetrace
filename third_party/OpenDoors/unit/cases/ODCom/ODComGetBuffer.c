@@ -106,7 +106,9 @@ int PASCAL utm_select(int count, fd_set FAR *read_set,
 {
    UT_ASSERT_EQ_INT(46, count); UT_ASSERT_NOT_NULL(read_set);
    UT_ASSERT_NULL(write_set); UT_ASSERT_NULL(error_set);
-   UT_ASSERT_NOT_NULL(timeout); return(ut_ready_result);
+   UT_ASSERT_NOT_NULL(timeout);
+   UT_ASSERT_EQ_INT(0, timeout->tv_sec); UT_ASSERT_EQ_INT(0, timeout->tv_usec);
+   return(ut_ready_result);
 }
 int PASCAL utm_recv(SOCKET socket_handle, char FAR *buffer,
    int size, int flags)
@@ -114,7 +116,7 @@ int PASCAL utm_recv(SOCKET socket_handle, char FAR *buffer,
 int utm_poll(struct pollfd *descriptors, nfds_t count, int timeout)
 {
    UT_ASSERT_NOT_NULL(descriptors); UT_ASSERT_EQ_UINT(1, count);
-   UT_ASSERT_EQ_INT(1, timeout); descriptors[0].revents = ut_ready_events;
+   UT_ASSERT_EQ_INT(0, timeout); descriptors[0].revents = ut_ready_events;
    return(ut_ready_result);
 }
 ssize_t utm_recv(int socket_handle, void *buffer, size_t size, int flags)

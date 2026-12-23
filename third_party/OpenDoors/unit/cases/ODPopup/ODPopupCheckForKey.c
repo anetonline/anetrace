@@ -247,7 +247,24 @@ static void maps_numeric_navigation_aliases(void)
    UT_ASSERT_EQ_INT(1, btCorrectItem);
 }
 
+#ifdef ODPLAT_NIX
+#define UT_CUSTOM_MOCK_ODInputExhausted
+static BOOL ut_exhausted;
+BOOL utm_ODInputExhausted(void) { return ut_exhausted; }
+static void stops_on_stream_eof(void)
+{
+   reset_input();
+   ut_exhausted = TRUE;
+   utt_ODPopupCheckForKey(TRUE);
+   UT_ASSERT_EQ_INT(POPUP_ESCAPE, nCommand);
+   ut_exhausted = FALSE;
+}
+#endif
+
 static const UTTestCase ut_cases[] = {
+#ifdef ODPLAT_NIX
+   {"stream EOF", stops_on_stream_eof},
+#endif
    {"input timeout", waits_only_for_the_first_input_attempt},
    {"ended session", reports_a_session_which_ends_without_input},
    {"existing command", ignores_calls_after_a_command_is_already_selected},

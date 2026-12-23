@@ -47,6 +47,10 @@
 #include <termios.h>
 #endif
 
+/* The signed 16-bit time field also holds long finite sessions. Only a
+ * missing launcher deadline leaves the maximum frozen until a door lowers it. */
+#define OD_TIMELIMIT_MAX 32767
+
 /* Drop file structures. */
 
 /* EXITINFO.BBS records use the byte-packed DOS layout. */
@@ -445,13 +449,18 @@ extern char *szOriginalDir;
 extern BYTE btDoorSYSLock;
 extern time_t nStartupUnixTime;
 extern INT16 nInitialRemaining;
-extern BOOL bBBSDevSession;
-extern BOOL bBBSDevDeadlineSet;
+/* BBSDEV.DRP and DOORDROP.INI supply explicit, read-only sessions. */
+extern char *pszDoorDropPath;
+extern BOOL bDoorDropMute;
+extern BOOL bDoorDropMono;
+extern WORD wDoorDropIdle;
+extern BOOL bLauncherSession;
+extern BOOL bLauncherDeadlineSet;
 extern time_t nBBSDevDeadline;
-extern INT nBBSDevComMethod;
-extern BOOL bBBSDevOpenHandleSet;
-extern char *pszBBSDevStorage;
-extern char *pszBBSDevUserID;
+extern INT nLauncherComMethod;
+extern BOOL bLauncherOpenHandleSet;
+extern char *pszLauncherStorage;
+extern char *pszLauncherUserID;
 extern BOOL bSysopNameSet;
 extern char szForcedSysopName[40];
 extern BOOL bSystemNameSet;
@@ -469,6 +478,11 @@ extern BOOL bRAStatus;
 extern BOOL bPromptForUserName;
 extern BOOL bParsedCmdLine;
 
+BOOL ODBBSDevAbsolutePath(const char *pszPath);
+void ODBBSDevCopyText(char *pszDestination, size_t nDestination,
+   const char *pszSource);
+BOOL ODInitReadDoorDrop(char *pszPath);
+DWORD ODDropRemaining(void);
 BOOL ODInitReadBBSDevDropFile(const char *pszPath);
 extern WORD wPreSetInfo;
 #ifdef ODPLAT_WIN32

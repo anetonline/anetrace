@@ -74,6 +74,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <limits.h>
 #include <string.h>
 #include <ctype.h>
 #include <time.h>
@@ -88,6 +89,7 @@
 #include "ODScrn.h"
 #include "ODVScrn.h"
 #include "ODCore.h"
+#include "ODInEx.h"
 #include "ODInQue.h"
 #ifdef OD_UNIX_LOCAL_DISPLAY
 #include "ODUnixDisplay.h"
@@ -169,6 +171,62 @@ static char szClearScreen[2] = {12, 0};
 static BYTE abtPCToANSIColorTable[8] = {30, 34, 32, 36, 31, 35, 33, 37};
 
 
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+/* Socket display output belongs to the current serialized API call. */
+static BYTE *pDrawing;
+static INT nDrawingSize;
+static size_t nDrawingCapacity;
+
+static tODResult ODCoreAppendDrawing(const void *data, INT size)
+{
+   size_t needed;
+   if(nDrawingSize < 0) return kODRCGeneralFailure;
+   if(size < 0 || size > INT_MAX - nDrawingSize)
+   {
+      nDrawingSize = -1;
+      od_control.od_error = ERR_LIMIT;
+      return kODRCGeneralFailure;
+   }
+   if(!size) return kODRCSuccess;
+   needed = (size_t)nDrawingSize + size;
+   if(needed > nDrawingCapacity)
+   {
+      size_t capacity = nDrawingCapacity ? nDrawingCapacity : 1024;
+      BYTE *grown;
+      while(capacity < needed) capacity *= 2;
+      grown = realloc(pDrawing, capacity);
+      if(!grown)
+      {
+         nDrawingSize = -1;
+         od_control.od_error = ERR_MEMORY;
+         return kODRCNoMemory;
+      }
+      pDrawing = grown;
+      nDrawingCapacity = capacity;
+   }
+   memcpy(pDrawing + nDrawingSize, data, size);
+   nDrawingSize += size;
+   return kODRCSuccess;
+}
+
+void ODCoreFlushOutput(tODMilliSec maxWait)
+{
+   if(nDrawingSize > 0)
+   {
+#ifdef OD_THREAD_SUPPORT
+      unsigned saved = ODSyncAPIRelease();
+#endif
+      ODComSendBuffer(hSerialPort, pDrawing, nDrawingSize, maxWait);
+#ifdef OD_THREAD_SUPPORT
+      ODSyncAPIReacquire(saved);
+#endif
+   }
+   if(pDrawing) free(pDrawing);
+   pDrawing = NULL;
+   nDrawingCapacity = nDrawingSize = 0;
+}
+#endif
+
 /* LOCAL HELPER FUNCTIONS. */
 static void ODAddANSIParameter(char *szControlSequence, int nParameterValue);
 
@@ -185,7 +243,14 @@ tODResult ODCoreSendRemoteByte(BYTE btToSend)
 {
    tODResult Result;
 #ifdef OD_THREAD_SUPPORT
-   unsigned nSavedAPILevel = ODSyncAPIRelease();
+   unsigned nSavedAPILevel;
+#endif
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   if(od_control.od_com_method == COM_SOCKET)
+      return ODCoreSendRemoteBuffer(&btToSend, 1);
+#endif
+#ifdef OD_THREAD_SUPPORT
+   nSavedAPILevel = ODSyncAPIRelease();
 #endif
 
    Result = ODComSendByte(hSerialPort, btToSend);
@@ -200,10 +265,17 @@ tODResult ODCoreSendRemoteBuffer(const void *pBuffer, INT nSize)
 {
    tODResult Result;
 #ifdef OD_THREAD_SUPPORT
-   unsigned nSavedAPILevel = ODSyncAPIRelease();
+   unsigned nSavedAPILevel;
+#endif
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   if(nODOutputLevel && od_control.od_com_method == COM_SOCKET)
+      return ODCoreAppendDrawing(pBuffer, nSize);
+#endif
+#ifdef OD_THREAD_SUPPORT
+   nSavedAPILevel = ODSyncAPIRelease();
 #endif
 
-   Result = ODComSendBuffer(hSerialPort, (BYTE *)pBuffer, nSize);
+   Result = ODComSendBuffer(hSerialPort, (BYTE *)pBuffer, nSize, OD_NO_TIMEOUT);
 
 #ifdef OD_THREAD_SUPPORT
    ODSyncAPIReacquire(nSavedAPILevel);
@@ -235,6 +307,7 @@ void ODWaitDrain(tODMilliSec MaxWait)
    /* Otherwise, start a timer that is set to elapse after the maximum */
    /* wait period.                                                     */
    if(bTimed) ODTimerStart(&Timer, MaxWait);
+   ODCoreFlushOutput(MaxWait);
 
    /* Loop until either the outbound buffer is empty, or the */
    /* timer has elapsed.                                     */
@@ -381,11 +454,19 @@ ODAPIDEF void ODCALL od_input_str(char *pszInput,
    for(;;)
    {
       chKeyPressed = (unsigned char)od_get_key(TRUE);
-      if(!bODInitialized)
+      if(!bODInitialized || eODLifecycleState >= kODLifecycleExitPending)
       {
          OD_API_EXIT();
          return;
       }
+#ifdef ODPLAT_NIX
+      if(!chKeyPressed && ODInputExhausted())
+      {
+         pszInput[nPosition] = '\0';
+         OD_API_EXIT();
+         return;
+      }
+#endif
 
       /* If user pressed enter. */
       if(chKeyPressed == '\r' || chKeyPressed == '\n')
@@ -460,6 +541,7 @@ ODAPIDEF void ODCALL od_clear_keybuffer(void)
 
    /* Empty any events in the common input event queue. */
    ODInQueueEmpty(hODInputQueue);
+   ODGetInputReset();
 
    /* If we are not operating in local mode ... */
    if(od_control.baud != 0)
@@ -495,7 +577,7 @@ ODAPIDEF BOOL ODCALL od_key_pending(void)
    /* Call the OpenDoors kernel. */
    CALL_KERNEL_IF_NEEDED();
 
-   if(!ODInQueueWaiting(hODInputQueue))
+   if(!ODGetInputBuffered() && !ODInQueueWaiting(hODInputQueue))
    {
          OD_API_EXIT();
          return(FALSE);
@@ -522,10 +604,6 @@ ODAPIDEF BOOL ODCALL od_key_pending(void)
 ODAPIDEF char ODCALL od_get_key(BOOL bWait)
 {
    tODInputEvent InputEvent;
-   tODResult Result;
-#ifdef OD_THREAD_SUPPORT
-   unsigned nSavedAPILevel;
-#endif
 
    /* Initialize OpenDoors if it hasn't already been done. */
    if(!bODInitialized) od_init();
@@ -536,60 +614,18 @@ ODAPIDEF char ODCALL od_get_key(BOOL bWait)
 
    OD_API_ENTRY();
 
-   /* Call the OpenDoors kernel. */
-   CALL_KERNEL_IF_NEEDED();
-
-	do {
-
-	   /* If we aren't supposed to wait for input, then check whether any   */
-	   /* input is waiting in the input queue, and if not return right away */
-	   /* without any data.                                                 */
-	   if(!bWait)
-	   {
-		  if(!ODInQueueWaiting(hODInputQueue))
-		  {
-			 OD_API_EXIT();
-			 return(0);
-		  }
-	   }
-
-		/* Obtain the next character from the input queue. If we get to this */
-		/* point and there is no data waiting in the input queue, then the   */
-		/* ODInQueueGetNextEvent() function will block until a character     */
-		/* is available in the input queue.                                  */
-		if(bWait)
-		{
-		   do
-		   {
-#ifdef OD_THREAD_SUPPORT
-		      nSavedAPILevel = ODSyncAPIRelease();
-#endif
-		      Result = ODInQueueGetNextEvent(hODInputQueue, &InputEvent, 50);
-#ifdef OD_THREAD_SUPPORT
-		      ODSyncAPIReacquire(nSavedAPILevel);
-#endif
-		      if(Result != kODRCSuccess && !ODSyncAPICheckpoint())
-		      {
-		         OD_API_EXIT();
-		         return(0);
-		      }
-		   } while(Result != kODRCSuccess);
-		}
-		else if(ODInQueueGetNextEvent(hODInputQueue, &InputEvent, 0)
-		   != kODRCSuccess)
-		{
-		   OD_API_EXIT();
-		   return(0);
-		}
-
-		/* Only keyboard input events are currently supported by od_get_key(). */
-		ASSERT(InputEvent.EventType == EVENT_CHARACTER);
-
-		/* Update OpenDoors control structure member that records whether the */
-		/* last input came from the local or remote user.                     */
-		od_control.od_last_input = InputEvent.bFromRemote ? 0 : 1;
-
-	} while(InputEvent.chKeyPress == '\n');	/* Ignore line-feed char */
+   do
+   {
+      /* Preserve literal control bytes and DOS scan codes while sharing
+       * character decoding and pending bytes with the event APIs. */
+      if(!ODReadInput(&InputEvent, bWait ? OD_NO_TIMEOUT : 0,
+            GETIN_RAW, NULL, TRUE))
+      {
+         OD_API_EXIT();
+         return 0;
+      }
+      od_control.od_last_input = InputEvent.bFromRemote ? 0 : 1;
+   } while(InputEvent.chKeyPress == '\n');
 
    /* Return the character that was pressed by the user. */
    OD_API_EXIT();
@@ -904,6 +940,7 @@ ODAPIDEF void ODCALL od_page(void)
 
          /* Send beep to local and remote systems. */
          od_putch('\a');
+         ODCoreFlushOutput(OD_NO_TIMEOUT);
 
          /* Check whether system operator has answered after playing beep. */
          if (bChatted) goto cleanup;
@@ -998,6 +1035,90 @@ ODAPIDEF void ODCALL od_disp(const char *pachBuffer, INT nSize, BOOL bLocalEcho)
    }
 
    OD_API_EXIT();
+}
+
+
+/* Send an already encoded byte stream. The port makes one bounded attempt
+ * at a time, so both the deadline and session policy survive short writes. */
+ODAPIDEF tODSendResult ODCALL od_send(const void *pBuffer, INT nSize,
+   INT *pnSent, tODMilliSec TimeToWait)
+{
+   tODTimer Timer;
+   tODMilliSec Left;
+   tODResult Result;
+   tODSendResult Status = OD_SEND_TIMEOUT;
+   INT nWritten;
+   unsigned nLevel;
+
+   TRACE(TRACE_API, "od_send()");
+   if(pnSent == NULL)
+   {
+      od_control.od_error = ERR_PARAMETER;
+      return(OD_SEND_ERROR);
+   }
+   *pnSent = 0;
+   if(!bODInitialized) od_init();
+   OD_RETURN_IF_SESSION_ENDED(OD_SEND_ERROR);
+   if(nSize < 0 || (nSize != 0 && pBuffer == NULL))
+   {
+      od_control.od_error = ERR_PARAMETER;
+      return(OD_SEND_ERROR);
+   }
+   if(od_control.baud == 0)
+   {
+      od_control.od_error = ERR_NOREMOTE;
+      return(OD_SEND_ERROR);
+   }
+   if(nSize == 0) return(OD_SEND_OK);
+
+   if(TimeToWait != OD_NO_TIMEOUT && TimeToWait != 0)
+      ODTimerStart(&Timer, TimeToWait);
+   OD_API_ENTRY();
+   for(;;)
+   {
+      if(ODTimerElapsed(&RunKernelTimer) && !ODSyncAPICheckpoint())
+      {
+         od_control.od_error = ERR_GENERALFAILURE;
+         Status = OD_SEND_ERROR;
+         break;
+      }
+      if(TimeToWait != OD_NO_TIMEOUT && TimeToWait != 0
+         && ODTimerLeft(&Timer) == 0)
+         break;
+
+      nLevel = ODSyncAPIRelease();
+      Result = ODComSendSome(hSerialPort, (const BYTE *)pBuffer + *pnSent,
+         nSize - *pnSent, &nWritten);
+      ODSyncAPIReacquire(nLevel);
+      if(nWritten < 0 || nWritten > nSize - *pnSent)
+      {
+         od_control.od_error = ERR_GENERALFAILURE;
+         Status = OD_SEND_ERROR;
+         break;
+      }
+      *pnSent += nWritten;
+      if(Result != kODRCSuccess)
+      {
+         od_control.od_error = Result == kODRCUnsupported
+            ? ERR_UNSUPPORTED : ERR_GENERALFAILURE;
+         Status = OD_SEND_ERROR;
+         break;
+      }
+      if(*pnSent == nSize)
+      {
+         Status = OD_SEND_OK;
+         break;
+      }
+      if(TimeToWait == 0) break;
+      if(nWritten == 0)
+      {
+         Left = TimeToWait == OD_NO_TIMEOUT ? 10 : ODTimerLeft(&Timer);
+         if(Left == 0) break;
+         od_sleep(Left < 10 ? Left : 10);
+      }
+   }
+   OD_API_EXIT();
+   return(Status);
 }
 
 
@@ -1165,7 +1286,7 @@ ODAPIDEF void ODCALL od_set_statusline(INT nSetting)
       ODScrnEnableCaret(FALSE);
       ODScrnEnableScrolling(FALSE);
 
-      (*pfCurrentPersonality)((BYTE)nSetting);
+      OD_CALL_CLIENT((*pfCurrentPersonality)((BYTE)nSetting));
 
       ODScrnEnableCaret(TRUE);
       ODScrnEnableScrolling(TRUE);
@@ -1317,7 +1438,7 @@ ODAPIDEF void ODCALL od_set_attrib(INT nColor)
    OD_API_ENTRY();
 
    /* If color value is -1, then make no change. */
-   if(nColor == -1)
+   if(nColor == -1 || bDoorDropMono)
    {
       OD_API_EXIT();
       return;
@@ -1504,6 +1625,12 @@ ODAPIDEF void ODCALL od_putch(char chToDisplay)
 
    OD_API_ENTRY();
 
+   if(bDoorDropMute && chToDisplay == '\a')
+   {
+      OD_API_EXIT();
+      return;
+   }
+
    /* Display the character on the authoritative screen. */
    if(ODSessionScreenAvailable())
    {
@@ -1596,11 +1723,11 @@ void ODCoreSetDTRResult(tODResult Result)
  *
  * Parameters: pszOptions - String listing characters to accept.
  *
- *     Return: void
+ *     Return: Matching option, or zero for invalid options or session end.
  */
 ODAPIDEF char ODCALL od_get_answer(const char *pszOptions)
 {
-   char *pchPossibleOption;
+   const char *pchPossibleOption;
    INT nPressed;
 
    /* Log function entry if running in trace mode. */
@@ -1612,11 +1739,27 @@ ODAPIDEF char ODCALL od_get_answer(const char *pszOptions)
 
    OD_API_ENTRY();
 
+   /* od_get_key() discards line feeds, so they cannot be answers. */
+   if(pszOptions != NULL)
+   {
+      while(*pszOptions == '\n') ++pszOptions;
+   }
+   if(pszOptions == NULL || *pszOptions == '\0')
+   {
+      od_control.od_error = ERR_PARAMETER;
+      OD_API_EXIT();
+      return('\0');
+   }
+
    for(;;)
    {
       /* Wait for the next key press by the user. */
       nPressed = (unsigned char)od_get_key(TRUE);
-      if(!bODInitialized)
+      if(!bODInitialized || eODLifecycleState >= kODLifecycleExitPending
+#ifdef ODPLAT_NIX
+         || (!nPressed && ODInputExhausted())
+#endif
+        )
       {
          OD_API_EXIT();
          return('\0');
@@ -1624,7 +1767,7 @@ ODAPIDEF char ODCALL od_get_answer(const char *pszOptions)
       nPressed = tolower((unsigned char)nPressed);
 
       /* Loop through list of possible options. */
-      pchPossibleOption = (char *)pszOptions;
+      pchPossibleOption = pszOptions;
       while(*pchPossibleOption)
       {
          /* If the key pressed matches this possible option. */
@@ -1783,7 +1926,11 @@ BOOL ODPagePrompt(BOOL *pbPausing)
    {
       /* Obtain the next key from the user. */
       nKeyPressed = (unsigned char)od_get_key(TRUE);
-      if(!bODInitialized) return(TRUE);
+      if(!bODInitialized || eODLifecycleState >= kODLifecycleExitPending)
+         return(TRUE);
+#ifdef ODPLAT_NIX
+      if(!nKeyPressed && ODInputExhausted()) return(TRUE);
+#endif
 
       /* If user chooses to continue. */
       if(nKeyPressed == tolower((unsigned char)od_control.od_continue_yes) ||

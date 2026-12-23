@@ -27,7 +27,7 @@ For a fixed buffer and all default options, pass a null third argument:
 char text[4000] = "";
 
 if(od_multiline_edit(text, sizeof(text), NULL) != OD_MULTIEDIT_SUCCESS)
-    od_exit(10);
+    od_exit(10, FALSE);
 ```
 
 To customize the editor, zero a
@@ -63,8 +63,11 @@ The following operations are provided:
 | Enter | Insert the selected line or paragraph break in insert mode; in overwrite mode, move to the following line unless already at the end. |
 | Escape or Ctrl-Z | Invoke the menu callback, or leave the editor successfully when no callback is installed. |
 
-Only bytes with values of 32 or greater are inserted as ordinary text. The
-editor does not itself provide a separate accept-versus-cancel result. Without
+The editor inserts ordinary characters whose plain `char` value is at least
+32. For portable high-byte input, set `options.dwEditFlags = EFLAG_CP437`.
+The editor then tests unsigned bytes and accepts all high bytes, including
+Greek letters and drawing characters. Commands such as Delete are processed
+first. The editor does not itself provide a separate accept-versus-cancel result. Without
 a menu callback, Escape and Ctrl-Z finish successfully and leave all edits in
 the buffer.
 
@@ -149,9 +152,10 @@ growable. OpenDoors allocates its line index and redraw workspace internally
 and releases both before returning, including when setup, indexing, or editing
 ends with an error.
 
-[`dwEditFlags`](../types.md#dweditflags) is reserved. Set it to
-[`EFLAG_NORMAL`](../constants/input.md#eflag_normal); the current implementation
-does not read it.
+Set [`dwEditFlags`](../types.md#dweditflags) to
+[`EFLAG_NORMAL`](../constants/input.md#eflag_normal) for the default or
+[`EFLAG_CP437`](../constants/input.md#eflag_cp437) to enable high bytes.
+There are no position classes or automatic case conversions in this editor.
 
 ## Terminal requirements
 

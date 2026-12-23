@@ -6,11 +6,13 @@
 #define UT_CUSTOM_MOCK_ODShiftSeq
 #define UT_CUSTOM_MOCK_memcpy
 #define UT_CUSTOM_MOCK_od_kernel
+#define UT_CUSTOM_MOCK_ODTimerStart
+#define UT_CUSTOM_MOCK_ODTimerLeft
 
 #include "common.h"
 
 #define utt_od_get_input(event, timeout, flags) \
-   utt_ODGetInputCore((event), (timeout), (flags), NULL)
+   utt_ODGetInputCore((event), (timeout), (flags), NULL, FALSE)
 
 #define UT_INPUT_CAPACITY 4
 #define UT_RESULT_CAPACITY 8
@@ -33,6 +35,7 @@ static unsigned ut_shift_calls;
 static int ut_last_shift;
 static const tODInputDeadline *ut_expected_deadline;
 static tODMilliSec ut_seen_timeout;
+static tODMilliSec ut_remaining;
 
 static void reset_input_fixture(void)
 {
@@ -53,6 +56,21 @@ static void reset_input_fixture(void)
    ut_last_shift = -1;
    ut_expected_deadline = NULL;
    ut_seen_timeout = 0;
+   ut_remaining = 123;
+}
+
+void utm_ODTimerStart(tODTimer *timer, tODMilliSec duration)
+{
+   UT_ASSERT_NOT_NULL(timer);
+   UT_ASSERT(duration > 0 && duration != OD_NO_TIMEOUT);
+   UT_ASSERT_EQ_UINT(0, ut_kernel_calls);
+}
+
+tODMilliSec utm_ODTimerLeft(tODTimer *timer)
+{
+   UT_ASSERT_NOT_NULL(timer);
+   UT_ASSERT_EQ_UINT(1, ut_kernel_calls);
+   return(ut_remaining);
 }
 
 void ODCALL utm_od_kernel(void) { ++ut_kernel_calls; }
@@ -137,6 +155,12 @@ static void initial_wait_can_fail(void)
 {
    tODInputEvent output;
    reset_input_fixture();
+   ut_remaining = 0;
+   queue_input(kODRCSuccess, 'K', TRUE);
+   UT_ASSERT(!utt_od_get_input(&output, 123, GETIN_RAW));
+   UT_ASSERT_EQ_UINT(0, ut_wait_index);
+
+   reset_input_fixture();
    queue_input(kODRCTimeout, 0, TRUE);
    UT_ASSERT(!utt_od_get_input(&output, 123, 0));
 }
@@ -151,7 +175,7 @@ static void absolute_deadline_uses_the_same_translation_paths(void)
    deadline.wMilliseconds = 345;
    ut_expected_deadline = &deadline;
    queue_input(kODRCSuccess, 'L', FALSE);
-   UT_ASSERT(utt_ODGetInputCore(&output, OD_NO_TIMEOUT, 0, &deadline));
+   UT_ASSERT(utt_ODGetInputCore(&output, OD_NO_TIMEOUT, 0, &deadline, FALSE));
    UT_ASSERT_EQ_INT('L', output.chKeyPress);
 
    reset_input_fixture();
@@ -165,7 +189,7 @@ static void absolute_deadline_uses_the_same_translation_paths(void)
    ut_code_results[1] = 15;
    ut_code_count = 2;
    queue_input(kODRCSuccess, 'A', TRUE);
-   UT_ASSERT(utt_ODGetInputCore(&output, OD_NO_TIMEOUT, 0, &deadline));
+   UT_ASSERT(utt_ODGetInputCore(&output, OD_NO_TIMEOUT, 0, &deadline, FALSE));
    UT_ASSERT_EQ_INT((char)OD_KEY_UP, output.chKeyPress);
    UT_ASSERT_EQ_UINT(MAX_CHARACTER_LATENCY, ut_seen_timeout);
 }
@@ -402,7 +426,25 @@ static void pending_state_exercises_each_promotion_condition(void)
    UT_ASSERT_EQ_INT('L', output.chKeyPress);
 }
 
+static void literal_local_nul(void)
+{
+   tODInputEvent output;
+   reset_input_fixture();
+   queue_input(kODRCSuccess, 0, FALSE);
+   queue_input(kODRCSuccess, 'X', FALSE);
+   ut_code_results[0] = NO_MATCH;
+   ut_code_count = 1;
+   UT_ASSERT(utt_ODGetInputCore(&output, 0, GETIN_RAW, NULL, TRUE));
+   UT_ASSERT_EQ_UINT(1, ut_wait_index);
+   UT_ASSERT_EQ_INT(0, output.chKeyPress);
+   ePendingDoorwayPrefix = kLocalDoorwayPrefix;
+   UT_ASSERT(utt_ODGetInputCore(&output, 0, GETIN_RAW, NULL, TRUE));
+   UT_ASSERT(!output.bFromRemote);
+   UT_ASSERT_EQ_INT(0, output.chKeyPress);
+}
+
 static const UTTestCase ut_cases[] = {
+   {"literal key local NUL", literal_local_nul},
    {"invalid output", rejects_null_output},
    {"initial timeout", initial_wait_can_fail},
    {"initial local character", returns_an_initial_local_character},

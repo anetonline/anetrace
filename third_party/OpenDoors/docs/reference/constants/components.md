@@ -68,7 +68,7 @@ The application also remains free to maintain an independent log.
 ### `INCLUDE_MPS`
 
 Assign `INCLUDE_MPS` to
-[`od_control.od_mps`](../control/customization.md#od_mps) to enable the DOS
+[`od_control.od_mps`](../control/customization.md#od_mps) to enable the
 initialization-time personality selector. During the first part of
 [`od_init()`](../api/od_init.md), OpenDoors calls `ODMPSEnable()`, which assigns
 [`od_set_personality()`](../api/od_set_personality.md) to its internal selection hook. Later initialization
@@ -76,9 +76,9 @@ uses that hook to select the name read into its desired-personality setting;
 if selection fails, initialization falls back to the configured default
 procedure or `pdef_opendoors()`.
 
-The system is implemented for DOS local interfaces. Portable door logic may
-set a default under an `ODPLAT_DOS` or `ODPLAT_DOS32` guard, but must not assume
-that a personality changes remote terminal behavior.
+DOS, DOS32 and standard Windows console sessions support personality
+selection. Expanded Windows consoles skip it. Personalities affect only
+the local display and operator keys.
 
 ### `NO_MPS`
 
@@ -89,9 +89,10 @@ It instead initializes
 or `pdef_opendoors()` when that field is null.
 
 This value does not remove the public [`od_add_personality()`](../api/od_add_personality.md)
-or [`od_set_personality()`](../api/od_set_personality.md) functions. A DOS door
-can still call them explicitly. On targets without `OD_TEXTMODE`, those public
-functions report `ERR_UNSUPPORTED` regardless of this component field.
+or [`od_set_personality()`](../api/od_set_personality.md) functions. A door
+can still call them explicitly on supported platforms. Unix sessions and
+Windows GUI applications report [`ERR_UNSUPPORTED`](errors.md#err_unsupported)
+for both functions.
 
 ## Component entry points
 
@@ -243,5 +244,5 @@ Personality modules include [`ODStat.h`](../personality/index.md), use the [`OD_
 convention, and link only against the documented SDK helpers. [`OpenDoor.h`](../api/index.md)
 remains the application API; private screen, frame, string, communication, and
 parser headers are not personality interfaces. See
-[DOS personalities](../../guides/personalities.md) for module structure,
+[Console personalities](../../guides/personalities.md) for module structure,
 installation, and build testing.

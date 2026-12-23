@@ -8,6 +8,7 @@
 
 #if defined(OD_UNIX_LOCAL_DISPLAY) || defined(OD_WINDOWS_LOCAL_DISPLAY)
 #include "ODCore.h"
+#include "ODKrnl.h"
 #include "ODDisplayConsole.h"
 #include "st_console.h"
 #include "third_party/st_console/src/base/io_error/io_error.h"
@@ -20,6 +21,19 @@ struct ODBitmap {
 };
 
 static tODBitmap LocalBitmap;
+
+/* Keep the short idle wait cadence. Busy polls and frames share the
+ * ordinary kernel timer with text I/O. Callbacks can end the session. */
+static BOOL ODBitmapServiceKernel(BOOL force)
+{
+   if(force || ODTimerElapsed(&RunKernelTimer))
+   {
+      od_kernel();
+      return(bODInitialized && eODLifecycleState == kODLifecycleActive
+         && LocalBitmap.console != NULL && !LocalBitmap.close_requested);
+   }
+   return(TRUE);
+}
 
 static int ODBitmapOpenMode(st_console_display_t *display, const tODBitmapMode *mode)
 {
@@ -177,7 +191,8 @@ ODAPIDEF int ODCALL od_local_bitmap_present(tODBitmap *bitmap, const tODBitmapFr
    if(frame == NULL || frame->pixels == NULL || frame->palette == NULL)
       return(OD_BITMAP_ERROR);
    if(st_console_modify_pixels(bitmap->console, ODBitmapCopyFrame, (void *)frame) == 0
-      && st_console_present(bitmap->console) == 0)
+      && st_console_present(bitmap->console) == 0
+      && ODBitmapServiceKernel(FALSE))
       return(OD_BITMAP_OK);
 #else
    (void)bitmap;
@@ -203,6 +218,8 @@ ODAPIDEF int ODCALL od_local_bitmap_wait(tODBitmap *bitmap, tODBitmapEvent *even
 
    for(;;)
    {
+      if(!ODBitmapServiceKernel(FALSE))
+         return(OD_BITMAP_ERROR);
       result = st_console_event_try(bitmap->console, &input);
       if(result == IO_ERROR_WOULD_BLOCK && timeout != 0)
       {
@@ -230,9 +247,7 @@ ODAPIDEF int ODCALL od_local_bitmap_wait(tODBitmap *bitmap, tODBitmapEvent *even
       }
       else if(result == IO_ERROR_TIMED_OUT)
       {
-         /* A door waiting for window input still services session timers. */
-         od_kernel();
-         if(bitmap->console == NULL)
+         if(!ODBitmapServiceKernel(TRUE))
             return(OD_BITMAP_ERROR);
       }
       else

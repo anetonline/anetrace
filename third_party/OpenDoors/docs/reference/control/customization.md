@@ -97,11 +97,12 @@ recognized built-in setting before invoking the callback, allowing the door to
 observe or separately use that setting. The callback should ignore any keyword
 it does not handle.
 
-`keyword` contains the uppercased keyword, truncated to 32 characters;
-`options` contains the remainder of the line after leading and trailing spaces
-and tabs have been removed. Comments begin with a semicolon and are removed
-before parsing. When the keyword has no option text, `options` points to a
-valid empty string rather than being `NULL`.
+`keyword` contains the uppercased keyword, truncated to 32 characters.
+The parser strips comments starting at a semicolon and trims spaces and tabs
+around the options. A keyword alone supplies a valid empty string. The
+callback receives the parser's current buffers. A built-in handler can
+change them first. For example, today's paging-hours handler advances
+`options` past the parsed times and a custom field can be uppercased.
 
 The component saves the callback pointer when configuration processing begins,
 so it must be assigned before initialization. Both arguments point into
@@ -158,6 +159,9 @@ The callback executes synchronously while the kernel is marked active; a
 recursive [`od_kernel()`](../api/od_kernel.md) call returns without invoking it again. The pointer is
 initially `NULL` and is read only by OpenDoors.
 
+On a socket session, OpenDoors [flushes pending display output](../../guides/terminal-screen.md#socket-output)
+before entering this callback. The callback can run partway through a drawing.
+
 ### `od_local_input`
 
 ```c
@@ -189,9 +193,9 @@ format, populate the required control fields, and set [`od_info_type`](connectio
 [`CUSTOM`](../constants/session.md#custom). If neither action supplies sufficient startup information,
 initialization reports that no door-information file could be read and exits.
 
-The callback executes synchronously on the thread making the active API call during
-[`od_kernel()`](../api/od_kernel.md) and may call other OpenDoors functions.
-Its pointer is initially `NULL` and is read only by OpenDoors.
+The callback runs synchronously during [`od_init()`](../api/od_init.md),
+before communications and the kernel are ready. Its pointer is initially
+`NULL` and is read only by OpenDoors.
 
 ### `od_time_msg_func`
 
@@ -206,6 +210,10 @@ argument is the exact string OpenDoors would otherwise pass to
 [`od_disp_str()`](../api/od_disp_str.md); the remaining-time warning has already
 been formatted with the number of minutes. The storage may be a prompt string
 or an internal work buffer and must not be modified or retained.
+
+[`od_enable_unsolicited_output()`](../api/od_enable_unsolicited_output.md)
+can defer warnings without replacing the callback. While output is suspended,
+expiration still ends the session without calling the message callback.
 
 The callback changes only how the message is delivered. OpenDoors still
 performs the warning bookkeeping and timeout shutdown. The pointer is initially
@@ -289,8 +297,10 @@ pointer is initially `NULL` and is read only by OpenDoors.
 void (*od_control.od_cafter_shell)(void);
 ```
 
-This callback is invoked after the command interpreter returns and after
-OpenDoors displays [`od_after_shell`](#od_after_shell). It can restore screen
+OpenDoors invokes this callback at the end of a shell attempt, even if the
+interpreter could not start. When OpenDoors displays
+[`od_after_shell`](#od_after_shell), the callback follows that message.
+The callback can restore screen
 state saved by [`od_cbefore_shell`](#od_cbefore_shell). The pointer is initially
 `NULL` and is read only by OpenDoors.
 
@@ -490,7 +500,8 @@ replace a non-`NULL` value supplied by the application.
 void (*od_control.od_default_personality)(BYTE operation);
 ```
 
-On DOS, DOS32, and Windows console builds, this field selects the status-line personality used when the
+On DOS, DOS32 and standard Windows consoles, this field selects the
+status-line personality used when the
 multiple-personality component is absent or does not select a requested
 personality. It may point to an application-supplied personality procedure or
 to one of the built-in procedures named by [`PER_OPENDOORS`](../constants/components.md#per_opendoors), [`PER_OD_ONEROW`](../constants/components.md#per_od_onerow), [`PER_PCBOARD`](../constants/components.md#per_pcboard),
@@ -533,19 +544,25 @@ clear bits retain normal behavior:
 
 | Mask | Effect |
 | --- | --- |
-| [`DIS_INFOFILE`](../constants/session.md#dis_infofile) | Do not search for, read, or rewrite a door-information file. Set this before initialization and provide the caller, connection, and session values which the application requires. This is suitable for an application which supplies an unsupported format itself or is not operating as a conventional BBS door. |
+| [`DIS_INFOFILE`](../constants/session.md#dis_infofile) | Skip normal drop-file selection and write-back. Supply the required caller, connection and session values. Configuration can still read a custom file before this check. |
 | [`DIS_CARRIERDETECT`](../constants/session.md#dis_carrierdetect) | Do not initiate shutdown when carrier is absent. The application may inspect the state with [`od_carrier()`](../api/od_carrier.md). This bit is read while the kernel and input paths monitor the connection, so it may be changed during a session. |
 | [`DIS_TIMEOUT`](../constants/session.md#dis_timeout) | Do not initiate shutdown when the caller's session time expires. It does not disable inactivity handling; set [`od_inactivity`](#od_inactivity) to zero for that separate policy. The kernel reads this bit during the session. |
 | [`DIS_LOCAL_OVERRIDE`](../constants/session.md#dis_local_override) | Permit a configured locked BPS rate to replace a zero rate obtained from the drop file. Ordinarily zero selects local mode and takes precedence over the configured rate. OpenDoors reads this bit while selecting the initial communications rate. |
-| [`DIS_BPS_SETTING`](../constants/session.md#dis_bps_setting) | Do not ask a FOSSIL driver to change its port rate to the BBS-supplied rate. This bit is read during communications initialization. |
+| [`DIS_BPS_SETTING`](../constants/session.md#dis_bps_setting) | Leave the communications speed unspecified when initializing the port. |
 | [`DIS_LOCAL_INPUT`](../constants/session.md#dis_local_input) | Do not place ordinary local-keyboard input into the caller input queue. Local sysop command keys remain active. The kernel reads this bit while processing local input. |
 | [`DIS_SYSOP_KEYS`](../constants/session.md#dis_sysop_keys) | Disable both local sysop command keys and ordinary local-keyboard input. The kernel reads it during the session. |
 | [`DIS_DTR_DISABLE`](../constants/session.md#dis_dtr_disable) | Do not send the configured DTR-response-disabling modem command when closing a Win32 serial port which OpenDoors opened itself. It has no effect on a borrowed handle or a non-Windows connection. |
+| [`DIS_SIGHUP`](../constants/session.md#dis_sighup) | Leave Unix hangup signals to the host. Set before initialization. |
 | [`DIS_NAME_PROMPT`](../constants/session.md#dis_name_prompt) | Suppress the local name prompt when forced local mode has no caller name. OpenDoors reads it during initialization. |
 
-OpenDoors reads this bit mask but does not assign it. The field does not
-control the local status subsystem; use [`od_status_on`](#od_status_on) for
-that purpose. See [bit-mapped flags](../glossary.md#bit-mapped-flags) for the
+The configuration keyword `NoDTRDisable` sets
+[`DIS_DTR_DISABLE`](../constants/session.md#dis_dtr_disable).
+A `BBSDEV.DRP` handoff sets
+[`DIS_BPS_SETTING`](../constants/session.md#dis_bps_setting) for DOS UART,
+DOS FOSSIL and POSIX serial connections. A finite BBSDEV deadline clears
+[`DIS_TIMEOUT`](../constants/session.md#dis_timeout) during initialization.
+
+Use [`od_status_on`](#od_status_on) for the local status subsystem. See [bit-mapped flags](../glossary.md#bit-mapped-flags) for the
 operations used to set and clear individual masks.
 
 ### `od_disable_dtr`
@@ -619,14 +636,19 @@ BOOL od_control.od_force_local;
 
 This Boolean begins [`FALSE`](../constants/general.md#false). Set it to
 [`TRUE`](../constants/general.md#true) before initialization to request local
-operation without reading a door-information file. The standard
+operation without the ordinary drop-file search. An explicit
+[`BBSDEV_DRP`](connection.md#od_info_type) handoff takes precedence when
+drop-file reading is enabled. The standard
 [`od_parse_cmd_line()`](../api/od_parse_cmd_line.md) parser sets it for the
 `-LOCAL` option.
 
-Forced local initialization enables ANSI, supplies a 60-minute limit when no
-limit has been provided, uses the BBS name as the caller's location or
+Without command-line parsing, forced local initialization enables ANSI and
+sets a 60-minute limit. The command-line parser sets these defaults before
+processing options, so its graphics and time overrides survive local startup.
+Local startup uses the BBS name as the caller's location or
 `"Unknown Location"` when the BBS name is empty, and selects the sysop name as
-the default caller name. If the caller name is still absent and
+the default caller name. At most 25 bytes of the BBS name fit the location field.
+If the caller name is still absent and
 [`DIS_NAME_PROMPT`](../constants/session.md#dis_name_prompt) is clear,
 supported local interfaces obtain a local identity. The Unix interface uses
 the current account's login and GECOS names when available and otherwise
@@ -648,9 +670,12 @@ This selects the number of ring entries allocated for OpenDoors' combined
 local and remote inbound queue. The ring reserves one entry to distinguish
 the full and empty states, so the usable capacity is one less than this value.
 A zero value selects 256 ring entries and a usable capacity of 255 events.
-The internal event size varies by target and is not part of this setting's
-contract. Assign the field before initialization; OpenDoors reads it while
-allocating the queue and does not update it to report the effective capacity.
+OpenDoors queues bytes and decodes characters when the door reads them.
+The 6.4 Unicode field adds no storage to the queue. On 16-bit DOS, the
+default ring uses 1 KiB with Turbo C and 768 bytes with the default
+Watcom enum layout. A custom ring must fit in a single allocation of
+less than 64 KiB. Assign the field before initialization. OpenDoors
+does not update it to report the effective capacity.
 
 This is distinct from the communications receive buffer selected by
 [`od_com_rx_buf`](connection.md#od_com_rx_buf). That lower-level buffer holds
@@ -665,7 +690,8 @@ socket receive buffer.
 INT16 od_control.od_inactivity;
 ```
 
-Initialization sets this limit to 200 seconds. When no caller input has been
+Initialization sets a default of 200 seconds. The configuration reader can
+replace it with a positive `InactivityTimeout`. When no caller input has been
 received for the configured interval, OpenDoors displays the inactivity
 timeout message, disconnects the caller, and begins shutdown. The separate
 [`od_inactive_warning`](runtime.md#od_inactive_warning) field controls how many
@@ -674,8 +700,7 @@ seconds before the limit the warning is issued.
 Set this field to zero after initialization to disable inactivity shutdown, or
 use [`od_disable_inactivity`](#od_disable_inactivity) when a temporary
 operation must suspend inactivity processing without discarding the configured
-limit. OpenDoors reads the value in its kernel and does not change it after
-installing the default.
+limit. The kernel reads the current value at run time.
 
 ### `od_list_pause`
 
@@ -707,7 +732,10 @@ To make the OpenDoors log file system available in your program, set this variab
 BOOL od_control.od_logfile_disable;
 ```
 
-This variable defaults to the value of FALSE, unless the "LogfileDisable" option is specified in the configuration file, in which case the variable will be set to TRUE. If this variable is set to TRUE, OpenDoors will not write to a logfile, even if the logfile system is enabled using [`od_control.od_logfile`](#od_logfile). Setting it after a logging session has opened stops subsequent entries; orderly OpenDoors shutdown still closes the active stream and releases the logging hooks.
+This field defaults to [`FALSE`](../constants/general.md#false). The `DisableLogging` configuration keyword
+sets it to [`TRUE`](../constants/general.md#true), suppressing log entries even when the component is
+enabled. If you disable logging after opening the stream, orderly shutdown
+still closes it and releases the logging hooks.
 
 ### `od_logfile_messages`
 
@@ -715,9 +743,25 @@ This variable defaults to the value of FALSE, unless the "LogfileDisable" option
 char *od_control.od_logfile_messages[14];
 ```
 
-This array of pointers to strings contains the messages that OpenDoors will automatically write to the log file, if the log file system is enabled. If you wish to change the settings of this array, you should do so before calling any OpenDoors functions. The default strings for this array are as follows:
+To override automatic log messages, set the corresponding entries before
+initialization. The default messages are listed in index order.
 
-[0] "Carrier lost, exiting door" [1] "System operator terminating call, exiting door" [2] "User's time limit expired, exiting door" [3] "User keyboard inactivity time limit exceeded, exiting door" [4] "System operator returning user to BBS, exiting door" [5] "Exiting door with errorlevel %d, [6] "Invoking operating system shell" [7] "Returning from operating system shell" [8] "User paging system operator" [9] "Entering sysop chat mode" [10] "Terminating sysop chat mode" [11] "%s entering door" [12] "Reason for chat: %s" [13] "Exiting door"
+| Index | Message |
+| --- | --- |
+| 0 | `Carrier lost, exiting door` |
+| 1 | `System operator terminating call, exiting door` |
+| 2 | `User's time limit expired, exiting door` |
+| 3 | `User keyboard inactivity time limit exceeded, exiting door` |
+| 4 | `System operator returning user to BBS, exiting door` |
+| 5 | `Exiting door with errorlevel %d` |
+| 6 | `Invoking operating system shell` |
+| 7 | `Returning from operating system shell` |
+| 8 | `User paging system operator` |
+| 9 | `Entering sysop chat mode` |
+| 10 | `Terminating sysop chat mode` |
+| 11 | `%s entering door` |
+| 12 | `Reason for chat: %s` |
+| 13 | `Exiting door` |
 
 Entries 5, 11, and 12 are `printf`-style templates receiving, respectively,
 an integer error level, the caller name, and the caller's chat reason. Their
@@ -743,7 +787,11 @@ This variable specifies the filename, and optionally the full path of the logfil
 WORD od_control.od_maxtime;
 ```
 
-This variable specifies the maximum length of time that any user is permitted to use the door, and is normally set from a configuration file option. If upon entering the door, the user's time remaining online is greater than the od_maxtime setting, their time remaining is temporarily decreased to the maximum value. Then upon exit of the door, the number of subtracted minutes is added back onto the user's remaining time. If the user's remaining time is less than this value, then the setting has no effect. A value of 0 disables the maximum time setting altogether.
+Values from 1 through 1,440 cap the caller's time in the door, in minutes.
+Other values impose no additional cap. When the remaining BBS balance exceeds
+the cap, initialization saves the difference in
+[`od_maxtime_deduction`](runtime.md#od_maxtime_deduction). On exit OpenDoors
+adds that difference back to the remaining balance.
 
 ### `od_mps`
 
@@ -751,7 +799,12 @@ This variable specifies the maximum length of time that any user is permitted to
 OD_COMPONENT *od_control.od_mps;
 ```
 
-To make the OpenDoors Multiple Personality system available in your program, set this variable to INCLUDE_MPS before calling any OpenDoors functions. If this variable is not set, or is set to NO_MPS, the Multiple Personality System will be disabled. For more information on the OpenDoors Multiple Personality System, see page 233.
+Set this field to [`INCLUDE_MPS`](../constants/components.md#include_mps)
+before initialization to select a [console personality](../../guides/personalities.md)
+by name from the configuration file. Leaving it null or setting it to
+[`NO_MPS`](../constants/components.md#no_mps) skips this selection.
+Applications can still call [`od_set_personality()`](../api/od_set_personality.md)
+directly on supported displays.
 
 ### `od_no_ra_codes`
 
@@ -795,8 +848,7 @@ shuts down. It defaults to [`FALSE`](../constants/general.md#false). When it is
 [`TRUE`](../constants/general.md#true), [`od_exit()`](../api/od_exit.md) still
 performs the normal serial-port, door-information, screen, and kernel cleanup,
 then returns so the host can continue with non-OpenDoors work. The completed
-session cannot be restarted, and every later OpenDoors function call is an
-error. The `od_before_exit` callback runs before this value is latched, so the
+session cannot be restarted. Do not make further session calls. The `od_before_exit` callback runs before this value is latched, so the
 callback may decide whether the host should continue. Applications which need
 to detect automatic shutdown should install that callback.
 
@@ -870,7 +922,10 @@ This variable is a Boolean value which indicates whether or not the user's time 
 BOOL od_control.od_swapping_disable;
 ```
 
-This variable is a Boolean value which specifies whether or not OpenDoors will attempt to swap itself and your entire door upon DOS shell or a call to one of the od_spawn...() functions. This variable defaults to FALSE. If set to TRUE, OpenDoors will not attempt to perform swapping activities.
+On 16-bit DOS, set this field to [`TRUE`](../constants/general.md#true)
+to disable swapping the door out of conventional memory when launching
+a child. The default is [`FALSE`](../constants/general.md#false). DOS32,
+Windows and Unix do not use the 16-bit swapping code.
 
 ### `od_swapping_noems`
 
@@ -878,7 +933,9 @@ This variable is a Boolean value which specifies whether or not OpenDoors will a
 BOOL od_control.od_swapping_noems;
 ```
 
-This variable is a Boolean value which can be used to prevent OpenDoors from swapping to EMS memory. This variable defaults to the value FALSE. If set to TRUE, OpenDoors will not attempt to use EMS memory for swapping, and will only swap to disk.
+On 16-bit DOS, set this field to [`TRUE`](../constants/general.md#true)
+to skip EMS and use disk storage when swapping is enabled and needed.
+The default is [`FALSE`](../constants/general.md#false).
 
 ### `od_swapping_path`
 
@@ -886,7 +943,9 @@ This variable is a Boolean value which can be used to prevent OpenDoors from swa
 char od_control.od_swapping_path[80];
 ```
 
-This variable specifies the drive and directory where OpenDoors should create its disk swapping file, if applicable. More than one path can be specified, by separating the paths with a semi- colon (;) character.
+On 16-bit DOS, this field lists the directories to try for a disk swap
+file. Separate paths with a semicolon. An empty field selects the current
+directory.
 
 ### `od_status_on`
 
@@ -894,9 +953,10 @@ This variable specifies the drive and directory where OpenDoors should create it
 BOOL od_control.od_status_on;
 ```
 
-Kernel initialization sets this Boolean to [`TRUE`](../constants/general.md#true),
-so an application which wants to disable the local status subsystem must do so
-after [`od_init()`](../api/od_init.md). While false, periodic status updates
+Kernel initialization sets this Boolean to [`TRUE`](../constants/general.md#true)
+except on expanded Windows consoles, where it starts false. To disable the
+local status subsystem, set it after [`od_init()`](../api/od_init.md).
+While false, periodic status updates
 are skipped and [`od_set_statusline()`](../api/od_set_statusline.md) returns
 without changing the selected line. Local personality keys therefore cannot
 bring the status display back.
@@ -906,14 +966,14 @@ and draw the personality's normal status line. Changing it from true to false
 stops further updates but does not erase cells which were already drawn; an
 application which requires a clean local display must arrange the local
 presentation it wants. OpenDoors reads the field during kernel and status-line
-processing. Apart from setting the initial true value, it does not change an
+processing. Apart from setting the initial value, it does not change an
 application's later selection.
 
 This differs from selecting status-line setting 8 with
 [`od_set_statusline()`](../api/od_set_statusline.md). That selection temporarily
 removes the displayed line while leaving the subsystem and its local selection
 keys enabled. Set this field false only when the application does not want the
-status subsystem to operate at all. On platforms without the DOS text-mode
+status subsystem to operate at all. On displays without the console
 personality interface, the field remains in the control structure but has no
 visible local status line to control.
 
@@ -969,7 +1029,10 @@ inactivity shutdown without changing [`od_inactivity`](#od_inactivity) or its
 last-activity timestamp. It is initially [`FALSE`](../constants/general.md#false). The Win32 local User menu can
 toggle it, and application code may change it at runtime. Re-enabling the timer
 after its deadline has passed can cause timeout processing on the next kernel
-update.
+update. To give the caller a fresh interval, call
+[`od_reset_inactivity()`](../api/od_reset_inactivity.md) while this field
+is still [`TRUE`](../constants/general.md#true), then restore the original
+setting.
 
 ### `od_full_color`
 
@@ -1033,12 +1096,12 @@ use the IBM BIOS key representation: the high byte is the keyboard scan code,
 and the low byte is the ASCII character when the key produces one. Thus
 `0x2e00` identifies Alt-C and `0x4800` identifies Up Arrow.
 
-The DOS and DOS32 personalities assign the built-in mappings during
-initialization. Consequently, an application which replaces one of these
+On DOS, DOS32 and standard Windows consoles, personalities assign the
+built-in mappings during initialization. An application which replaces one of these
 mappings must do so after [`od_init()`](../api/od_init.md), or after the first
 API call which causes initialization. A value of zero leaves an operation
 without an ordinary keyboard mapping. On platforms which do not provide the
-DOS personality system, these fields retain their zero-initialized values
+console personality system, these fields retain their zero-initialized values
 unless the application assigns them.
 
 OpenDoors tests built-in operations before application-defined hot keys. A
@@ -1195,7 +1258,7 @@ normal local/remote input queue and is not passed to
 [`od_local_input`](#od_local_input).
 
 The array is zero-initialized. OpenDoors does not assign application entries;
-the DOS personalities may append private entries through the personality SDK.
+console personalities may append private entries through the personality SDK.
 [`ODStatRemoveKey()`](../personality/ODStatRemoveKey.md) removes a key by moving
 the final active key and its callback into the removed position, then clearing
 the vacated pair. Consequently, removal does not preserve array order.
@@ -1427,7 +1490,7 @@ char *od_control.od_after_chat;
 
 This string is displayed when built-in chat cleanup begins, before
 [`od_cafter_chat`](#od_cafter_chat) is called. Its default is
-`"\n\rChat mode ended.\n\r\n\r"`. Assign `NULL` after initialization to suppress
+`"\r\nChat mode ended.\r\n\r\n"`. Assign `NULL` after initialization to suppress
 the message. OpenDoors reads the string but does not modify or free it.
 
 ### `od_after_shell`
@@ -1437,8 +1500,9 @@ char *od_control.od_after_shell;
 ```
 
 This string is displayed after the local command interpreter returns and
-before [`od_cafter_shell`](#od_cafter_shell) is called. Its default is
-`"\n\r...Thanks for waiting\n\r\n\r"`. Assign `NULL` after initialization to
+before [`od_cafter_shell`](#od_cafter_shell) is called. OpenDoors skips the
+message if the spawn call reports failure. Its default is
+`"\r\n...Thanks for waiting\r\n\r\n"`. Assign `NULL` after initialization to
 suppress the message.
 
 ### `od_before_chat`
@@ -1449,7 +1513,7 @@ char *od_control.od_before_chat;
 
 This string is displayed after [`od_cbefore_chat`](#od_cbefore_chat) returns
 and immediately before the built-in chat input loop. Its default is
-`"\n\rThe system operator has placed you in chat mode to talk with you:\n\r\n\r"`.
+`"\r\nThe system operator has placed you in chat mode to talk with you:\r\n\r\n"`.
 Assign `NULL` after initialization to suppress the message.
 
 ### `od_before_shell`
@@ -1460,7 +1524,7 @@ char *od_control.od_before_shell;
 
 This string is displayed after [`od_cbefore_shell`](#od_cbefore_shell) returns
 and immediately before OpenDoors invokes the local command interpreter. Its
-default is `"\n\rPlease wait a moment...\n\r"`. Assign `NULL` after
+default is `"\r\nPlease wait a moment...\r\n"`. Assign `NULL` after
 initialization to suppress the message.
 
 ### `od_chat_reason`
@@ -1471,7 +1535,7 @@ char *od_control.od_chat_reason;
 
 [`od_page()`](../api/od_page.md) displays this prompt before reading the
 caller's reason for requesting chat. The default is
-`"               Why would you like to chat? (Blank line to cancel)\n\r"`.
+`"               Why would you like to chat? (Blank line to cancel)\r\n"`.
 The fifteen leading spaces center the prompt over the 79-column input frame.
 This pointer must not be `NULL` when paging is used.
 
@@ -1570,7 +1634,7 @@ it is passed to the local window implementation.
 char *od_control.od_help_text;
 ```
 
-The standard DOS and DOS32 personality displays this string on row 24 of its
+The standard console personality displays this string on row 24 of its
 help status screen. OD_ONEROW displays it on row 25 when F8 is pressed. The
 80-column default is
 `"  Alt: [C]hat [H]angup [L]ockout [J]Dos [K]eyboard-Off [D]rop to BBS            "`.
@@ -1584,10 +1648,10 @@ PCBoard, RemoteAccess, and Wildcat do not use this field.
 char *od_control.od_help_text2;
 ```
 
-The standard DOS and DOS32 personality displays this string on row 25 of its
+The standard console personality displays this string on row 25 of its
 help status screen. OD_ONEROW displays it there when F9 is pressed. It defaults
 to the library's `OD_VER_STATUSLINE` text:
-`"  OpenDoors 6.30 - (C) Copyright 1991-2001 by Brian Pirie                      "`.
+`"  OpenDoors 6.40 - (C) Copyright 1991-2001 by Brian Pirie                      "`.
 Replacement text must fit the 80-column row; output beyond its final cell can
 wrap and scroll the local screen. PCBoard, RemoteAccess, and Wildcat do not use
 this field.
@@ -1600,7 +1664,7 @@ char *od_control.od_inactivity_timeout;
 
 This message is delivered when the caller's inactivity limit expires, before
 OpenDoors shuts down the connection. Its default is
-`"\n\rMaximum user inactivity time has elapsed, please call again.\n\r\n\r"`.
+`"\r\nMaximum user inactivity time has elapsed, please call again.\r\n\r\n"`.
 If [`od_time_msg_func`](#od_time_msg_func) is non-`NULL`, the string is passed
 to that callback instead of being displayed. It contains no formatting
 conversion and must not be `NULL` while inactivity checking is enabled.
@@ -1613,7 +1677,7 @@ char *od_control.od_inactivity_warning;
 
 This message is delivered once when the inactivity warning interval begins.
 Its default is
-`"\n\rWARNING: Inactivity timeout in 10 seconds, press a key now to remain online.\n\r\n\r"`.
+`"\r\nWARNING: Inactivity timeout in 10 seconds, press a key now to remain online.\r\n\r\n"`.
 The number in this literal is not generated from
 [`od_inactive_warning`](runtime.md#od_inactive_warning); an application which
 changes that interval should also replace this text. The message is redirected
@@ -1625,7 +1689,7 @@ through [`od_time_msg_func`](#od_time_msg_func) when that callback is present.
 char *od_control.od_no_keyboard;
 ```
 
-The standard DOS and DOS32 personality displays this indicator on row 24 when
+The standard console personality displays this indicator on row 24 when
 remote caller input is disabled. Its default is `"[Keyboard]"`, exactly ten
 columns. Replacement text should remain ten columns so that status updates
 which erase ten spaces neither leave old characters nor erase adjacent fields.
@@ -1638,7 +1702,7 @@ char *od_control.od_no_sysop;
 
 [`od_page()`](../api/od_page.md) displays this message when paging is disabled
 or the current time is outside the allowed interval. Its default is
-`"\n\rSorry, the system operator is not available at this time.\n\r"`. It is
+`"\r\nSorry, the system operator is not available at this time.\r\n"`. It is
 followed immediately by [`od_press_key`](#od_press_key).
 
 ### `od_no_response`
@@ -1649,7 +1713,7 @@ char *od_control.od_no_response;
 
 [`od_page()`](../api/od_page.md) displays this message if the configured page
 duration expires without the sysop entering chat. Its default is
-`" No response.\n\r\n\r"`. It is followed immediately by
+`" No response.\r\n\r\n"`. It is followed immediately by
 [`od_press_key`](#od_press_key).
 
 ### `od_no_time`
@@ -1660,7 +1724,7 @@ char *od_control.od_no_time;
 
 This message is delivered when the caller's remaining session time reaches
 zero, immediately before OpenDoors initiates timeout shutdown. Its default is
-`"\n\rSorry, you have used up all of your time for this session.\n\r\n\r"`.
+`"\r\nSorry, you have used up all of your time for this session.\r\n\r\n"`.
 [`od_time_msg_func`](#od_time_msg_func) receives it instead when installed.
 
 ### `od_offline`
@@ -1681,7 +1745,7 @@ char *od_control.od_paging;
 ```
 
 [`od_page()`](../api/od_page.md) displays this text when it begins sounding the
-sysop page. Its default is `"\n\rPaging system operator for chat"`. One period
+sysop page. Its default is `"\r\nPaging system operator for chat"`. One period
 and one bell are then emitted for each second of
 [`od_page_len`](#od_page_len), until the sysop answers or the interval expires.
 
@@ -1714,7 +1778,7 @@ the filename in a local progress window. Its default is
 char *od_control.od_status_line[3];
 ```
 
-The standard DOS and DOS32 personality uses these strings to construct its
+The standard console personality uses these strings to construct its
 primary two-row local status display:
 
 | Element | Default and use |
@@ -1735,7 +1799,7 @@ leave stale characters visible.
 char *od_control.od_sysop_next;
 ```
 
-The standard DOS and DOS32 personality displays this indicator on row 25 while
+The standard console personality displays this indicator on row 25 while
 [`sysop_next`](runtime.md#sysop_next) is true. Its default is `"[SN] "`, exactly
 five columns. Replacement text should remain five columns because the update
 path clears exactly five spaces when the state becomes false.
@@ -1746,7 +1810,7 @@ path clears exactly five spaces when the state becomes false.
 char *od_control.od_time_left;
 ```
 
-The standard DOS and DOS32 personality formats this string with
+The standard console personality formats this string with
 [`user_timelimit`](caller.md#user_timelimit) at column 24 of row 25. Its default
 is `"%4d mins  "`. The replacement must contain one integer conversion
 compatible with an `int`. For values from zero through 1,440, the default
@@ -1762,7 +1826,7 @@ char *od_control.od_time_warning;
 
 This format is used when three, two, or one minute remains in the caller's
 session. Its default is
-`"\n\rWARNING: You only have %d minute(s) remaining for this session.\n\r\n\r"`.
+`"\r\nWARNING: You only have %d minute(s) remaining for this session.\r\n\r\n"`.
 It must contain one integer conversion compatible with an `int`. OpenDoors
 formats the result before passing it to [`od_time_msg_func`](#od_time_msg_func)
 or displaying it.
@@ -1773,7 +1837,7 @@ or displaying it.
 char *od_control.od_want_chat;
 ```
 
-The standard DOS and DOS32 personality displays this indicator on row 25 while
+The standard console personality displays this indicator on row 25 while
 [`user_wantchat`](caller.md#user_wantchat) is true. Its default is
 `"[Want-Chat]"`, exactly eleven columns. Replacement text should remain eleven
 columns because the update path clears exactly eleven spaces when the request

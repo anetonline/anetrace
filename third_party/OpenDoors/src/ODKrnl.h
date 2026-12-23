@@ -59,8 +59,8 @@ typedef struct
    BOOL bSysopNext;
    BOOL bUserKeyboardOn;
    BOOL bChatActive;
-   void (*pfHelpCallback)(void);
-   void (*pfConfigCallback)(void);
+   void (ODCALLBACK *pfHelpCallback)(void);
+   void (ODCALLBACK *pfConfigCallback)(void);
 } tODUIState;
 #endif
 
@@ -79,6 +79,10 @@ extern BOOL bChatted;
 /* Kernel function prototypes. */
 tODResult ODKrnlInitialize(void);
 void ODKrnlShutdown(void);
+#ifdef ODPLAT_NIX
+BOOL ODKrnlHangupPending(void);
+int ODKrnlRestoreHangup(void);
+#endif
 void ODKrnlHandleLocalKey(WORD wKeyCode);
 void ODKrnlEndChatMode(void);
 void ODKrnlForceOpenDoorsShutdown(BYTE btReasonForShutdown);

@@ -321,13 +321,14 @@ char *szOriginalDir = NULL;
 BYTE btDoorSYSLock = 0;
 time_t nStartupUnixTime;
 INT16 nInitialRemaining;
-BOOL bBBSDevSession;
-BOOL bBBSDevDeadlineSet;
+char *pszDoorDropPath;
+BOOL bLauncherSession;
+BOOL bLauncherDeadlineSet;
 time_t nBBSDevDeadline;
-INT nBBSDevComMethod;
-BOOL bBBSDevOpenHandleSet;
-char *pszBBSDevStorage;
-char *pszBBSDevUserID;
+INT nLauncherComMethod;
+BOOL bLauncherOpenHandleSet;
+char *pszLauncherStorage;
+char *pszLauncherUserID;
 BOOL bSysopNameSet = FALSE;
 char szForcedSysopName[40];
 BOOL bSystemNameSet = FALSE;
@@ -422,7 +423,7 @@ ODAPIDEF BOOL ODCALL od_get_user_8bit(void)
 /* ----------------------------------------------------------------------------
  * od_get_user_id()
  *
- * Returns the opaque BBSDEV user key or a deterministic legacy identifier.
+ * Returns the opaque launcher user key or a deterministic legacy identifier.
  * Legacy identifiers are <number>:<name>, with an empty number component
  * when the selected format does not supply one. The handle is used when the
  * real-name field is empty.
@@ -437,8 +438,8 @@ ODAPIDEF const char * ODCALL od_get_user_id(void)
    szUserID[0] = '\0';
    if(!ODSyncPublicCallAllowed())
       return(szUserID);
-   if(od_control.od_info_type == BBSDEVDRP)
-      return(pszBBSDevUserID == NULL ? szUserID : pszBBSDevUserID);
+   if(od_control.od_info_type == BBSDEVDRP || od_control.od_info_type == DOORDROPINI)
+      return(pszLauncherUserID == NULL ? szUserID : pszLauncherUserID);
 
    bHasNumber = TRUE;
    if(od_control.od_info_type < EXITINFO)
@@ -709,7 +710,7 @@ static BOOL ODBBSDevLanguageTagValid(const char *pszLanguage)
  * Copies UTF-8 display text into a fixed legacy field without leaving a
  * partial multibyte character at the end of the destination.
  */
-static void ODBBSDevCopyText(char *pszDestination, size_t nDestination,
+void ODBBSDevCopyText(char *pszDestination, size_t nDestination,
    const char *pszSource)
 {
    size_t nCopy = 0;
@@ -736,7 +737,7 @@ static void ODBBSDevCopyText(char *pszDestination, size_t nDestination,
 /* ----------------------------------------------------------------------------
  * ODBBSDevAbsolutePath()                            *** PRIVATE FUNCTION ***
  */
-static BOOL ODBBSDevAbsolutePath(const char *pszPath)
+BOOL ODBBSDevAbsolutePath(const char *pszPath)
 {
    if(pszPath == NULL)
       return(FALSE);
@@ -798,11 +799,11 @@ BOOL ODInitReadBBSDevDropFile(const char *pszPath)
    BOOL bNamedSysop = FALSE;
    BOOL bNamedCoSysop = FALSE;
 
-   if(pszBBSDevStorage != NULL)
+   if(pszLauncherStorage != NULL)
    {
-      free(pszBBSDevStorage);
-      pszBBSDevStorage = NULL;
-      pszBBSDevUserID = NULL;
+      free(pszLauncherStorage);
+      pszLauncherStorage = NULL;
+      pszLauncherUserID = NULL;
    }
 
    if(!ODBBSDevAbsolutePath(pszPath))
@@ -1127,11 +1128,11 @@ BOOL ODInitReadBBSDevDropFile(const char *pszPath)
       }
       else
          nBBSDevDeadline = (time_t)0;
-      bBBSDevDeadlineSet = TRUE;
+      bLauncherDeadlineSet = TRUE;
    }
    else
    {
-      bBBSDevDeadlineSet = FALSE;
+      bLauncherDeadlineSet = FALSE;
    }
 
    /* OpenDoors can faithfully represent IBM437 and UTF-8 terminal data. */
@@ -1319,18 +1320,19 @@ BOOL ODInitReadBBSDevDropFile(const char *pszPath)
       apszLine[14]);
    ODBBSDevCopyText(od_control.sysop_name, sizeof(od_control.sysop_name),
       apszLine[15]);
-   od_control.user_screenwidth = (BYTE)(dwWidth > 255 ? 255 : dwWidth);
+   od_control.user_screenwidth = (WORD)dwWidth;
    od_control.user_screen_length = (WORD)dwHeight;
    od_control.user_ansi = apszLine[7][0] == 'Y';
    od_control.user_rip = apszLine[8][0] == 'Y';
-   od_control.user_timelimit = bBBSDevDeadlineSet ? 32767 : 0;
+   /* ODInitPartTwo applies any deadline once the kernel clock is ready. */
+   od_control.user_timelimit = OD_TIMELIMIT_MAX;
    od_control.od_silent_mode = apszLine[18][0] == 'N'
       ? TRUE : od_control.od_silent_mode;
    od_control.od_force_local = bLocal;
    od_control.od_use_socket = nMode == kComMethodSocket;
    od_control.od_open_handle = dwNativeValue;
-   bBBSDevOpenHandleSet = bHasNativeValue;
-   nBBSDevComMethod = nMode;
+   bLauncherOpenHandleSet = bHasNativeValue;
+   nLauncherComMethod = nMode;
    bIsSysop = bNamedSysop;
    bIsCoSysop = bNamedCoSysop;
    if(!bNamedSysop && !bNamedCoSysop)
@@ -1355,6 +1357,7 @@ BOOL ODInitReadBBSDevDropFile(const char *pszPath)
       od_control.od_node = (WORD)dwNode;
    }
    od_control.od_cp437_to_utf8_out = stricmp(apszLine[11], "UTF-8") == 0;
+   od_set_input_utf8(od_control.od_cp437_to_utf8_out);
    od_set_user_8bit(TRUE);
 #ifdef ODPLAT_NIX
    od_control.baud = 1L;
@@ -1371,9 +1374,9 @@ BOOL ODInitReadBBSDevDropFile(const char *pszPath)
       od_control.od_disable |= DIS_BPS_SETTING;
 #endif
    od_control.od_info_type = BBSDEVDRP;
-   bBBSDevSession = TRUE;
-   pszBBSDevStorage = pszFile;
-   pszBBSDevUserID = apszLine[4];
+   bLauncherSession = TRUE;
+   pszLauncherStorage = pszFile;
+   pszLauncherUserID = apszLine[4];
    pszFile = NULL;
 
 finished:
@@ -1382,10 +1385,10 @@ finished:
       free(pszFile);
    if(!bValid)
    {
-      bBBSDevSession = FALSE;
-      bBBSDevDeadlineSet = FALSE;
-      bBBSDevOpenHandleSet = FALSE;
-      nBBSDevComMethod = kComMethodUnspecified;
+      bLauncherSession = FALSE;
+      bLauncherDeadlineSet = FALSE;
+      bLauncherOpenHandleSet = FALSE;
+      nLauncherComMethod = kComMethodUnspecified;
    }
    return(bValid);
 }
@@ -1439,10 +1442,12 @@ ODAPIDEF void ODCALL od_init(void)
       if(bODInitialized) return;
 
       bTelnetSocket = FALSE;
-      bBBSDevSession = FALSE;
-      bBBSDevDeadlineSet = FALSE;
-      bBBSDevOpenHandleSet = FALSE;
-      nBBSDevComMethod = kComMethodUnspecified;
+      bLauncherSession = FALSE;
+      bLauncherDeadlineSet = FALSE;
+      bLauncherOpenHandleSet = FALSE;
+      nLauncherComMethod = kComMethodUnspecified;
+      bDoorDropMute = bDoorDropMono = FALSE;
+      wDoorDropIdle = 0;
 
       Result = ODSyncSessionInitialize();
       if(Result != kODRCSuccess)
@@ -1642,8 +1647,11 @@ force_local:
       /* No door information file is being used. */
       od_control.od_info_type = NO_DOOR_FILE;
 #ifdef ODPLAT_NIX
-      if(strstr(setlocale(LC_ALL, ""), "UTF-8"))
-         od_control.od_cp437_to_utf8_out = TRUE;
+      {
+         const char *pszLocale = setlocale(LC_ALL, "");
+         if(pszLocale != NULL && strstr(pszLocale, "UTF-8"))
+            od_control.od_cp437_to_utf8_out = TRUE;
+      }
 #endif
 
       /* Operate in local mode. */
@@ -1665,11 +1673,13 @@ force_local:
       /* Choose the appropriate system name. */
       if(bSystemNameSet)
       {
-         strcpy(od_control.user_location, szForcedSystemName);
+         ODStringCopy(od_control.user_location, szForcedSystemName,
+            sizeof(od_control.user_location));
       }
       else if(od_control.system_name[0] != '\0')
       {
-         strcpy(od_control.user_location, od_control.system_name);
+         ODStringCopy(od_control.user_location, od_control.system_name,
+            sizeof(od_control.user_location));
       }
       else
       {
@@ -1725,6 +1735,24 @@ force_local:
                }
             }
          }
+      }
+
+      /* Only an explicit filename or launcher variable selects an INI.
+       * A stale file in a search directory must never select a caller. */
+      pointer = pszDoorDropPath;
+      if(pointer == NULL && ODStringHasTail(od_control.info_path, ".ini"))
+         pointer = od_control.info_path;
+      if(pointer == NULL && nFound == FOUND_NONE)
+         pointer = getenv("DOORDROP_INI");
+      if(pointer != NULL)
+      {
+         if(!ODInitReadDoorDrop(pointer))
+         {
+            ODInitError("Unable to read or validate DOORDROP.INI.");
+            exit(od_control.od_errorlevel[1]);
+         }
+         od_control.od_info_type = DOORDROPINI;
+         goto drop_ready;
       }
 
       /* Search for a door information file. */
@@ -1865,7 +1893,7 @@ read_dorinfox:
           safe_strcpy(od_control.user_lastdate,szIFTemp,8);
 
           if(fgets(szIFTemp,255,pfDropFile)==NULL) goto DropFileFail;
-          od_control.user_screenwidth=atoi(szIFTemp);
+          od_control.user_screenwidth=(WORD)atol(szIFTemp);
 
           if(fgets(szIFTemp,255,pfDropFile)==NULL) goto DropFileFail;
           od_control.user_screen_length=atoi(szIFTemp);
@@ -1951,26 +1979,23 @@ read_dorinfox:
 
           if(szIFTemp[0]=='C' && szIFTemp[1]=='O' && szIFTemp[2]=='M' && szIFTemp[4]==':')
           {                            /* GAP style DOOR.SYS */
-             od_control.od_info_type=DOORSYS_GAP;
-
-             od_control.port=szIFTemp[3]-'1';
-
-             /* Check for COM0:STDIO */
-             if(!strncmp(szIFTemp,"COM0:STDIO",10))
-                od_control.od_com_method=COM_STDIO;
-
-             /* Check for COM0:SOCKET### */
-             if(!strncmp(szIFTemp,"COM0:SOCKET",11)) {
-                od_control.od_com_method=COM_SOCKET;
-		od_control.od_use_socket = TRUE;
-                od_control.od_open_handle=atoi(szIFTemp+11);
+             BOOL bSocket = !strncmp(szIFTemp, "COM0:SOCKET", 11);
+             if(bSocket || !strncmp(szIFTemp, "COM0:HANDLE", 11))
+             {
+                BOOL bComplete;
+                ODStringNormalizeLine(szIFTemp, &bComplete);
+                if(!bComplete || !ODParseOpenHandle(szIFTemp + 11,
+                   &od_control.od_open_handle))
+                   goto DropFileFail;
+                od_control.od_com_method = bSocket ? COM_SOCKET : COM_WIN32;
+                if(bSocket)
+                   od_control.od_use_socket = TRUE;
              }
+             else if(!strncmp(szIFTemp, "COM0:STDIO", 10))
+                od_control.od_com_method = COM_STDIO;
 
-             /* Check for COM0:HANDLE### */
-             if(!strncmp(szIFTemp,"COM0:HANDLE",11)) {
-                od_control.od_com_method=COM_WIN32;
-                od_control.od_open_handle=atoi(szIFTemp+11);
-             }
+             od_control.od_info_type = DOORSYS_GAP;
+             od_control.port = szIFTemp[3] - '1';
 
              /* Read line 2. */
              if(fgets((char *)apszDropFileInfo[0], 80, pfDropFile) == NULL)
@@ -2487,6 +2512,9 @@ finished:
        }
        else if(nFound == FOUND_DOOR32_SYS)
        {
+          int nCommType;
+          BOOL bComplete;
+
           /* We have found a DOOR32.SYS file. */
 
           /* Attempt to open the file. */
@@ -2498,22 +2526,28 @@ finished:
           /* Record the drop file type being used. */
           od_control.od_info_type = DOOR32SYS;
 
-          /* Read line 1: Comm type. */
+          /* Lines 1 and 2: comm type and handle. Local launchers may
+           * supply a placeholder, which must never select a descriptor. */
           if(fgets(szIFTemp, 255, pfDropFile) == NULL) goto DropFileFail;
-          switch(atoi(szIFTemp)) {
-				case 0: /* local */
-					od_control.od_force_local = TRUE;	/* Is this the right way? */
-					break;
-				case 1: /* serial */
-					break;
-				case 2: /* telnet */
-					od_control.od_use_socket = TRUE;
-					bTelnetSocket = TRUE;
-					break;
-			 }
-			 /* Read line 2: Comm or Socket handle. */
+          nCommType = atoi(szIFTemp);
           if(fgets(szIFTemp, 255, pfDropFile) == NULL) goto DropFileFail;
-          od_control.od_open_handle	= atoi(szIFTemp);
+          ODStringNormalizeLine(szIFTemp, &bComplete);
+          if(!bComplete) goto DropFileFail;
+          if(nCommType == 0)
+          {
+             od_control.od_force_local = TRUE;
+             od_control.od_open_handle = 0;
+          }
+          else
+          {
+             if(!ODParseOpenHandle(szIFTemp, &od_control.od_open_handle))
+                goto DropFileFail;
+             if(nCommType == 2)
+             {
+                od_control.od_use_socket = TRUE;
+                bTelnetSocket = TRUE;
+             }
+          }
 
 			 /* Read line 3: Baud rate */
           if(fgets((char *)apszDropFileInfo[0],80,pfDropFile)==NULL) goto DropFileFail;
@@ -2608,6 +2642,12 @@ DropFileFail:
        }
    }
 
+drop_ready:
+   if(pszDoorDropPath != NULL)
+   {
+      free(pszDoorDropPath);
+      pszDoorDropPath = NULL;
+   }
    ODInitPartTwo();
    if(!bODInitialized)
       return;
@@ -2894,7 +2934,12 @@ static void ODInitReadExitInfo(void)
                ODStringPascalToC(od_control.user_lastdate,pRA2ExitInfoRecord->lastdate,8);
                od_control.user_attribute=pRA2ExitInfoRecord->attrib;
                od_control.user_attrib2=pRA2ExitInfoRecord->attrib2;
-               memcpy(&od_control.user_flags,&pRA2ExitInfoRecord->flags,14);
+               /* tODControl can have padding between disk fields. */
+               memcpy(od_control.user_flags, pRA2ExitInfoRecord->flags,
+                  sizeof(od_control.user_flags));
+               od_control.user_net_credit = pRA2ExitInfoRecord->credit;
+               od_control.user_pending = pRA2ExitInfoRecord->pending;
+               od_control.user_messages = pRA2ExitInfoRecord->posted;
                od_control.user_security=pRA2ExitInfoRecord->sec;
                od_control.user_lastread=pRA2ExitInfoRecord->lastread;
                memcpy(&od_control.user_numcalls,&pRA2ExitInfoRecord->nocalls,29);
@@ -2907,7 +2952,13 @@ static void ODInitReadExitInfo(void)
                od_control.user_language=pRA2ExitInfoRecord->language;
                od_control.user_date_format=pRA2ExitInfoRecord->dateformat;
                ODStringPascalToC(od_control.user_forward_to,pRA2ExitInfoRecord->forwardto,35);
-               memcpy(&od_control.user_msg_area,&pRA2ExitInfoRecord->msgarea,15);
+               od_control.user_msg_area = pRA2ExitInfoRecord->msgarea;
+               od_control.user_file_area = pRA2ExitInfoRecord->filearea;
+               od_control.user_protocol = (char)pRA2ExitInfoRecord->default_protocol;
+               od_control.user_file_group = pRA2ExitInfoRecord->file_group;
+               od_control.user_last_birthday_check = pRA2ExitInfoRecord->last_dob_check;
+               od_control.user_xi_record = pRA2ExitInfoRecord->xirecord;
+               od_control.user_msg_group = pRA2ExitInfoRecord->msg_group;
                od_control.user_sex = (pRA2ExitInfoRecord->sex == 1) ? 'M' : 'F';
                od_control.user_attrib3=pRA2ExitInfoRecord->btAttribute3;
                ODStringPascalToC(od_control.user_password,pRA2ExitInfoRecord->sPassword,15);
@@ -2918,7 +2969,8 @@ static void ODInitReadExitInfo(void)
                memcpy(&od_control.user_netmailentered,&pRA2ExitInfoRecord->netmailentered,2);
                ODStringPascalToC(od_control.user_logintime,pRA2ExitInfoRecord->logintime,5);
                ODStringPascalToC(od_control.user_logindate,pRA2ExitInfoRecord->logindate,8);
-               memcpy(&od_control.user_timelimit,&pRA2ExitInfoRecord->timelimit,6);
+               od_control.user_timelimit = pRA2ExitInfoRecord->timelimit;
+               od_control.user_loginsec = (INT32)pRA2ExitInfoRecord->loginsec;
                memcpy(&od_control.user_num,&pRA2ExitInfoRecord->userrecord,8);
                ODStringPascalToC(od_control.user_timeofcreation,pRA2ExitInfoRecord->timeofcreation,5);
                od_control.user_logon_pwd_crc=pRA2ExitInfoRecord->logonpasswordcrc;
@@ -3202,6 +3254,7 @@ void ODInitApplyUserInfo(const struct passwd *pUserInfo)
 static void ODInitPartTwo(void)
 {
    BYTE btCount;
+   INT nMaxMinutes = OD_TIMELIMIT_MAX;
    tODResult Result;
    const char *pszDisplayMode;
    BOOL bLocalDisplayOff;
@@ -3241,6 +3294,8 @@ static void ODInitPartTwo(void)
 
    /* Default maximum user inactivity is 200 seconds. */
    od_control.od_inactivity = 200;
+   if(wDoorDropIdle != 0 && wDoorDropIdle < 200)
+      od_control.od_inactivity = (INT16)wDoorDropIdle;
 
    /* Screen clearing is on by default. */
    od_control.od_always_clear = TRUE;
@@ -3310,19 +3365,6 @@ static void ODInitPartTwo(void)
    if(strlen(od_control.od_disable_dtr) == 0)
    {
       strcpy(od_control.od_disable_dtr, "~+++~  AT&D0|  ATO|");
-   }
-
-   nInitialRemaining = od_control.user_timelimit;
-
-   if(od_control.od_maxtime > 0 && od_control.od_maxtime <= 1440)
-   {
-      if(od_control.user_timelimit > (INT)od_control.od_maxtime)
-      {
-         od_control.od_maxtime_deduction
-            = od_control.user_timelimit-od_control.od_maxtime;
-         od_control.user_timelimit
-            = od_control.od_maxtime;
-      }
    }
 
    /* If sysop name is unkown, then use the word "Sysop". */
@@ -3425,10 +3467,10 @@ malloc_error:
       }
 
       /* Set socket I/O method, if specified by user. */
-      if(bBBSDevSession && nBBSDevComMethod != kComMethodUnspecified)
+      if(bLauncherSession && nLauncherComMethod != kComMethodUnspecified)
       {
          ODComSetPreferredMethod(hSerialPort,
-            (tComMethod)nBBSDevComMethod);
+            (tComMethod)nLauncherComMethod);
       }
       else if(od_control.od_use_socket)
       {
@@ -3438,7 +3480,7 @@ malloc_error:
 
 #if defined ODPLAT_WIN32 || defined ODPLAT_NIX
       /* Check whether a handle has been provided by the caller. */
-      if(od_control.od_open_handle != 0 || bBBSDevOpenHandleSet)
+      if(od_control.od_open_handle != 0 || bLauncherOpenHandleSet)
       {
          if(ODComOpenFromExistingHandle(hSerialPort, od_control.od_open_handle)
             != kODRCSuccess)
@@ -3479,14 +3521,14 @@ malloc_error:
          if(od_control.od_com_address != 0)
          {
             ODComSetPortAddress(hSerialPort,
-               bBBSDevSession && nBBSDevComMethod == kComMethodUART
+               bLauncherSession && nLauncherComMethod == kComMethodUART
                ? (int)(WORD)od_control.od_com_address
                : od_control.od_com_address);
          }
 
          /* If serial port IRQ line number has been explicitly set, then */
          /* set user's setting in serial port object.                    */
-         if((bBBSDevSession && nBBSDevComMethod == kComMethodUART)
+         if((bLauncherSession && nLauncherComMethod == kComMethodUART)
             || (od_control.od_com_irq >= 1 && od_control.od_com_irq < 15))
          {
             ODComSetIRQ(hSerialPort, od_control.od_com_irq);
@@ -3670,33 +3712,52 @@ malloc_error:
       return;
    }
 
-   if(bBBSDevSession)
-   {
-      if(bBBSDevDeadlineSet)
-      {
-         time_t nCurrentTime = time(NULL);
-         double dSecondsRemaining = difftime(nBBSDevDeadline, nCurrentTime);
-         INT nMinutesRemaining;
+   if(od_control.od_maxtime > 0 && od_control.od_maxtime <= 1440)
+      nMaxMinutes = od_control.od_maxtime;
 
-         od_control.od_disable &= ~DIS_TIMEOUT;
-         if(dSecondsRemaining <= 0.0)
-         {
-            nMinutesRemaining = 0;
-            nNextTimeDeductTime = nCurrentTime;
-         }
-         else
-         {
-            double dMinutesRemaining = (dSecondsRemaining + 59.0) / 60.0;
-            nMinutesRemaining = dMinutesRemaining > 32767.0
-               ? 32767 : (INT)dMinutesRemaining;
-            nNextTimeDeductTime = nBBSDevDeadline
-               - (time_t)(nMinutesRemaining - 1) * 60L;
-         }
-         od_control.user_timelimit = nMinutesRemaining;
-         nInitialRemaining = (INT16)nMinutesRemaining;
+   if(bLauncherSession && bLauncherDeadlineSet)
+   {
+      time_t nCurrentTime = time(NULL);
+      double dSecondsRemaining;
+      INT nMinutesRemaining;
+
+      if(od_control.od_info_type == DOORDROPINI)
+         dSecondsRemaining = (double)ODDropRemaining();
+      else
+         dSecondsRemaining = difftime(nBBSDevDeadline, nCurrentTime);
+
+      od_control.od_disable &= ~DIS_TIMEOUT;
+      if(dSecondsRemaining <= 0.0)
+      {
+         nMinutesRemaining = 0;
+         nNextTimeDeductTime = nCurrentTime;
       }
       else
-         od_control.od_disable |= DIS_TIMEOUT;
+      {
+         double dMinutesRemaining = (dSecondsRemaining + 59.0) / 60.0;
+         nMinutesRemaining = dMinutesRemaining > OD_TIMELIMIT_MAX
+            ? OD_TIMELIMIT_MAX : (INT)dMinutesRemaining;
+         /* Keep the kernel's full first minute when the door cap wins. */
+         if(nMinutesRemaining <= nMaxMinutes)
+         {
+            if(od_control.od_info_type == DOORDROPINI)
+               nNextTimeDeductTime = nCurrentTime
+                  + (time_t)(((DWORD)dSecondsRemaining - 1) % 60 + 1);
+            else
+               nNextTimeDeductTime = nBBSDevDeadline
+                  - (time_t)(nMinutesRemaining - 1) * 60L;
+         }
+      }
+      od_control.user_timelimit = nMinutesRemaining;
+   }
+
+   /* Withhold minutes from the actual BBS balance, after resolving any
+    * deadline. od_exit adds only this difference back to the balance. */
+   nInitialRemaining = od_control.user_timelimit;
+   if(nInitialRemaining > nMaxMinutes)
+   {
+      od_control.od_maxtime_deduction = nInitialRemaining - nMaxMinutes;
+      od_control.user_timelimit = nMaxMinutes;
    }
 
 #ifdef ODPLAT_NIX

@@ -46,6 +46,7 @@
 
 #include "OpenDoor.h"
 #include "ODInQue.h"
+#include "ODCP437.h"
 #include "ODCore.h"
 #include "ODKrnl.h"
 
@@ -178,11 +179,29 @@ static enum
    kRemoteDoorwayPrefix
 } ePendingDoorwayPrefix = kNoDoorwayPrefix;
 
-typedef struct
+static BOOL bInputUTF8;
+static BYTE abUTF8[4];
+static unsigned nUTF8;
+
+ODAPIDEF void ODCALL od_set_input_utf8(BOOL enabled)
 {
-   DWORD dwSeconds;
-   WORD wMilliseconds;
-} tODInputDeadline;
+   bInputUTF8 = enabled;
+}
+
+BOOL ODGetInputBuffered(void)
+{
+   return szCurrentSequence[0] || bDoorwaySequence
+      || ePendingDoorwayPrefix != kNoDoorwayPrefix;
+}
+
+#ifdef ODPLAT_NIX
+/* A final byte may already be in the queue or the sequence parser. */
+BOOL ODInputExhausted(void)
+{
+   return ODStdioEOF() && !ODInQueueWaiting(hODInputQueue)
+      && !ODGetInputBuffered();
+}
+#endif
 
 /* Local private function prototypes. */
 static int ODGetCodeIfLongest(WORD wFlags);
@@ -197,7 +216,16 @@ static tODResult ODGetInputWaitUntil(tODInputEvent *pEvent,
    const tODInputDeadline *pDeadline, tODMilliSec MaxWait);
 static BOOL ODGetInputCore(tODInputEvent *pInputEvent,
    tODMilliSec TimeToWait, WORD wFlags,
-   const tODInputDeadline *pDeadline);
+   const tODInputDeadline *pDeadline, BOOL literal);
+
+/* Drop lookahead that has already left the common input queue. */
+void ODGetInputReset(void)
+{
+   nUTF8 = 0;
+   szCurrentSequence[0] = '\0';
+   bDoorwaySequence = FALSE;
+   ePendingDoorwayPrefix = kNoDoorwayPrefix;
+}
 
 static tODResult ODGetInputWait(tODInputEvent *pEvent,
    tODMilliSec TimeToWait)
@@ -221,6 +249,7 @@ static tODResult ODGetInputWait(tODInputEvent *pEvent,
       else
       {
          Slice = ODTimerLeft(&Timer);
+         if(Slice == 0) return(kODRCTimeout);
          if(Slice > 50) Slice = 50;
       }
 
@@ -231,12 +260,12 @@ static tODResult ODGetInputWait(tODInputEvent *pEvent,
 #ifdef OD_THREAD_SUPPORT
       if(Slice != 0) ODSyncAPIReacquire(nSavedAPILevel);
 #endif
-      if(Result == kODRCSuccess || TimeToWait == 0)
+      if(Result == kODRCSuccess || Result == kODRCEndOfFile || TimeToWait == 0)
          return(Result);
-      if(!ODSyncAPICheckpoint())
-         return(kODRCGeneralFailure);
       if(TimeToWait != OD_NO_TIMEOUT && ODTimerElapsed(&Timer))
          return(kODRCTimeout);
+      if(!ODSyncAPICheckpoint())
+         return(kODRCGeneralFailure);
    }
 }
 
@@ -305,8 +334,10 @@ static tODResult ODGetInputWaitUntil(tODInputEvent *pEvent,
 #ifdef OD_THREAD_SUPPORT
       ODSyncAPIReacquire(nSavedAPILevel);
 #endif
-      if(Result == kODRCSuccess)
+      if(Result == kODRCSuccess || Result == kODRCEndOfFile)
          return(Result);
+      if(ODGetInputDeadlineSlice(pDeadline) == 0)
+         return(kODRCTimeout);
       if(!ODSyncAPICheckpoint())
          return(kODRCGeneralFailure);
    }
@@ -315,7 +346,7 @@ static tODResult ODGetInputWaitUntil(tODInputEvent *pEvent,
 /* Common input translation for relative and absolute public waits. */
 static BOOL ODGetInputCore(tODInputEvent *pInputEvent,
    tODMilliSec TimeToWait, WORD wFlags,
-   const tODInputDeadline *pDeadline)
+   const tODInputDeadline *pDeadline, BOOL literal)
 {
    tODInputEvent LastInputEvent;
    int nSequence;
@@ -328,8 +359,18 @@ static BOOL ODGetInputCore(tODInputEvent *pInputEvent,
       return(FALSE);
    }
 
-   /* Call the OpenDoors kernel, if applicable */
-   CALL_KERNEL_IF_NEEDED();
+   /* The initial kernel poll can spend time decoding protocol traffic.
+    * Charge it to finite waits without converting expiry to a zero poll. */
+   if(TimeToWait != 0 && TimeToWait != OD_NO_TIMEOUT)
+   {
+      tODTimer Timer;
+      ODTimerStart(&Timer, TimeToWait);
+      CALL_KERNEL_IF_NEEDED();
+      TimeToWait = ODTimerLeft(&Timer);
+      if(TimeToWait == 0) return(FALSE);
+   }
+   else
+      CALL_KERNEL_IF_NEEDED();
 
    /* If you don't know better, it's a remote char */
    /* Local chars are always correctly received (no ANSI sequences) */
@@ -338,10 +379,11 @@ static BOOL ODGetInputCore(tODInputEvent *pInputEvent,
    if(!bDoorwaySequence && ePendingDoorwayPrefix != kNoDoorwayPrefix
          && !szCurrentSequence[0]) {
       /* A translated read may have buffered a remote NUL before a raw read. */
-      if(ePendingDoorwayPrefix == kRemoteDoorwayPrefix && (wFlags & GETIN_RAW)) {
+      if(literal || (ePendingDoorwayPrefix == kRemoteDoorwayPrefix
+            && (wFlags & GETIN_RAW))) {
+         pInputEvent->bFromRemote = ePendingDoorwayPrefix == kRemoteDoorwayPrefix;
          ePendingDoorwayPrefix = kNoDoorwayPrefix;
          pInputEvent->EventType = EVENT_CHARACTER;
-         pInputEvent->bFromRemote = TRUE;
          pInputEvent->chKeyPress = '\0';
          return(TRUE);
       }
@@ -359,8 +401,8 @@ static BOOL ODGetInputCore(tODInputEvent *pInputEvent,
       }
 
       /* Return raw remote bytes and ordinary local keys immediately. */
-      if(LastInputEvent.bFromRemote ? (wFlags & GETIN_RAW)
-            : (LastInputEvent.chKeyPress != '\0')) {
+      if(literal || (LastInputEvent.bFromRemote ? (wFlags & GETIN_RAW)
+            : (LastInputEvent.chKeyPress != '\0'))) {
          memcpy(pInputEvent, &LastInputEvent, sizeof(tODInputEvent));
          return(TRUE);
       }
@@ -488,6 +530,128 @@ static BOOL ODGetInputCore(tODInputEvent *pInputEvent,
    return(pInputEvent->chKeyPress);
 }
 
+/* Decode only character events at the point of consumption. A partial
+ * character belongs to the session, so even a two-slot queue can make
+ * progress and a later byte read can still recover the original input. */
+BOOL ODReadInput(tODInputEvent *event,
+   tODMilliSec timeout, WORD flags, const tODInputDeadline *deadline,
+   BOOL literal)
+{
+   tODInputEvent input;
+   tODTimer timer;
+   tODMilliSec wait = timeout;
+   BOOL timed = timeout != 0 && timeout != OD_NO_TIMEOUT;
+   BOOL bytes = !literal && (flags & (GETIN_RAW | GETIN_UTF8));
+   BOOL unicode = (flags & GETIN_UNICODE) != 0;
+   DWORD value;
+   BYTE eventFlags = 0;
+   int decoded, byte;
+   unsigned i, polls = 0;
+
+   if(!event)
+   {
+      od_control.od_error = ERR_PARAMETER;
+      return FALSE;
+   }
+   if(timed) ODTimerStart(&timer, timeout);
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   /* Keep polling cheap. A blocking reader must first show its prompt. */
+   if(timeout != 0)
+   {
+      ODCoreFlushOutput(timeout);
+      if(timed)
+      {
+         wait = ODTimerLeft(&timer);
+         if(!wait) return FALSE;
+      }
+   }
+#endif
+   for(;;)
+   {
+      if(deadline && !ODGetInputDeadlineSlice(deadline)) return FALSE;
+      if(nUTF8 && (bytes || !bInputUTF8 || abUTF8[0] < 0xc2))
+      {
+         input.EventType = EVENT_CHARACTER;
+         input.bFromRemote = TRUE;
+         input.chKeyPress = (char)abUTF8[0];
+         --nUTF8;
+         for(i = 0; i < nUTF8; ++i) abUTF8[i] = abUTF8[i+1];
+         if(bytes || !bInputUTF8)
+         {
+            value = bytes ? 0 : od_cp437_to_unicode((BYTE)input.chKeyPress);
+            break;
+         }
+         /* A previous raw read took the lead byte. */
+         if(unicode)
+         {
+            input.chKeyPress = 0;
+            value = 0xfffdUL;
+            eventFlags = OD_INPUT_MALFORMED;
+            break;
+         }
+      }
+      else
+      {
+         if(!ODGetInputCore(&input, wait, nUTF8 ? GETIN_RAW : flags,
+               deadline, literal)) return FALSE;
+         byte = (BYTE)input.chKeyPress;
+         if(input.EventType == EVENT_EXTENDED_KEY)
+         {
+            value = (DWORD)byte;
+            break;
+         }
+         if(bytes || !bInputUTF8 || !input.bFromRemote)
+         {
+            value = bytes ? 0 : od_cp437_to_unicode((BYTE)byte);
+            break;
+         }
+         abUTF8[nUTF8++] = (BYTE)byte;
+         decoded = ODDecodeUTF8(abUTF8, nUTF8, &value);
+         if(decoded)
+         {
+            if(decoded < 0)
+            {
+               /* Return the first unrelated byte to the sequence parser.
+                * A byte read from its lookahead just freed this slot. */
+               if((unsigned)-decoded < nUTF8)
+               {
+                  if(!byte) ePendingDoorwayPrefix = kRemoteDoorwayPrefix;
+                  else
+                  {
+                     i = 0;
+                     while(szCurrentSequence[i]) ++i;
+                     do { szCurrentSequence[i+1] = szCurrentSequence[i]; }
+                     while(i--);
+                     szCurrentSequence[0] = (char)byte;
+                  }
+               }
+               value = 0xfffdUL;
+               if(unicode) eventFlags = OD_INPUT_MALFORMED;
+            }
+            nUTF8 = 0;
+            byte = od_unicode_to_cp437(value);
+            if(byte >= 0 || unicode)
+            {
+               input.chKeyPress = byte < 0 ? 0 : (char)byte;
+               break;
+            }
+         }
+      }
+      /* Discarding unmapped input must not restart a timeout or turn an
+       * immediate poll into an unbounded drain of a live connection. */
+      if(timed)
+      {
+         wait = ODTimerLeft(&timer);
+         if(!wait) return FALSE;
+      }
+      if(!timeout && ++polls == 64) return FALSE;
+   }
+   input.btFlags = eventFlags;
+   input.dwCodePoint = value;
+   *event = input;
+   return TRUE;
+}
+
 /* ----------------------------------------------------------------------------
  * od_get_input()
  *
@@ -502,7 +666,7 @@ ODAPIDEF BOOL ODCALL od_get_input(tODInputEvent *pInputEvent,
    if(!bODInitialized) od_init();
    OD_RETURN_IF_SESSION_ENDED(FALSE);
    OD_API_ENTRY();
-   bResult = ODGetInputCore(pInputEvent, TimeToWait, wFlags, NULL);
+   bResult = ODReadInput(pInputEvent, TimeToWait, wFlags, NULL, FALSE);
    OD_API_EXIT();
    return(bResult);
 }
@@ -537,7 +701,7 @@ ODAPIDEF BOOL ODCALL od_get_input_until(tODInputEvent *pInputEvent,
       OD_API_EXIT();
       return(FALSE);
    }
-   bResult = ODGetInputCore(pInputEvent, OD_NO_TIMEOUT, wFlags, &Deadline);
+   bResult = ODReadInput(pInputEvent, OD_NO_TIMEOUT, wFlags, &Deadline, FALSE);
    OD_API_EXIT();
    return(bResult);
 }

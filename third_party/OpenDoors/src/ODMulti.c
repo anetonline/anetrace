@@ -71,49 +71,14 @@ typedef struct
    OD_PERSONALITY_CALLBACK *pfPersonalityFunction;
 } tPersonalityInfo;
 
-#ifdef ODPLAT_WIN32
-static void ODPersonalityOpenDoors(BYTE btOperation)
-{
-   pdef_opendoors(btOperation);
-}
-
-static void ODPersonalityOneRow(BYTE btOperation)
-{
-   pdef_od_onerow(btOperation);
-}
-
-static void ODPersonalityRemoteAccess(BYTE btOperation)
-{
-   pdef_ra(btOperation);
-}
-
-static void ODPersonalityWildcat(BYTE btOperation)
-{
-   pdef_wildcat(btOperation);
-}
-
-static void ODPersonalityPCBoard(BYTE btOperation)
-{
-   pdef_pcboard(btOperation);
-}
-#endif
-
 #ifdef OD_PERSONALITY_SUPPORT
 static tPersonalityInfo aPersonalityInfo[MAX_PERSONALITIES]=
 {
-#ifdef ODPLAT_WIN32
-   {"STANDARD", 1, 23, ODPersonalityOpenDoors},
-   {"REMOTEACCESS", 1, 23, ODPersonalityRemoteAccess},
-   {"WILDCAT", 1, 23, ODPersonalityWildcat},
-   {"PCBOARD", 1, 23, ODPersonalityPCBoard},
-   {"OD_ONEROW", 1, 24, ODPersonalityOneRow}
-#else
    {"STANDARD", 1, 23, pdef_opendoors},
    {"REMOTEACCESS", 1, 23, pdef_ra},
    {"WILDCAT", 1, 23, pdef_wildcat},
    {"PCBOARD", 1, 23, pdef_pcboard},
    {"OD_ONEROW", 1, 24, pdef_od_onerow}
-#endif
 };
 
 /* Private variables. */
@@ -125,17 +90,7 @@ OD_PERSONALITY_CALLBACK *ODMultiResolvePersonality(
    OD_PERSONALITY_PROC *pfPersonality)
 {
 #ifdef ODPLAT_WIN32
-   if(pfPersonality == NULL) return(ODPersonalityOpenDoors);
-   if(pfPersonality == (OD_PERSONALITY_PROC *)pdef_opendoors)
-      return(ODPersonalityOpenDoors);
-   if(pfPersonality == (OD_PERSONALITY_PROC *)pdef_od_onerow)
-      return(ODPersonalityOneRow);
-   if(pfPersonality == (OD_PERSONALITY_PROC *)pdef_ra)
-      return(ODPersonalityRemoteAccess);
-   if(pfPersonality == (OD_PERSONALITY_PROC *)pdef_wildcat)
-      return(ODPersonalityWildcat);
-   if(pfPersonality == (OD_PERSONALITY_PROC *)pdef_pcboard)
-      return(ODPersonalityPCBoard);
+   if(pfPersonality == NULL) return(pdef_opendoors);
 #endif
    return((OD_PERSONALITY_CALLBACK *)pfPersonality);
 }
@@ -151,7 +106,7 @@ OD_PERSONALITY_CALLBACK *ODMultiResolvePersonality(
  *
  *     Return: void
  */
-ODAPIDEF void ODCALL ODMPSEnable(void)
+ODAPIDEF void ODCALLBACK ODMPSEnable(void)
 {
    if(!ODSyncPublicCallAllowed()) return;
    pfSetPersonality = od_set_personality;
@@ -221,11 +176,11 @@ ODAPIDEF BOOL ODCALL od_set_personality(const char *pszName)
 
             /* Initialize the new personality. */
             if(nCurrentPersonality != 255)
-               (*(OD_PERSONALITY_CALLBACK *)pfCurrentPersonality)(22);
+               OD_CALL_CLIENT((*(OD_PERSONALITY_CALLBACK *)pfCurrentPersonality)(22));
             od_control.od_page_statusline = -1;
             pNewPersonalityInfo = 
                &aPersonalityInfo[nCurrentPersonality=btNewPersonality];
-            (*pNewPersonalityInfo->pfPersonalityFunction)(20);
+            OD_CALL_CLIENT((*pNewPersonalityInfo->pfPersonalityFunction)(20));
             ODScrnSetBoundary(1, (BYTE)pNewPersonalityInfo->nStatusTopLine, 80,
                (BYTE)pNewPersonalityInfo->nStatusBottomLine);
             pfCurrentPersonality = pNewPersonalityInfo->pfPersonalityFunction;

@@ -93,6 +93,23 @@ extern BYTE btOutputBottom;
 
 /* Core functions used throughout OpenDoors. */
 void ODWaitDrain(tODMilliSec MaxWait);
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+extern unsigned nODOutputLevel;
+void ODCoreFlushOutput(tODMilliSec maxWait);
+
+/* A callback is an application boundary for output only. Its own public
+ * calls must finish sending before they return to application code. */
+#define OD_CALL_CLIENT(call) do { \
+   unsigned savedOutputLevel = nODOutputLevel; \
+   ODCoreFlushOutput(OD_NO_TIMEOUT); \
+   nODOutputLevel = 0; \
+   call; \
+   nODOutputLevel = savedOutputLevel; \
+} while(0)
+#else
+#define ODCoreFlushOutput(maxWait) ((void)0)
+#define OD_CALL_CLIENT(call) do { call; } while(0)
+#endif
 tODResult ODCoreSendRemoteByte(BYTE btToSend);
 tODResult ODCoreSendRemoteBuffer(const void *pBuffer, INT nSize);
 void ODStoreTextInfo(void);

@@ -41,7 +41,7 @@ The buffer is therefore in precisely the format accepted by
 [`od_puttext()`](od_puttext.md), and may also be examined or constructed by
 the application.
 
-ANSI, AVATAR, or RIP operation is required. The function does not change the
+ANSI or AVATAR operation is required. The function does not change the
 cursor position, current display attribute, or visible contents of the
 screen.
 

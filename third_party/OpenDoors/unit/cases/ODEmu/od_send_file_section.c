@@ -106,6 +106,7 @@ static void finds_and_sends_only_the_requested_section(void)
    add_read((FILE *)&ut_remote_token, "content\n");
    add_read((FILE *)&ut_remote_token, "@#NEXT\n");
    UT_ASSERT(utt_od_send_file_section((char *)"screen.ans", (char *)"SEC"));
+   UT_FLUSHED();
    UT_ASSERT_EQ_UINT(1, ut_emulate_calls);
 
    reset_send();

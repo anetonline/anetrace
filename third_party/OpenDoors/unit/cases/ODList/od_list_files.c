@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #define UT_CUSTOM_MOCK_ODDirClose
 #define UT_CUSTOM_MOCK_ODDirOpen
 #define UT_CUSTOM_MOCK_ODDirRead
@@ -545,6 +546,7 @@ static void displays_online_and_offline_entries(void)
       sizeof(ut_read_entries[1].szFileName));
    ut_read_results[2] = UT_FAILURE;
    UT_ASSERT(utt_od_list_files("dir"));
+   UT_FLUSHED();
    UT_ASSERT_EQ_UINT(3, ut_printf_calls);
 
    reset_list();

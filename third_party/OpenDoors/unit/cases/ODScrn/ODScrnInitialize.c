@@ -26,7 +26,7 @@ void utm_ODScrnPublish(void) { ++ut_publishes; }
 #endif
 
 #if defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
-#define UT_BUFFER_SIZE (100 * 30 * 2)
+#define UT_BUFFER_SIZE (255 * 30 * 2)
 #else
 #define UT_BUFFER_SIZE SCREEN_BUFFER_SIZE
 #endif
@@ -332,6 +332,16 @@ static void initializes_a_memory_backed_screen(void)
 #if defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
 static void uses_configured_dimensions_for_a_standalone_screen(void)
 {
+   reset_initialize();
+   od_control.baud = 0;
+   od_control.od_force_local = TRUE;
+   od_control.user_screenwidth = 400;
+   od_control.user_screen_length = 30;
+   ut_expected_size = 255 * 30 * 2;
+   UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODScrnInitialize());
+   UT_ASSERT_EQ_UINT(254, btRightBoundary);
+   UT_ASSERT_EQ_UINT(400, od_control.user_screenwidth);
+
    reset_initialize();
    od_control.baud = 0;
    od_control.od_force_local = TRUE;

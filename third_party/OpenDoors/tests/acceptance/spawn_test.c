@@ -174,7 +174,7 @@ int main(int argc, char **argv)
    child_args[2] = NULL;
    SpawnStage("no-wait child");
    result = od_spawnvpe(P_NOWAIT, argv[1], child_args, NULL);
-   OD_TEST_CHECK(result != -1);
+   OD_TEST_CHECK(result == 0);
    OD_TEST_CHECK(WaitForFile("ODNOWAIT.OK"));
    remove("ODNOWAIT.OK");
 
@@ -191,12 +191,12 @@ int main(int argc, char **argv)
       child_args, child_environment);
    OD_TEST_CHECK(result == -1);
 
-#ifdef ODPLAT_WIN32
-   od_control.od_error = ERR_NONE;
    SpawnStage("null argument vector");
    result = od_spawnvpe(P_WAIT, argv[1], NULL, NULL);
-   OD_TEST_CHECK(result == -1);
-   OD_TEST_CHECK(od_control.od_error == ERR_PARAMETER);
+   OD_TEST_CHECK(result == 0);
+   OD_TEST_CHECK(FileExists("ODEMPTY.OK"));
+   remove("ODEMPTY.OK");
+#ifdef ODPLAT_WIN32
    child_args[0] = NULL;
    od_control.od_error = ERR_NONE;
    SpawnStage("null argv zero");

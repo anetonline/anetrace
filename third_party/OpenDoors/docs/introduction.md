@@ -1,10 +1,10 @@
 # Introduction to OpenDoors
 
-Welcome to OpenDoors! OpenDoors is a powerful and easy-to-use online software
-programming toolkit for C and C++. It is most often used to create add-on
-"door" programs for bulletin-board systems, but its connection, terminal,
-input, and session services can also be used by other interactive online
-software.
+OpenDoors helps you write interactive online programs, especially
+bulletin-board system (BBS) doors. You can use the C library directly or
+[choose a binding](index.md#choose-a-language) for C++20, Go, Python or Rust.
+This overview describes the native library. Each binding exposes a subset
+of its features and manages the session for you.
 
 OpenDoors supplies the common operating environment which would otherwise
 have to be implemented separately by every door. A program can write to the
@@ -14,7 +14,7 @@ formats, enforce time and connection policies, and provide the local status
 and operator controls expected of a traditional door. The application remains
 free to replace or disable these services when it needs tighter control.
 
-The public interface is deliberately small. Applications include
+C applications include
 [`OpenDoor.h`](reference/api/index.md), configure the global
 [`od_control`](reference/control/index.md) structure, and call the
 [`od_*`](reference/api/index.md) functions. DOS personality modules use the
@@ -137,10 +137,10 @@ and other common events, while [`od_log_write()`](reference/api/od_log_write.md)
 adds application-specific records. The log filename, message text, and logging
 policy are configurable.
 
-The DOS multiple-personality system controls the local status display and
+The DOS and Windows console personality system controls the local status display and
 operator key arrangement. Standard, PCBoard, RemoteAccess, and Wildcat
 personalities are supplied. A door can install another personality through the
-public DOS personality SDK, giving it the same ability to define status lines,
+public console personality SDK, giving it the same ability to define status lines,
 respond to status updates, and install local keys as the supplied modules.
 
 ## Operator interaction
@@ -201,15 +201,10 @@ instances.
 
 ## Examples and reference material
 
-The repository includes example doors covering a minimal session, diagnostics,
-chat, music, skiing, and a voting application. They demonstrate both the basic
-API sequence and larger combinations of screen, input, data-file, and session
-services. All six examples build with OpenDoors alone.
+The six C examples cover a minimal session, diagnostics, chat, music,
+skiing and voting. The [binding examples](guides/examples.md) show how
+to implement similar doors with each language's own session and I/O APIs.
 
-The remainder of this manual documents every public function, control field,
-type, callback, constant, macro, compatibility alias, and DOS personality
-interface in the shipped headers. The guides explain complete workflows;
-reference pages specify parameters, return values, state changes, errors,
-interactions, restrictions, and examples. Together they are intended to be
-sufficient for writing and maintaining an OpenDoors application without a
-second API manual.
+Use the [C reference](reference/api/index.md) to look up native functions,
+data structures and the console personality SDK. The [language index](index.md#choose-a-language)
+links to each binding's guide and API reference.

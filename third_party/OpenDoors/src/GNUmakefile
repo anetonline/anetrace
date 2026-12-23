@@ -143,7 +143,7 @@ endif
 #
 LIB_PREFIX	:=	lib
 SHLIB_PREFIX	:=	lib
-LIB_SUFFIX	:=	.6.3
+LIB_SUFFIX	:=	.$(basename $(strip $(shell cat VERSION)))
 EXTRA_LIBS	:=
 EXE_SUFFIX	:=
 ifeq ($(OPENDOORS_HAVE_VSNPRINTF),0)
@@ -210,6 +210,7 @@ shared-lib: ${ODOORS_SHLIB}${LIB_SUFFIX}
 # Name of all headers.
 #
 HEADERS= ${HEADERDIR}ODCom.h\
+         ${HEADERDIR}ODCP437.h\
          ${HEADERDIR}ODCore.h\
          ${HEADERDIR}ODFormat.h\
          ${HEADERDIR}ODGen.h\
@@ -239,6 +240,7 @@ OBJECTS := ${OBJDIR}ODAuto${OBJFILE}\
          ${OBJDIR}ODCom${OBJFILE}\
          ${OBJDIR}ODCore${OBJFILE}\
          ${OBJDIR}ODDrBox${OBJFILE}\
+         ${OBJDIR}ODDrop${OBJFILE}\
          ${OBJDIR}ODEdit${OBJFILE}\
          ${OBJDIR}ODEdStr${OBJFILE}\
          ${OBJDIR}ODEmu${OBJFILE}\

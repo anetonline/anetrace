@@ -1,0 +1,2 @@
+# gofmt checks the working tree byte for byte, including on Windows.
+*.go text eol=lf

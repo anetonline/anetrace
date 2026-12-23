@@ -35,7 +35,7 @@ static int HasTestSignalHandler(void)
    } \
 } while(0)
 
-int main(void)
+int main(int argc, char **argv)
 {
    const char *const apszEnvironment[] = {
       "PATH=/bin:/usr/bin",
@@ -60,6 +60,15 @@ int main(void)
    int bSignalActionSaved = 0;
    int nAttempt;
    int nResult = 0;
+
+   /* od_spawn() treats shell status 127 as failure. Check the mask
+    * in the child as well as in the parent after the call. */
+   if(argc == 2 && strcmp(argv[1], "--check-alarm") == 0)
+   {
+      if(sigprocmask(SIG_BLOCK, NULL, &CurrentMask) == -1)
+         return(127);
+      return(sigismember(&CurrentMask, SIGALRM) == 0 ? 0 : 127);
+   }
 
    sprintf(szMarkerName, "ODSPAWN%lu.TMP", (unsigned long)getpid());
    sprintf(szMarkerCommand, "printf done > %s", szMarkerName);
@@ -97,7 +106,8 @@ int main(void)
    TestMask = OriginalMask;
    CHECK(sigdelset(&TestMask, SIGALRM) == 0);
    CHECK(sigprocmask(SIG_SETMASK, &TestMask, NULL) == 0);
-   CHECK(od_spawn("exit 0"));
+   CHECK(setenv("OD_SPAWN_TEST", argv[0], 1) == 0);
+   CHECK(od_spawn("exec \"$OD_SPAWN_TEST\" --check-alarm"));
    CHECK(sigprocmask(SIG_BLOCK, NULL, &CurrentMask) == 0);
    CHECK(sigismember(&CurrentMask, SIGALRM) == 0);
    CHECK(sigprocmask(SIG_SETMASK, &OriginalMask, NULL) == 0);

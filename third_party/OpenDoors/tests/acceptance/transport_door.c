@@ -438,8 +438,11 @@ static int RunDisplayScenario(void)
    DWORD pending_seconds;
    WORD pending_deadline_milliseconds;
    WORD pending_milliseconds;
+   INT sent;
 
    Marker("DISPLAY-OUTPUT");
+   OD_TEST_CHECK(od_send("COUNTED", 7, &sent, 2000) == OD_SEND_OK);
+   OD_TEST_CHECK(sent == 7);
    od_disp("DISP", 4, FALSE);
    od_disp_str("-STRING");
    od_putch('-');
@@ -789,10 +792,59 @@ static int RunPopupScenario(void)
    return(FinishScenario("POPUP-DONE"));
 }
 
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+static void CountTimeout(char *message)
+{
+   (void)message;
+   ++time_message_calls;
+}
+
+/* The controller deliberately leaves a small socket buffer full. */
+static int RunSendScenario(int expire)
+{
+   static BYTE bytes[262144];
+   INT sent, offset;
+   tODSendResult result;
+   for(offset = 0; offset < (INT)sizeof(bytes); ++offset)
+      bytes[offset] = (BYTE)(offset ^ (offset >> 8) ^ (offset >> 16));
+   od_control.od_cp437_to_utf8_out = TRUE;
+   if(expire)
+   {
+      od_control.od_inactivity = 1;
+      od_control.od_inactive_warning = 0;
+      od_control.od_time_msg_func = CountTimeout;
+      od_control.od_disable_inactivity = TRUE;
+      od_kernel();
+      PauseWithoutOpenDoors(2);
+      OD_TEST_CHECK(od_reset_inactivity());
+      OD_TEST_CHECK(od_control.od_disable_inactivity);
+      od_control.od_disable_inactivity = FALSE;
+      od_kernel();
+      OD_TEST_CHECK(time_message_calls == 0 && before_exit_calls == 0);
+      result = od_send(bytes, sizeof(bytes), &sent, OD_NO_TIMEOUT);
+      OD_TEST_CHECK(result == OD_SEND_ERROR);
+      OD_TEST_CHECK(sent > 0 && sent < (INT)sizeof(bytes));
+      OD_TEST_CHECK(time_message_calls == 1 && before_exit_calls == 1);
+      return(0);
+   }
+   Marker("SEND-READY");
+   result = od_send(bytes, sizeof(bytes), &offset, 400);
+   OD_TEST_CHECK(result == OD_SEND_TIMEOUT);
+   OD_TEST_CHECK(offset > 0 && offset < (INT)sizeof(bytes));
+   result = od_send(bytes + offset, sizeof(bytes) - offset, &sent, 0);
+   OD_TEST_CHECK(result == OD_SEND_TIMEOUT && sent == 0);
+   result = od_send(bytes + offset, sizeof(bytes) - offset, &sent, OD_NO_TIMEOUT);
+   OD_TEST_CHECK(result == OD_SEND_OK && offset + sent == (INT)sizeof(bytes));
+   return(FinishScenario("SEND-DONE"));
+}
+#endif
+
 static int RunSessionScenario(void)
 {
    tODInputEvent event;
    int count;
+   INT sent;
+   BOOL previous, nested;
 
    od_control.user_ansi = FALSE;
    od_control.user_rip = FALSE;
@@ -816,12 +868,24 @@ static int RunSessionScenario(void)
    od_control.od_inactive_warning = 5;
    od_control.od_inactivity_warning = (char *)"warning";
    od_control.od_time_msg_func = TimeMessage;
+   previous = od_enable_unsolicited_output(FALSE);
+   OD_TEST_CHECK(previous);
    Marker("SESSION-TIMER-ARMED");
+   nested = od_enable_unsolicited_output(FALSE);
+   OD_TEST_CHECK(!nested);
    PauseWithoutOpenDoors(6);
+   od_kernel();
+   OD_TEST_CHECK(!od_enable_unsolicited_output(nested));
+   OD_TEST_CHECK(time_message_calls == 0);
+   OD_TEST_CHECK(od_send("-DATA", 5, &sent, 2000) == OD_SEND_OK);
+   OD_TEST_CHECK(sent == 5);
+   od_disp_str("-END");
+   OD_TEST_CHECK(!od_enable_unsolicited_output(previous));
+   OD_TEST_CHECK(time_message_calls == 1);
    OD_TEST_CHECK(od_get_input(&event, OD_NO_TIMEOUT, GETIN_RAW));
    OD_TEST_CHECK(event.EventType == EVENT_CHARACTER);
    OD_TEST_CHECK(event.bFromRemote && event.chKeyPress == 'Z');
-   OD_TEST_CHECK(time_message_calls != 0);
+   OD_TEST_CHECK(time_message_calls == 1);
 
    OD_TEST_CHECK(od_carrier());
    Marker("SESSION-DISCONNECT");
@@ -861,6 +925,12 @@ int main(int argc, char **argv)
    OD_TEST_CHECK(WSAStartup(MAKEWORD(2, 0), &data) == 0);
    connection = socket(AF_INET, SOCK_STREAM, 0);
    OD_TEST_CHECK(connection != INVALID_SOCKET);
+   if(strcmp(scenario, "send") == 0)
+   {
+      int size = 8192;
+      OD_TEST_CHECK(setsockopt(connection, SOL_SOCKET, SO_SNDBUF,
+         (const char *)&size, sizeof(size)) == 0);
+   }
    memset(&address, 0, sizeof(address));
    address.sin_family = AF_INET;
    address.sin_addr.s_addr = inet_addr("127.0.0.1");
@@ -925,6 +995,12 @@ int main(int argc, char **argv)
     * marker. Carrier state is exercised after the session is established. */
    od_sleep(500);
 
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   if(strcmp(scenario, "send") == 0) return(RunSendScenario(0));
+#endif
+#ifdef ODPLAT_NIX
+   if(strcmp(scenario, "send-timeout") == 0) return(RunSendScenario(1));
+#endif
    if(strcmp(scenario, "input") == 0)
       return(RunInputScenario());
    if(strcmp(scenario, "interactive") == 0)

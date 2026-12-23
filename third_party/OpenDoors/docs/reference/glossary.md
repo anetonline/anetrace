@@ -48,7 +48,7 @@ For example, a C program uses the C library API when it calls `fopen()` or
 [`od_printf()`](api/od_printf.md) or [`od_get_key()`](api/od_get_key.md), or
 when it reads or sets documented members of [`od_control`](control/index.md).
 The public declarations for the OpenDoors door API are provided by
-[`OpenDoor.h`](api/index.md); the DOS personality SDK is separately declared
+[`OpenDoor.h`](api/index.md); the console personality SDK is separately declared
 by [`ODStat.h`](personality/index.md).
 
 ## ASCII
@@ -568,8 +568,8 @@ documentation.
 ## Status line
 
 The status line is the local part of the OpenDoors interface which summarizes
-the caller and session and identifies available sysop controls. DOS personality
-modules can customize its appearance. It is local operator information, not
+the caller and session and identifies available sysop controls. Personality
+modules can customize it on DOS, DOS32 and standard Windows consoles. It is local operator information, not
 part of the remote terminal display, and may be disabled with
 [`od_status_on`](control/customization.md#od_status_on).
 

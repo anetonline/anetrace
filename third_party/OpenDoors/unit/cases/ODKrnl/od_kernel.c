@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #ifndef UT_TURBO_SHARD
 #define UT_TURBO_SHARD 0
 #endif
@@ -107,6 +108,7 @@ static char ut_received_bytes[4];
 static unsigned ut_shutdown_calls;
 static BYTE ut_shutdown_reason;
 static unsigned ut_time_update_calls;
+static BOOL ut_time_stops_session;
 static BOOL ut_time_update_callbacks;
 static unsigned ut_timer_calls;
 #if defined(ODPLAT_DOS) || defined(ODPLAT_DOS32) || defined(ODPLAT_WIN32)
@@ -124,6 +126,7 @@ static unsigned ut_before_shell_calls;
 static unsigned ut_after_shell_calls;
 static char *ut_comspec;
 static unsigned ut_spawn_calls;
+static INT16 ut_spawn_result;
 static const char *ut_spawn_path;
 static unsigned ut_chat_start_calls;
 static unsigned ut_chat_end_calls;
@@ -167,6 +170,10 @@ static void ODCALL ut_kernel_exec(void)
 #else
 static void ut_kernel_exec(void)
 {
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   UT_ASSERT_EQ_UINT(0, nODOutputLevel);
+   UT_ASSERT(ut_output_flushes > 0);
+#endif
    ++ut_exec_calls;
    if(ut_exec_ends_session)
       eODLifecycleState = kODLifecycleExitPending;
@@ -184,14 +191,26 @@ tODResult utm_ODComCarrier(tPortHandle handle, BOOL *carrier)
    return(kODRCSuccess);
 }
 
+#ifdef ODPLAT_NIX
+#define UT_CUSTOM_MOCK_ODInputExhausted
+static BOOL ut_exhausted;
+BOOL utm_ODInputExhausted(void) { return ut_exhausted; }
+#define UT_CUSTOM_MOCK_ODStdioEOF
+static BOOL ut_eof;
+BOOL utm_ODStdioEOF(void) { return ut_eof; }
+#endif
+
 tODResult utm_ODComGetByte(tPortHandle handle, char *value, BOOL wait)
 {
    (void)handle;
    UT_ASSERT(value != NULL);
    UT_ASSERT(!wait);
+#ifdef ODPLAT_NIX
+   if(ut_eof) return kODRCEndOfFile;
+#endif
    if(ut_remote_index == ut_remote_count)
       return(kODRCNothingWaiting);
-   *value = ut_remote_bytes[ut_remote_index++];
+   *value = ut_remote_bytes[ut_remote_index++ % sizeof(ut_remote_bytes)];
    return(kODRCSuccess);
 }
 
@@ -237,7 +256,7 @@ BOOL utm_ODKrnlTimeUpdate(BOOL callbacks)
 {
    ++ut_time_update_calls;
    ut_time_update_callbacks = callbacks;
-   return(FALSE);
+   return(ut_time_stops_session);
 }
 
 void utm_ODTimerStart(tODTimer *timer, tODMilliSec duration)
@@ -254,8 +273,16 @@ tODWindowsSubsystem utm_ODPlatGetWindowsSubsystem(void)
    return(ut_subsystem);
 }
 
-BOOL utm_ODConsoleReadKey(WORD *key, BYTE *shift)
+static BOOL ut_window_close;
+int utm_ODConsoleReadKey(WORD *key, BYTE *shift)
 {
+   if(ut_window_close)
+   {
+      ut_window_close = FALSE;
+      *key = 0;
+      *shift = 0;
+      return -1;
+   }
    if(ut_bios_index >= ut_bios_count)
       return(FALSE);
    *key = ut_bios_keys[ut_bios_index];
@@ -348,7 +375,7 @@ INT16 ODCALL utm_od_spawnvpe(INT16 mode, const char *path,
    UT_ASSERT(bIsShell);
    ++ut_spawn_calls;
    ut_spawn_path = path;
-   return(0);
+   return(ut_spawn_result);
 }
 
 void utm_ODKrnlEndChatMode(void) { ++ut_chat_end_calls; }
@@ -412,8 +439,10 @@ static void reset_kernel(void)
    ut_shutdown_reason = 0;
    ut_time_update_calls = ut_timer_calls = 0;
    ut_time_update_callbacks = FALSE;
+   ut_time_stops_session = FALSE;
    ODMaxMSToWait = 100;
    od_control.baud = 0;
+   od_control.od_com_method = 0;
    od_control.od_disable = 0;
    od_control.od_user_keyboard_on = TRUE;
 #if defined(OD_PERSONALITY_SUPPORT) || defined(OD_UNIX_LOCAL_DISPLAY)
@@ -441,6 +470,7 @@ static void reset_kernel(void)
    ut_display_calls = ut_before_shell_calls = ut_after_shell_calls = 0;
    ut_comspec = NULL;
    ut_spawn_calls = 0;
+   ut_spawn_result = 0;
    ut_spawn_path = NULL;
    ut_chat_start_calls = ut_chat_end_calls = 0;
    ut_status_calls = 0;
@@ -586,6 +616,32 @@ static void applies_carrier_detection_policy_in_remote_mode(void)
    UT_ASSERT_EQ_UINT(ERRORLEVEL_NOCARRIER, ut_shutdown_reason);
 }
 
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+static void yields_to_timers_during_continuous_socket_input(void)
+{
+   reset_kernel();
+   od_control.baud = 38400L;
+   od_control.od_disable = DIS_CARRIERDETECT;
+   od_control.od_user_keyboard_on = FALSE;
+   od_control.od_com_method = COM_SOCKET;
+   ut_remote_count = 1024;
+   utt_od_kernel();
+   UT_ASSERT(ut_remote_index > 0 && ut_remote_index < ut_remote_count);
+   UT_ASSERT_EQ_UINT(1, ut_time_update_calls);
+
+   /* Clearing input first calls the kernel. A disabled keyboard must
+    * yield even on a stream without socket framing. */
+   ut_remote_index = 0;
+#ifdef ODPLAT_WIN32
+   od_control.od_com_method = COM_DOOR32;
+#else
+   od_control.od_com_method = COM_STDIO;
+#endif
+   utt_od_kernel();
+   UT_ASSERT(ut_remote_index > 0 && ut_remote_index < ut_remote_count);
+}
+#endif
+
 static void drains_all_available_remote_input(void)
 {
    reset_kernel();
@@ -653,9 +709,9 @@ static void covers_pending_and_keyboard_suppression_policy(void)
    utt_od_kernel();
 
    reset_kernel();
-   nKrnlFuncPending = 0x0002;
+   nKrnlFuncPending = 0x0004;
    utt_od_kernel();
-   UT_ASSERT_EQ_INT(0x0002, nKrnlFuncPending);
+   UT_ASSERT_EQ_INT(0x0004, nKrnlFuncPending);
 
    reset_kernel();
    nKrnlFuncPending = KERNEL_FUNC_CHATTOGGLE;
@@ -737,6 +793,61 @@ static void handles_hangup_and_drop_keys(void)
    utt_od_kernel();
    UT_ASSERT_EQ_UINT(1, ut_shutdown_calls);
    UT_ASSERT_EQ_UINT(ERRORLEVEL_DROPTOBBS, ut_shutdown_reason);
+#ifdef ODPLAT_WIN32
+   reset_kernel();
+   prepare_keyboard();
+   ut_window_close = TRUE;
+   utt_od_kernel();
+   UT_ASSERT_EQ_UINT(1, ut_shutdown_calls);
+   UT_ASSERT_EQ_UINT(ERRORLEVEL_DROPTOBBS, ut_shutdown_reason);
+   UT_ASSERT_EQ_UINT(0, ut_dispatches);
+   UT_ASSERT_EQ_UINT(0, ut_time_update_calls);
+   UT_ASSERT(!bKernelActive);
+#endif
+}
+
+static void defers_chat_and_shell_without_blocking_control_keys(void)
+{
+   reset_kernel();
+   nKrnlFuncPending = KERNEL_FUNC_CHATTOGGLE;
+   ut_time_stops_session = TRUE;
+   utt_od_kernel();
+   UT_ASSERT_EQ_UINT(0, ut_chat_start_calls);
+   UT_ASSERT_EQ_UINT(1, ut_time_update_calls);
+
+   reset_kernel();
+   prepare_keyboard();
+   bDeferOutput = TRUE;
+   queue_bios_key(od_control.key_chat, 0);
+   queue_bios_key(od_control.key_dosshell, 0);
+   queue_bios_key(od_control.key_moretime, 0);
+   utt_od_kernel();
+   UT_ASSERT_EQ_UINT(0, ut_chat_start_calls);
+   UT_ASSERT_EQ_UINT(0, ut_spawn_calls);
+   UT_ASSERT_EQ_INT(11, od_control.user_timelimit);
+   bDeferOutput = FALSE;
+   utt_od_kernel();
+   UT_ASSERT_EQ_UINT(1, ut_chat_start_calls);
+   UT_ASSERT_EQ_UINT(1, ut_spawn_calls);
+   UT_ASSERT_EQ_INT(0, nKrnlFuncPending);
+
+   reset_kernel();
+   prepare_keyboard();
+   bDeferOutput = TRUE;
+   queue_bios_key(od_control.key_chat, 0);
+   queue_bios_key(od_control.key_chat, 0);
+   utt_od_kernel();
+   UT_ASSERT_EQ_INT(0, nKrnlFuncPending);
+   UT_ASSERT_EQ_UINT(0, ut_chat_start_calls);
+   bDeferOutput = FALSE;
+#ifdef ODPLAT_WIN32
+   reset_kernel();
+   ut_subsystem = kODWindowsSubsystemGUI;
+   nKrnlFuncPending = KERNEL_FUNC_CHATTOGGLE;
+   utt_od_kernel();
+   UT_ASSERT_EQ_UINT(1, ut_chat_start_calls);
+   UT_ASSERT_EQ_INT(0, nKrnlFuncPending);
+#endif
 }
 
 static void runs_or_suppresses_the_dos_shell(void)
@@ -756,6 +867,7 @@ static void runs_or_suppresses_the_dos_shell(void)
    od_control.od_before_shell = (char *)"before shell";
    od_control.od_after_shell = (char *)"after shell";
    ut_comspec = (char *)"C:\\DOS\\COMMAND.COM";
+   ut_spawn_result = 7;
    queue_bios_key(od_control.key_dosshell, 0);
    utt_od_kernel();
    UT_ASSERT_EQ_UINT(2, ut_log_calls);
@@ -776,6 +888,24 @@ static void runs_or_suppresses_the_dos_shell(void)
    utt_od_kernel();
    UT_ASSERT_EQ_UINT(1, ut_spawn_calls);
    UT_ASSERT(strcmp("COMMAND.COM", ut_spawn_path) == 0);
+
+   reset_kernel();
+   prepare_keyboard();
+   pfLogWrite = ut_log;
+   od_control.od_cbefore_shell = ut_before_shell_callback;
+   od_control.od_cafter_shell = ut_after_shell_callback;
+   od_control.od_after_shell = (char *)"after shell";
+   ut_spawn_result = -1;
+   queue_bios_key(od_control.key_dosshell, 0);
+   utt_od_kernel();
+   UT_ASSERT_EQ_UINT(1, ut_spawn_calls);
+   UT_ASSERT_EQ_UINT(1, ut_before_shell_callback_calls);
+   UT_ASSERT_EQ_UINT(1, ut_after_shell_callback_calls);
+   UT_ASSERT_EQ_UINT(0, ut_after_shell_calls);
+   UT_ASSERT_EQ_UINT(1, ut_log_calls);
+   UT_ASSERT_EQ_INT(6, ut_log_events[0]);
+   UT_ASSERT(!bIsShell);
+   UT_ASSERT(!bShellChatActive);
 }
 
 static void toggles_or_defers_chat_according_to_shell_state(void)
@@ -1062,7 +1192,66 @@ static void stops_reading_unix_keys_when_a_callback_ends_the_session(void)
 }
 #endif
 
+#ifdef ODPLAT_NIX
+static void local_stdio_eof_keeps_the_display_active(void)
+{
+   reset_kernel();
+   od_control.od_force_local = TRUE;
+   od_control.baud = 1;
+   od_control.od_com_method = COM_STDIO;
+   ut_carrier = FALSE;
+   ut_eof = ut_exhausted = TRUE;
+   utt_od_kernel();
+   UT_ASSERT_EQ_UINT(0, ut_shutdown_calls);
+   UT_ASSERT_EQ_UINT(1, ut_time_update_calls);
+   od_control.od_force_local = FALSE;
+   ut_eof = ut_exhausted = FALSE;
+}
+
+static void delays_eof_shutdown_until_input_is_drained(void)
+{
+   reset_kernel();
+   od_control.baud = 9600;
+   ut_eof = TRUE;
+   ut_carrier = FALSE;
+   utt_od_kernel();
+   UT_ASSERT_EQ_UINT(0, ut_shutdown_calls);
+   ut_exhausted = TRUE;
+   od_control.od_disable = DIS_CARRIERDETECT;
+   utt_od_kernel();
+   UT_ASSERT_EQ_UINT(0, ut_shutdown_calls);
+   od_control.od_disable = 0;
+   ut_carrier = TRUE;
+   utt_od_kernel();
+   UT_ASSERT_EQ_UINT(1, ut_shutdown_calls);
+   UT_ASSERT_EQ_UINT(ERRORLEVEL_NOCARRIER, ut_shutdown_reason);
+   ut_exhausted = ut_eof = FALSE;
+}
+#endif
+
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+static void flushes_before_callback(void)
+{
+   reset_kernel();
+   od_control.od_ker_exec = ut_kernel_exec;
+   nODOutputLevel = 3;
+   ut_output_flushes = 0;
+   utt_od_kernel();
+   UT_ASSERT_EQ_UINT(1, ut_exec_calls);
+   UT_ASSERT_EQ_UINT(3, nODOutputLevel);
+   UT_FLUSHES(1);
+   nODOutputLevel = 0;
+}
+#endif
 static const UTTestCase ut_cases[] = {
+#ifdef ODPLAT_NIX
+   {"stream EOF", delays_eof_shutdown_until_input_is_drained},
+   {"local stdin EOF", local_stdio_eof_keeps_the_display_active},
+#endif
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   {"drawing callback boundary", flushes_before_callback},
+   {"continuous socket input", yields_to_timers_during_continuous_socket_input},
+#endif
 #ifdef OD_UNIX_LOCAL_DISPLAY
    {"Unix local viewer", dispatches_unix_viewer_input_as_local_keys},
    {"Unix keyboard policy", honors_unix_keyboard_policy_and_reserved_arrows},
@@ -1080,6 +1269,7 @@ static const UTTestCase ut_cases[] = {
    {"arrow keys", routes_arrow_keys_only_under_the_arrow_policy},
    {"shutdown keys", handles_hangup_and_drop_keys},
    {"DOS shell", runs_or_suppresses_the_dos_shell},
+   {"deferred operator commands", defers_chat_and_shell_without_blocking_control_keys},
    {"chat toggle", toggles_or_defers_chat_according_to_shell_state},
    {"sysop controls", handles_simple_sysop_control_keys},
    {"time controls", clamps_keyboard_time_adjustments},

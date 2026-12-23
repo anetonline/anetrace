@@ -776,8 +776,9 @@ static INT ODEditMainLoop(tEditInstance *pEditInstance)
             /* the client, then call it.                        */
             if(pEditInstance->pUserOptions->pfMenuCallback != NULL)
             {
-               /* Call the menu callback function. */
-               switch((*pEditInstance->pUserOptions->pfMenuCallback)(NULL))
+               tODEditMenuResult choice;
+               OD_CALL_CLIENT(choice = (*pEditInstance->pUserOptions->pfMenuCallback)(NULL));
+               switch(choice)
                {
                   case EDIT_MENU_EXIT_EDITOR:
                      return(OD_MULTIEDIT_SUCCESS);
@@ -935,7 +936,8 @@ static INT ODEditMainLoop(tEditInstance *pEditInstance)
                ODEditUpdateCursorPos(pEditInstance);
             }
          }
-         else if(InputEvent.chKeyPress >= 32)
+         else if((pEditInstance->pUserOptions->dwEditFlags & EFLAG_CP437)
+            ? (BYTE)InputEvent.chKeyPress >= 32 : InputEvent.chKeyPress >= 32)
          {
             char szTextToAdd[2];
             szTextToAdd[0] = InputEvent.chKeyPress;
@@ -2728,7 +2730,7 @@ static tODResult ODEditTryToGrow(tEditInstance *pEditInstance,
          )
          nGrownSize = unSizeNeeded;
       unNewBufferSize = MAX((UINT)nGrownSize, unSizeNeeded);
-      pszNewBuffer = (char *)((*pEditInstance->pUserOptions->
+      OD_CALL_CLIENT(pszNewBuffer = (char *)(*pEditInstance->pUserOptions->
          pfBufferRealloc)(pEditInstance->pszEditBuffer, unNewBufferSize));
 
       /* If we were unable to grow the buffer, then fail now. At this */

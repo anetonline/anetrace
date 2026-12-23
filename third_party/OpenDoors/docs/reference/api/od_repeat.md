@@ -37,7 +37,7 @@ value.
 ## Example
 
 This simplified box-drawing function demonstrates repeated horizontal and
-blank cells. It requires ANSI, AVATAR, or RIP cursor positioning:
+blank cells. It requires ANSI or AVATAR cursor positioning:
 
 ```c
 void draw_window(INT left, INT top, INT right, INT bottom)

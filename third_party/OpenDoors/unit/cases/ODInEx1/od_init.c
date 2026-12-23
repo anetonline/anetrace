@@ -7,12 +7,16 @@
 #define UT_CUSTOM_MOCK_ODFileAccessMode
 #define UT_CUSTOM_MOCK_ODFramingIsEightBit
 #define UT_CUSTOM_MOCK_ODInQueueAlloc
+#define UT_CUSTOM_MOCK_ODInitReadDoorDrop
+#define UT_CUSTOM_MOCK_free
 #define UT_CUSTOM_MOCK_ODInitError
 #define UT_CUSTOM_MOCK_ODInitPartTwo
 #define UT_CUSTOM_MOCK_ODInitReadBBSDevDropFile
 #define UT_CUSTOM_MOCK_ODInitReadExitInfo
 #define UT_CUSTOM_MOCK_ODInitReadSFDoorsDAT
 #define UT_CUSTOM_MOCK_ODMakeFilename
+#define UT_CUSTOM_MOCK_ODParseOpenHandle
+#define UT_CUSTOM_MOCK_ODStringNormalizeLine
 #define UT_CUSTOM_MOCK_ODPlatInit
 #define UT_CUSTOM_MOCK_ODSessionTimeInitialize
 #ifdef ODPLAT_WIN32
@@ -95,6 +99,21 @@ static const char *ut_error_text;
 static const char *ut_task_value;
 static const char *ut_sbbs_node_value;
 static const char *ut_bbsdev_path_value;
+static char *ut_ini_path;
+static char *ut_expected_ini;
+static unsigned ut_ini_calls;
+static BOOL ut_ini_success;
+BOOL utm_ODInitReadDoorDrop(char *path)
+{
+   ++ut_ini_calls;
+   UT_ASSERT_EQ_PTR(ut_expected_ini, path);
+   return ut_ini_success;
+}
+
+void utm_free(void *p)
+{
+   UT_ASSERT_EQ_PTR(pszDoorDropPath, p);
+}
 static const char *ut_locale_value;
 static BOOL ut_exitinfo_succeeds;
 static BOOL ut_bbsdev_succeeds;
@@ -156,6 +175,12 @@ static char *ut_copy(char *destination, const char *source, size_t maximum)
 
 char *utm_strcpy(char *destination, const char *source)
 {
+   if(destination == od_control.user_location
+      && utm_strlen(source) >= sizeof(od_control.user_location))
+   {
+      UT_ASSERT(0);
+      return ut_copy(destination, source, sizeof(od_control.user_location));
+   }
    return ut_copy(destination, source, utm_strlen(source) + 1);
 }
 
@@ -259,6 +284,7 @@ char *utm_strchr(const char *text, int character)
 char *utm_strstr(const char *text, const char *needle)
 {
    size_t length = utm_strlen(needle);
+   UT_ASSERT(text != NULL);
    do
    {
       if(utm_strncmp(text, needle, length) == 0)
@@ -304,6 +330,34 @@ long utm_atol(const char *text)
 int utm_atoi(const char *text)
 {
    return (int)utm_atol(text);
+}
+
+size_t utm_ODStringNormalizeLine(char *text, BOOL *complete)
+{
+   size_t length = utm_strlen(text);
+   *complete = length != 0 && text[length - 1] == '\n';
+   if(*complete) text[--length] = '\0';
+   if(length && text[length - 1] == '\r') text[--length] = '\0';
+   return length;
+}
+
+#define UT_HANDLE_MAX (sizeof(DWORD_PTR) == 8 ? "18446744073709551615" : "4294967295")
+
+BOOL utm_ODParseOpenHandle(const char *text, DWORD_PTR *value)
+{
+   if(utm_strcmp(text, UT_HANDLE_MAX) == 0)
+      *value = (DWORD_PTR)-1;
+   else if(utm_strcmp(text, "2147483648") == 0)
+      *value = (DWORD_PTR)2147483648UL;
+   else if(utm_strcmp(text, "0") == 0)
+      *value = 0;
+   else if(utm_strcmp(text, "123") == 0)
+      *value = 123;
+   else if(utm_strcmp(text, "456") == 0)
+      *value = 456;
+   else
+      return FALSE;
+   return TRUE;
 }
 
 void utm_ODStringToName(char *text)
@@ -389,6 +443,8 @@ void *utm_malloc(size_t size)
 
 char *utm_getenv(const char *name)
 {
+   if(utm_strcmp(name, "DOORDROP_INI") == 0)
+      return (char *)ut_ini_path;
    if(utm_strcmp(name, "BBSDEV_DRP") == 0)
       return (char *)ut_bbsdev_path_value;
    if(utm_strcmp(name, "TASK") == 0)
@@ -633,6 +689,9 @@ static void reset_init_fixture(void)
    ut_task_value = NULL;
    ut_sbbs_node_value = NULL;
    ut_bbsdev_path_value = NULL;
+   ut_ini_path = ut_expected_ini = pszDoorDropPath = NULL;
+   ut_ini_calls = 0;
+   ut_ini_success = TRUE;
    ut_locale_value = "C";
    ut_exitinfo_succeeds = TRUE;
    ut_bbsdev_succeeds = TRUE;
@@ -916,7 +975,22 @@ static void handles_custom_and_forced_local_inputs(void)
    utt_od_init();
    UT_ASSERT(utm_strcmp("Named BBS", od_control.user_location) == 0);
 
+   reset_init_fixture();
+   utm_strcpy(od_control.system_name, "12345678901234567890123456");
+   utt_od_init();
+   UT_ASSERT(utm_strcmp("1234567890123456789012345", od_control.user_location) == 0);
+
+   reset_init_fixture();
+   bSystemNameSet = TRUE;
+   utm_strcpy(szForcedSystemName, "123456789012345678901234567890");
+   utt_od_init();
+   UT_ASSERT(utm_strcmp("1234567890123456789012345", od_control.user_location) == 0);
+
 #ifdef ODPLAT_NIX
+   reset_init_fixture();
+   ut_locale_value = NULL;
+   utt_od_init();
+   UT_ASSERT_EQ_INT(FALSE, od_control.od_cp437_to_utf8_out);
    reset_init_fixture();
    ut_locale_value = "en_US.UTF-8";
    utt_od_init();
@@ -947,16 +1021,52 @@ static void handles_disabled_drop_files(void)
 {
    reset_init_fixture();
    od_control.od_force_local = FALSE;
+   ut_ini_path = "ignored.ini";
    od_control.od_disable = DIS_INFOFILE;
    utt_od_init();
    UT_ASSERT_EQ_INT(NO_DOOR_FILE, od_control.od_info_type);
    UT_ASSERT_EQ_UINT(1, ut_part_two_calls);
 }
 
+static void reads_doordrop_environment_path(void)
+{
+   reset_init_fixture();
+   od_control.od_force_local = FALSE;
+   ut_expected_ini = ut_ini_path = "/srv/bbs/node 7/NODE7.INI";
+   wPreSetInfo = PRESET_REQUIRED;
+   utt_od_init();
+   UT_ASSERT_EQ_INT(DOORDROPINI, od_control.od_info_type);
+   UT_ASSERT_EQ_UINT(1, ut_ini_calls);
+
+   reset_init_fixture();
+   od_control.od_force_local = FALSE;
+   ut_ini_path = "ignored.ini";
+   utm_strcpy(od_control.info_path, "/explicit.InI");
+   ut_expected_ini = od_control.info_path;
+   utt_od_init();
+   UT_ASSERT_EQ_UINT(1, ut_ini_calls);
+
+   reset_init_fixture();
+   od_control.od_force_local = FALSE;
+   ut_expected_ini = pszDoorDropPath = "/long.ini";
+   utt_od_init();
+   UT_ASSERT_NULL(pszDoorDropPath);
+   UT_ASSERT_EQ_UINT(1, ut_ini_calls);
+
+   reset_init_fixture();
+   od_control.od_force_local = FALSE;
+   ut_ini_success = FALSE;
+   ut_expected_ini = ut_ini_path = "";
+   run_expecting_fatal_exit();
+   UT_ASSERT_EQ_UINT(1, ut_ini_calls);
+   UT_ASSERT_EQ_UINT(0, ut_read_count);
+}
+
 static void reads_bbsdev_environment_path(void)
 {
    reset_init_fixture();
    od_control.od_force_local = FALSE;
+   ut_ini_path = "ignored.ini";
    ut_bbsdev_path_value = "/srv/bbs/node 7/BBSDEV.DRP";
    utt_od_init();
    UT_ASSERT_EQ_UINT(1, ut_bbsdev_calls);
@@ -1176,8 +1286,10 @@ static void reads_chain_and_each_required_line_failure(void)
    exercise_required_line_failures(prepare_chain, 30);
 
    prepare_chain();
+   ut_set_line(8, "65535\n");
    utt_od_init();
    UT_ASSERT_EQ_INT(CHAINTXT, od_control.od_info_type);
+   UT_ASSERT_EQ_UINT(65535U, od_control.user_screenwidth);
    UT_ASSERT(utm_strcmp("Handle", od_control.user_handle) == 0);
    UT_ASSERT_EQ_INT(60, od_control.user_timelimit);
    UT_ASSERT_EQ_INT(38400, od_control.baud);
@@ -1295,11 +1407,51 @@ static void reads_door32_and_switch_variants(void)
       utt_od_init();
       UT_ASSERT_EQ_INT(DOOR32SYS, od_control.od_info_type);
       if(communication[index] == 0)
+      {
          UT_ASSERT_EQ_INT(TRUE, od_control.od_force_local);
+         UT_ASSERT(od_control.od_open_handle == 0);
+      }
+      else
+         UT_ASSERT(od_control.od_open_handle == 123);
       if(communication[index] == 2)
          UT_ASSERT_EQ_INT(TRUE, od_control.od_use_socket);
       UT_ASSERT_EQ_INT(communication[index] == 2, bTelnetSocket);
    }
+
+   prepare_door32();
+   ut_set_line(0, "0\n");
+   ut_set_line(1, "-1\n");
+   od_control.od_open_handle = 42;
+   utt_od_init();
+   UT_ASSERT_EQ_INT(DOOR32SYS, od_control.od_info_type);
+   UT_ASSERT(od_control.od_open_handle == 0);
+   UT_ASSERT(od_control.user_num == 42);
+
+   prepare_door32();
+   ut_set_line(1, sizeof(DWORD_PTR) == 8 ?
+      "18446744073709551615\n" : "4294967295\n");
+   utt_od_init();
+   UT_ASSERT(od_control.od_open_handle == (DWORD_PTR)-1);
+
+   prepare_door32();
+   ut_set_line(0, "2\n");
+   ut_set_line(1, "2147483648\r\n");
+   utt_od_init();
+   UT_ASSERT(od_control.od_open_handle == (DWORD_PTR)2147483648UL);
+
+   prepare_door32();
+   ut_set_line(0, "2\n");
+   ut_set_line(1, "123junk\n");
+   od_control.od_open_handle = 42;
+   utt_od_init();
+   UT_ASSERT_EQ_INT(NO_DOOR_FILE, od_control.od_info_type);
+   UT_ASSERT(od_control.od_open_handle == 42);
+   UT_ASSERT(!od_control.od_use_socket && !bTelnetSocket);
+
+   prepare_door32();
+   ut_set_line(1, "123");
+   utt_od_init();
+   UT_ASSERT_EQ_INT(NO_DOOR_FILE, od_control.od_info_type);
 
    for(index = 0; index < DIM(terminals); ++index)
    {
@@ -1572,6 +1724,35 @@ static void reads_gap_communication_modes(void)
    utt_od_init();
    UT_ASSERT_EQ_INT(COM_WIN32, od_control.od_com_method);
    UT_ASSERT_EQ_INT(456, od_control.od_open_handle);
+
+   prepare_gap();
+   ut_set_line(0, sizeof(DWORD_PTR) == 8 ?
+      "COM0:HANDLE18446744073709551615\n" : "COM0:HANDLE4294967295\n");
+   utt_od_init();
+   UT_ASSERT(od_control.od_open_handle == (DWORD_PTR)-1);
+
+   prepare_gap();
+   ut_set_line(0, "COM0:SOCKET2147483648\r\n");
+   utt_od_init();
+   UT_ASSERT(od_control.od_open_handle == (DWORD_PTR)2147483648UL);
+
+   prepare_gap();
+   ut_set_line(0, "COM0:HANDLE0\n");
+   od_control.od_open_handle = 42;
+   utt_od_init();
+   UT_ASSERT_EQ_INT(DOORSYS_WILDCAT, od_control.od_info_type);
+   UT_ASSERT(od_control.od_open_handle == 0);
+
+   prepare_gap();
+   ut_set_line(0, "COM0:SOCKET123junk\n");
+   utt_od_init();
+   UT_ASSERT_EQ_INT(NO_DOOR_FILE, od_control.od_info_type);
+   UT_ASSERT(!od_control.od_use_socket);
+
+   prepare_gap();
+   ut_set_line(0, "COM0:HANDLE123");
+   utt_od_init();
+   UT_ASSERT_EQ_INT(NO_DOOR_FILE, od_control.od_info_type);
 }
 
 static void distinguishes_gap_from_doorway(void)
@@ -1666,6 +1847,7 @@ static const UTTestCase ut_cases[] = {
    {"custom and forced local", handles_custom_and_forced_local_inputs},
    {"configuration resume", resumes_after_configuration_callback},
    {"disabled drop files", handles_disabled_drop_files},
+   {"DOORDROP discovery", reads_doordrop_environment_path},
    {"BBSDEV discovery", reads_bbsdev_environment_path},
 #endif
 #if UT_TURBO_SHARD == 0 || UT_TURBO_SHARD == 2

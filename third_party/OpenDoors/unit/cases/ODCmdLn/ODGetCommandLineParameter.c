@@ -68,8 +68,14 @@ static void recognizes_every_standard_name_and_alias(void)
 static void distinguishes_values_and_unknown_switches(void)
 {
    char value[] = "ordinary";
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   char telnet[] = "/TelnetBinary";
+#endif
    char unknown[] = "-UNKNOWN";
    char slash[] = "/unknown";
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   UT_ASSERT_EQ_INT(kParamTelnetBinary, utt_ODGetCommandLineParameter(telnet));
+#endif
    UT_ASSERT_EQ_INT(kParamOption, utt_ODGetCommandLineParameter(value));
    UT_ASSERT_EQ_INT(kParamUnknown, utt_ODGetCommandLineParameter(unknown));
    UT_ASSERT_EQ_INT(kParamUnknown, utt_ODGetCommandLineParameter(slash));

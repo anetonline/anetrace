@@ -98,6 +98,18 @@ static void rejects_a_cell_count_that_cannot_be_doubled(void)
 static void rejects_a_dos_object_larger_than_the_snapshot_limit(void)
 {
    reset_initialize();
+   od_control.user_screenwidth = 65535U;
+   utt_ODSessionScreenInitialize(80, 25);
+   UT_ASSERT_EQ_INT(ERR_LIMIT, nSessionScreenError);
+   UT_ASSERT_EQ_UINT(0, ut_malloc_calls);
+
+   reset_initialize();
+   od_control.user_screen_length = 65535U;
+   utt_ODSessionScreenInitialize(80, 25);
+   UT_ASSERT_EQ_INT(ERR_LIMIT, nSessionScreenError);
+   UT_ASSERT_EQ_UINT(0, ut_malloc_calls);
+
+   reset_initialize();
    od_control.user_screenwidth = 200;
    od_control.user_screen_length = 200;
    utt_ODSessionScreenInitialize(1, 1);

@@ -10,12 +10,15 @@ od_clr_line
 od_clr_scr
 od_color_config
 od_control_get
+od_cp437_to_unicode
+od_cp437_to_utf8
 od_disp
 od_disp_emu
 od_disp_str
 od_draw_box
 od_edit_str
 od_emulate
+od_enable_unsolicited_output
 od_exit
 od_free_split_cmd_line
 od_get_answer
@@ -23,6 +26,7 @@ od_get_cursor
 od_get_input
 od_get_input_until
 od_get_key
+od_get_telnet_binary [windows, unix]
 od_get_time
 od_get_user_8bit
 od_get_user_id
@@ -42,6 +46,7 @@ od_local_display_is_tty
 od_log_open
 od_log_write
 od_multiline_edit
+od_notify_hangup [unix]
 od_page
 od_parse_cmd_line
 od_parse_cmd_line_cons [windows]
@@ -55,26 +60,32 @@ od_reserve_end
 od_reserve_request
 od_reserve_wait
 od_reserve_wait_until
+od_reset_inactivity
 od_restore_screen
 od_restore_screen_ex
 od_save_screen
 od_save_screen_ex
 od_save_screen_size
 od_scroll
+od_send
 od_send_file
 od_send_file_section
 od_set_attrib
 od_set_color
 od_set_cursor
 od_set_dtr
+od_set_input_utf8
 od_set_personality
 od_set_port
 od_set_statusline
+od_set_telnet_binary_fallback [windows, unix]
 od_set_user_8bit
 od_sleep
 od_spawn
 od_spawnvpe
 od_split_cmd_line
+od_unicode_to_cp437
+od_utf8_to_cp437
 od_window_create
 od_window_remove
 pdef_od_onerow

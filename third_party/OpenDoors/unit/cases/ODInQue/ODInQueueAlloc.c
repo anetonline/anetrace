@@ -13,7 +13,7 @@
 #include "common.h"
 
 static tInputQueueInfo ut_info_storage;
-static tODInputEvent ut_event_storage[8];
+static tQueuedEvent ut_event_storage[8];
 static BOOL ut_size_fails;
 static BOOL ut_info_allocation_fails;
 static BOOL ut_event_allocation_fails;
@@ -48,7 +48,11 @@ static void reset_alloc_fixture(void)
 int utm_ODSizeMultiply(size_t left, size_t right, size_t *result)
 {
    UT_ASSERT_EQ_UINT(4, left);
-   UT_ASSERT_EQ_UINT(sizeof(tODInputEvent), right);
+   UT_ASSERT_EQ_UINT(sizeof(tQueuedEvent), right);
+   UT_ASSERT(right < sizeof(tODInputEvent));
+#ifdef ODPLAT_DOS
+   UT_ASSERT(right <= 4);
+#endif
    UT_ASSERT_NOT_NULL(result);
    if(ut_size_fails) return FALSE;
    *result = left * right;
@@ -64,7 +68,7 @@ void *utm_malloc(size_t size)
 void *utm_calloc(size_t count, size_t size)
 {
    UT_ASSERT_EQ_UINT(1, count);
-   UT_ASSERT_EQ_UINT(4 * sizeof(tODInputEvent), size);
+   UT_ASSERT_EQ_UINT(4 * sizeof(tQueuedEvent), size);
    if(ut_event_allocation_fails) return NULL;
    memset(ut_event_storage, 0, sizeof(ut_event_storage));
    return ut_event_storage;

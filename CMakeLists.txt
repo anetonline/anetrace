@@ -7,7 +7,9 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# OpenDoors is vendored as a plain copy of github.com/RealDeuce/OpenDoors.
+# OpenDoors is vendored as a plain copy of github.com/RealDeuce/OpenDoors
+# (6.4.0 and later, without its Go, Rust and Python bindings).  It returns a
+# telnet CR at once, so the held-CR patch this door used to carry is gone.
 set(OPENDOORS_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/OpenDoors)

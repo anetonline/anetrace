@@ -1,0 +1,90 @@
+name: C++20 binding
+
+on:
+  push:
+    paths: &cpp_inputs
+      - 'cpp/**'
+      - 'include/**'
+      - 'src/**'
+      - 'examples/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - 'VERSION'
+      - 'tests/acceptance/**'
+      - 'tests/link_smoke.c'
+      - 'rust/tools/test_examples.py'
+      - 'tests/package_consumer/**'
+      - 'tools/check_public_symbols.py'
+      - 'docs/guides/cpp.md'
+      - 'docs/development/cpp-implementation-plan.md'
+      - '.github/workflows/cpp.yml'
+  pull_request:
+    paths: *cpp_inputs
+  workflow_dispatch:
+    inputs:
+      freebsd:
+        description: Run on a trusted FreeBSD builder
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONUTF8: '1'
+
+jobs:
+  unix:
+    name: ${{ matrix.os }} ${{ matrix.cxx }} static and shared
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, cc: gcc, cxx: g++, flags: ''}
+          - {os: ubuntu-24.04, cc: clang, cxx: clang++, flags: '--sanitize'}
+          - {os: macos-latest, cc: clang, cxx: clang++, flags: ''}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 cpp/tools/verify.py ${{ matrix.flags }}
+
+  windows:
+    name: Windows x64 ${{ matrix.toolset }} console
+    strategy:
+      fail-fast: false
+      matrix:
+        toolset: [MSVC, MinGW]
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - if: matrix.toolset == 'MSVC'
+        run: python cpp/tools/verify.py --static-mt
+      - if: matrix.toolset == 'MinGW'
+        shell: pwsh
+        env:
+          CC: gcc
+          CXX: g++
+          CMAKE_GENERATOR: Ninja
+        run: |
+          if ((g++ -dumpmachine) -notmatch '^x86_64-w64-mingw32') { throw 'Need MinGW x64' }
+          python cpp/tools/verify.py
+
+  freebsd:
+    if: github.event_name == 'workflow_dispatch' && inputs.freebsd
+    runs-on: [self-hosted, freebsd]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 cpp/tools/verify.py

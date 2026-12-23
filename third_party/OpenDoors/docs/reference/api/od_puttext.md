@@ -36,7 +36,7 @@ arranged from left to right, beginning with the top row and continuing row by
 row. Each row in the buffer must contain exactly the number of cells specified
 by the rectangle; there are no line separators or terminators.
 
-ANSI, AVATAR, or RIP operation is required. In remote mode, OpenDoors first
+ANSI or AVATAR operation is required. In remote mode, OpenDoors first
 records the entire block in its virtual session screen. It compares the new
 cells with the cells previously present and transmits only the portions which
 must change. Long runs of unchanged cells are skipped by repositioning the

@@ -163,6 +163,30 @@ static BOOL WINAPI ut_door_write(const BYTE *buffer, DWORD size)
 #else
 #define UT_CUSTOM_MOCK_od_sleep
 #endif
+#define UT_CUSTOM_MOCK_ODTimerStart
+#define UT_CUSTOM_MOCK_ODTimerLeft
+static unsigned ut_starts;
+static tODMilliSec ut_left;
+static tODMilliSec ut_delay;
+static tODTimer *ut_limit;
+static tODMilliSec ut_budget;
+static tODMilliSec wait_budget(void)
+{
+   return ut_limit && ut_budget < ut_left ? ut_budget : ut_left;
+}
+void utm_ODTimerStart(tODTimer *timer, tODMilliSec duration)
+{
+   if(duration == 25 || duration == 10000)
+   {
+      ut_limit = timer;
+      ut_budget = duration;
+      return;
+   }
+   UT_ASSERT_EQ_UINT(1000, duration);
+   ++ut_starts;
+   ut_left = duration;
+}
+tODMilliSec utm_ODTimerLeft(tODTimer *timer) { return timer == ut_limit ? ut_budget : ut_left; }
 static int ut_ready_results[5];
 static short ut_ready_events[5];
 static unsigned ut_ready_calls;
@@ -181,6 +205,9 @@ int PASCAL utm_select(int count, fd_set FAR *read_set,
    UT_ASSERT_EQ_INT(46, count); UT_ASSERT_NULL(read_set);
    UT_ASSERT_NOT_NULL(write_set); UT_ASSERT_NULL(error_set);
    UT_ASSERT_NOT_NULL(timeout); UT_ASSERT(ut_ready_calls < 5);
+   UT_ASSERT_EQ_UINT(wait_budget(), timeout->tv_sec * 1000 + timeout->tv_usec / 1000);
+   if(ut_limit) ut_budget -= ut_delay;
+   ut_left -= ut_delay;
    return(ut_ready_results[ut_ready_calls++]);
 }
 int PASCAL utm_WSAGetLastError(void) { return(ut_socket_error); }
@@ -190,7 +217,9 @@ int PASCAL utm_send(SOCKET socket_handle, const char FAR *buffer,
 int utm_poll(struct pollfd *descriptors, nfds_t count, int timeout)
 {
    UT_ASSERT_NOT_NULL(descriptors); UT_ASSERT_EQ_UINT(1, count);
-   UT_ASSERT_EQ_INT(1000, timeout); UT_ASSERT(ut_ready_calls < 5);
+   UT_ASSERT_EQ_INT(wait_budget(), timeout); UT_ASSERT(ut_ready_calls < 5);
+   if(ut_limit) ut_budget -= ut_delay;
+   ut_left -= ut_delay;
    descriptors[0].revents = ut_ready_events[ut_ready_calls];
    return(ut_ready_results[ut_ready_calls++]);
 }
@@ -285,6 +314,8 @@ static void reset_send_buffer(void)
    ut_port.pfDoorWrite = ut_door_write; ut_door_result = TRUE;
 #endif
 #ifdef INCLUDE_SOCKET_COM
+   ut_limit = NULL;
+   ut_left = 1000; ut_delay = ut_starts = 0;
    ut_port.socket = 45; ut_ready_calls = 0;
    ut_send_calls = ut_sleep_calls = 0; ut_socket_error = 0;
    for(index = 0; index < 5; ++index) {
@@ -308,12 +339,12 @@ static void handles_empty_and_conversion_results(void)
    BYTE data[2] = {0x9c, 0x41};
    reset_send_buffer(); ut_port.Method = (tComMethod)99;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 0));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 0, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(0, ut_convert_calls);
    reset_send_buffer(); ut_port.Method = (tComMethod)99;
    od_control.od_cp437_to_utf8_out = TRUE; ut_convert_fails = TRUE;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(0, ut_free_calls);
 }
 
@@ -323,38 +354,38 @@ static void sends_fossil_blocks_and_fallback_bytes(void)
    BYTE data[2] = {0x31, 0x32};
    reset_send_buffer(); ut_port.Method = kComMethodFOSSIL;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
 #if defined(__TURBOC__) || (defined(__WATCOMC__) && !defined(ODPLAT_DOS32))
    ut_fossil_block_limit(1);
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_idle_calls);
    reset_send_buffer(); ut_port.Method = kComMethodFOSSIL;
    ut_port.pfIdleCallback = NULL; ut_fossil_block_limit(1);
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    ut_fossil_block_limit(0xff);
 #endif
 #ifdef ODPLAT_DOS32
    reset_send_buffer(); ut_port.Method = kComMethodFOSSIL;
    ut_block_results[0] = 1; ut_block_results[1] = 1;
-   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 2);
+   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT);
    reset_send_buffer(); ut_port.Method = kComMethodFOSSIL;
    ut_block_results[0] = 0; ut_block_results[1] = 2;
-   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 2);
+   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT);
    UT_ASSERT_EQ_UINT(1, ut_idle_calls);
    reset_send_buffer(); ut_port.Method = kComMethodFOSSIL;
    ut_block_results[0] = 0; ut_block_results[1] = 2;
    ut_port.pfIdleCallback = NULL;
-   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 2);
+   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT);
    reset_send_buffer(); ut_port.Method = kComMethodFOSSIL;
    ut_block_results[0] = -1; ut_byte_results[0] = FALSE;
-   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 2);
+   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT);
    UT_ASSERT_EQ_UINT(3, ut_byte_calls); UT_ASSERT_EQ_UINT(1, ut_idle_calls);
    reset_send_buffer(); ut_port.Method = kComMethodFOSSIL;
    ut_block_results[0] = -1; ut_port.pfIdleCallback = NULL;
    ut_byte_results[0] = FALSE;
-   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 2);
+   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT);
 #endif
 }
 #endif
@@ -365,16 +396,16 @@ static void fills_uart_queue_in_one_or_multiple_wrapped_parts(void)
    BYTE data[3] = {0x31, 0x32, 0x33};
    reset_send_buffer(); ut_port.Method = kComMethodUART; nTXInIndex = 3;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 3));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 3, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_INT(0x31, ut_tx_queue[3]); UT_ASSERT_EQ_INT(2, nTXInIndex);
    reset_send_buffer(); ut_port.Method = kComMethodUART; nTXInIndex = 1;
-   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 3);
+   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 3, OD_NO_TIMEOUT);
    UT_ASSERT_EQ_INT(0, nTXInIndex);
    reset_send_buffer(); ut_port.Method = kComMethodUART; nTXChars = 3;
-   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 3);
+   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 3, OD_NO_TIMEOUT);
    UT_ASSERT_EQ_UINT(1, ut_idle_calls);
    reset_send_buffer(); ut_port.Method = kComMethodUART; nTXInIndex = 1;
-   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 1);
+   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 1, OD_NO_TIMEOUT);
    UT_ASSERT_EQ_INT(2, nTXInIndex);
 }
 #endif
@@ -385,19 +416,19 @@ static void reports_win32_write_outcomes_and_frees_conversion(void)
    BYTE data[2] = {0x31, 0x32};
    reset_send_buffer(); ut_port.Method = kComMethodWin32;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    reset_send_buffer(); ut_port.Method = kComMethodWin32; ut_write_result = FALSE;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    reset_send_buffer(); ut_port.Method = kComMethodWin32; ut_written = 1;
    od_control.od_cp437_to_utf8_out = TRUE;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
    reset_send_buffer(); ut_port.Method = kComMethodDoor32;
    ut_door_result = FALSE;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(0, ut_free_calls);
 }
 #endif
@@ -408,49 +439,149 @@ static void reports_door32_outcomes(void)
    BYTE data[2] = {0x31, 0x32};
    reset_send_buffer(); ut_port.Method = kComMethodDoor32;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    reset_send_buffer(); ut_port.Method = kComMethodDoor32; ut_door_result = FALSE;
    od_control.od_cp437_to_utf8_out = TRUE;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
 }
 #endif
 
 #ifdef INCLUDE_SOCKET_COM
+#define UT_CUSTOM_MOCK_ODComFlushTelnet
+static int ut_flush_error;
+tODResult utm_ODComFlushTelnet(tPortInfo *port)
+{
+   UT_ASSERT_EQ_PTR(&ut_port, port);
+   if(ut_flush_error) return kODRCGeneralFailure;
+   port->nTelnetPending = 0;
+   return kODRCSuccess;
+}
+static void sends_pending_control_before_data(void)
+{
+   BYTE data[] = {'A', 'B'};
+   int i;
+   for(i = 0; i < 3; ++i)
+   {
+      reset_send_buffer(); ut_port.Method = kComMethodSocket;
+      ut_port.bTelnetSocket = TRUE; ut_port.nTelnetPending = 2;
+      od_control.od_cp437_to_utf8_out = i == 2;
+      ut_flush_error = i;
+      UT_ASSERT_EQ_INT(i ? kODRCGeneralFailure : kODRCSuccess,
+         utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
+      UT_ASSERT_EQ_UINT(i ? 0 : 1, ut_send_calls);
+      UT_ASSERT_EQ_UINT(i == 2 ? 2 : 1, ut_free_calls);
+   }
+   ut_flush_error = 0;
+}
+static void finishes_split_escape_before_session_output(void)
+{
+   BYTE data = 'A';
+   reset_send_buffer(); ut_port.Method = kComMethodSocket;
+   ut_port.bTelnetSocket = TRUE;
+   ut_port.btTelnetSplit = 0xff; ut_port.nTelnetPending = 2;
+   ut_send_results[0] = 1; ut_send_results[1] = 1;
+   UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
+      ODPTR2HANDLE(&ut_port, tPortInfo), &data, 1, OD_NO_TIMEOUT));
+   UT_ASSERT_EQ_UINT(2, ut_send_sizes[0]);
+   UT_ASSERT_EQ_INT(0xff, ut_send_data[0][0]);
+   UT_ASSERT_EQ_INT('A', ut_send_data[1][0]);
+   UT_ASSERT(ut_port.bTelnetCompleted);
+   UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
+      ODPTR2HANDLE(&ut_port, tPortInfo), &data, 1, OD_NO_TIMEOUT));
+   UT_ASSERT_EQ_UINT(1, ut_send_sizes[2]);
+
+   reset_send_buffer(); ut_port.Method = kComMethodSocket;
+   ut_port.bTelnetSocket = TRUE; ut_port.btTelnetSplit = '\r';
+   ut_send_results[0] = 0;
+   UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
+      ODPTR2HANDLE(&ut_port, tPortInfo), &data, 1, OD_NO_TIMEOUT));
+   UT_ASSERT_EQ_INT(0, ut_send_data[0][0]);
+   UT_ASSERT(!ut_port.bTelnetCompleted);
+}
+
+static void caps_display_wait_even_on_progress(void)
+{
+   BYTE data[2] = {'A','B'};
+   reset_send_buffer(); ut_port.Method = kComMethodSocket;
+   ut_delay = 25;
+   ut_send_results[0] = ut_send_results[1] = 1;
+   UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, 25));
+   UT_ASSERT_EQ_UINT(1, ut_ready_calls);
+   UT_ASSERT_EQ_UINT(1, ut_send_calls);
+
+   /* A long drain still observes the shorter inactivity timeout. */
+   reset_send_buffer(); ut_port.Method = kComMethodSocket;
+   ut_ready_results[0] = 0;
+   UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, 10000));
+   UT_ASSERT_EQ_UINT(1, ut_ready_calls);
+   UT_ASSERT_EQ_UINT(0, ut_send_calls);
+}
+
+static void restarts_only_on_progress(void)
+{
+   BYTE data[2] = {'A','B'};
+   reset_send_buffer(); ut_port.Method = kComMethodSocket;
+   ut_delay = 400;
+   ut_send_results[0] = SOCKET_ERROR;
+#ifdef ODPLAT_WIN32
+   ut_socket_error = WSAEINTR;
+#else
+   errno = EINTR;
+#endif
+   ut_send_results[1] = 1;
+   ut_send_results[2] = 1;
+   UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
+   UT_ASSERT_EQ_UINT(3, ut_send_calls);
+   UT_ASSERT_EQ_UINT(2, ut_starts);
+   reset_send_buffer(); ut_port.Method = kComMethodSocket;
+   ut_delay = 1000;
+   ut_send_results[0] = SOCKET_ERROR;
+   ut_socket_error = WSAEWOULDBLOCK;
+   errno = WSAEWOULDBLOCK;
+   UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
+   UT_ASSERT_EQ_UINT(1, ut_ready_calls);
+   UT_ASSERT_EQ_UINT(1, ut_send_calls);
+}
+
 static void reports_socket_readiness_retry_and_short_write(void)
 {
    BYTE data[2] = {0x31, 0x32};
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_ready_results[0] = 0;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_ready_results[0] = -1; ut_socket_error = 1; errno = 1;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
 #ifndef ODPLAT_WIN32
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_ready_events[0] = POLLHUP;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
 #endif
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_send_results[0] = SOCKET_ERROR; ut_send_results[1] = 2;
    ut_socket_error = WSAEWOULDBLOCK; errno = WSAEWOULDBLOCK;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_send_results[0] = SOCKET_ERROR; ut_socket_error = 1; errno = 1;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_send_results[0] = 1; ut_send_results[1] = 1;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(2, ut_ready_calls); UT_ASSERT_EQ_UINT(2, ut_send_calls);
    UT_ASSERT_EQ_PTR(data, ut_send_buffers[0]);
    UT_ASSERT_EQ_UINT(2, ut_send_sizes[0]);
@@ -459,22 +590,22 @@ static void reports_socket_readiness_retry_and_short_write(void)
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_send_results[0] = 1; ut_ready_results[1] = 0;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(2, ut_ready_calls); UT_ASSERT_EQ_UINT(1, ut_send_calls);
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_send_results[0] = 0;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_send_results[0] = 0; od_control.od_cp437_to_utf8_out = TRUE;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_send_results[0] = SOCKET_ERROR; ut_socket_error = 1; errno = 1;
    od_control.od_cp437_to_utf8_out = TRUE;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_ready_results[0] = -1; ut_ready_results[1] = 1;
@@ -484,7 +615,7 @@ static void reports_socket_readiness_retry_and_short_write(void)
    errno = EINTR;
 #endif
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(2, ut_ready_calls); UT_ASSERT_EQ_UINT(1, ut_send_calls);
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_send_results[0] = SOCKET_ERROR; ut_send_results[1] = 2;
@@ -494,13 +625,13 @@ static void reports_socket_readiness_retry_and_short_write(void)
    errno = EINTR;
 #endif
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(2, ut_ready_calls); UT_ASSERT_EQ_UINT(2, ut_send_calls);
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_send_results[0] = 1; ut_send_results[1] = 2;
    od_control.od_cp437_to_utf8_out = TRUE;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
    UT_ASSERT_EQ_PTR(ut_converted, ut_send_buffers[0]);
    UT_ASSERT_EQ_UINT(3, ut_send_sizes[0]);
@@ -510,7 +641,7 @@ static void reports_socket_readiness_retry_and_short_write(void)
    ut_ready_results[0] = 0;
    od_control.od_cp437_to_utf8_out = TRUE;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
 }
 
@@ -522,9 +653,17 @@ static void frames_telnet_socket_data(void)
       0x41, 0xff, 0xff, 0xff, 0xff, '\n', '\r', 0, '\r', '\n', '\r', 0
    };
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
+   ut_port.bTelnetSocket = TRUE; ut_port.btTelnetBinary = 2;
+   ut_send_results[0] = 10;
+   UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 8, OD_NO_TIMEOUT));
+   UT_ASSERT_EQ_UINT(10, ut_send_sizes[0]);
+   UT_ASSERT(memcmp(expected, ut_send_data[0], 6) == 0);
+   UT_ASSERT(memcmp(data + 4, ut_send_data[0] + 6, 4) == 0);
+   reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_port.bTelnetSocket = TRUE; ut_send_results[0] = 12;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 8));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 8, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(12, ut_send_sizes[0]);
    UT_ASSERT(memcmp(expected, ut_send_data[0], sizeof(expected)) == 0);
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
@@ -533,7 +672,7 @@ static void frames_telnet_socket_data(void)
    ut_port.bTelnetSocket = TRUE;
    ut_send_results[0] = 1; ut_send_results[1] = 2;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), partial, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), partial, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(2, ut_send_calls);
    UT_ASSERT_EQ_UINT(3, ut_send_sizes[0]);
    UT_ASSERT_EQ_UINT(2, ut_send_sizes[1]);
@@ -548,7 +687,7 @@ static void frames_telnet_socket_data(void)
    ut_converted[0] = 0xff; ut_converted[1] = '\r'; ut_converted[2] = '\n';
    ut_send_results[0] = 4;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(4, ut_send_sizes[0]);
    UT_ASSERT_EQ_INT(0xff, ut_send_data[0][0]);
    UT_ASSERT_EQ_INT(0xff, ut_send_data[0][1]);
@@ -559,52 +698,52 @@ static void frames_telnet_socket_data(void)
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_port.bTelnetSocket = TRUE; ut_malloc_fails = TRUE;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_INT(ERR_MEMORY, od_control.od_error);
 
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_port.bTelnetSocket = TRUE; ut_malloc_fails = TRUE;
    od_control.od_cp437_to_utf8_out = TRUE;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
 
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_port.bTelnetSocket = TRUE; ut_size_add_fails = TRUE;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_INT(ERR_LIMIT, od_control.od_error);
 
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_port.bTelnetSocket = TRUE; ut_size_add_fails = TRUE;
    od_control.od_cp437_to_utf8_out = TRUE;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
 
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_port.bTelnetSocket = TRUE; ut_size_add_exceeds_int = TRUE;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_INT(ERR_LIMIT, od_control.od_error);
 
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_port.bTelnetSocket = TRUE; ut_ready_results[0] = 0;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
 
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_port.bTelnetSocket = TRUE; ut_send_results[0] = 0;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
 
    reset_send_buffer(); ut_port.Method = kComMethodSocket;
    ut_port.bTelnetSocket = TRUE; ut_send_results[0] = SOCKET_ERROR;
    ut_socket_error = 1; errno = 1;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 1, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
 }
 #endif
@@ -615,63 +754,63 @@ static void reports_stdio_timeout_error_retry_and_partial_writes(void)
    BYTE data[2] = {0x31, 0x32}; unsigned index;
    reset_send_buffer(); ut_port.Method = kComMethodStdIO;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    reset_send_buffer(); ut_port.Method = kComMethodStdIO;
    ut_fwrite_results[0] = 1; ut_fwrite_results[1] = 1;
-   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 2);
+   utt_ODComSendBuffer(ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT);
    UT_ASSERT_EQ_UINT(1, ut_sleep_calls);
    reset_send_buffer(); ut_port.Method = kComMethodStdIO;
    for(index = 0; index < 11; ++index) ut_select_results[index] = 0;
    od_control.od_cp437_to_utf8_out = TRUE;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
    reset_send_buffer(); ut_port.Method = kComMethodStdIO;
    for(index = 0; index < 11; ++index) ut_select_results[index] = 0;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    reset_send_buffer(); ut_port.Method = kComMethodStdIO;
    ut_select_results[0] = -1; errno = 1;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    reset_send_buffer(); ut_port.Method = kComMethodStdIO;
    ut_select_results[0] = 2; od_control.od_cp437_to_utf8_out = TRUE;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
    reset_send_buffer(); ut_port.Method = kComMethodStdIO;
    ut_select_results[0] = -1; ut_select_results[1] = 1; errno = EINTR;
    od_control.od_cp437_to_utf8_out = TRUE;
    ut_fwrite_results[0] = 3;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
    reset_send_buffer(); ut_port.Method = kComMethodStdIO;
    ut_port.bUsingClientsHandle = TRUE; ut_stdio_descriptor = ut_port.socket = 45;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_write_calls);
    UT_ASSERT_EQ_UINT(0, ut_fwrite_calls);
    reset_send_buffer(); ut_port.Method = kComMethodStdIO;
    ut_fwrite_results[0] = 0;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    reset_send_buffer(); ut_port.Method = kComMethodStdIO;
    od_control.od_cp437_to_utf8_out = TRUE; ut_fwrite_results[0] = 0;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
    reset_send_buffer(); ut_port.Method = kComMethodStdIO;
    ut_port.bUsingClientsHandle = TRUE; ut_stdio_descriptor = ut_port.socket = 45;
    ut_write_results[0] = -1;
    UT_ASSERT_EQ_INT(kODRCGeneralFailure, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_write_calls);
    reset_send_buffer(); ut_port.Method = kComMethodStdIO;
    ut_port.bUsingClientsHandle = TRUE; ut_stdio_descriptor = ut_port.socket = 45;
    ut_write_results[0] = 1; ut_write_results[1] = 1;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(2, ut_write_calls);
 }
 #endif
@@ -682,7 +821,7 @@ static void accepts_unknown_method_and_frees_conversion(void)
    reset_send_buffer(); ut_port.Method = (tComMethod)99;
    od_control.od_cp437_to_utf8_out = TRUE;
    UT_ASSERT_EQ_INT(kODRCSuccess, utt_ODComSendBuffer(
-      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2));
+      ODPTR2HANDLE(&ut_port, tPortInfo), data, 2, OD_NO_TIMEOUT));
    UT_ASSERT_EQ_UINT(1, ut_free_calls);
 }
 
@@ -701,7 +840,11 @@ static const UTTestCase ut_cases[] = {
    {"Door32", reports_door32_outcomes},
 #endif
 #ifdef INCLUDE_SOCKET_COM
+   {"socket backpressure", finishes_split_escape_before_session_output},
+   {"drain budget", caps_display_wait_even_on_progress},
+   {"socket idle timeout", restarts_only_on_progress},
    {"socket", reports_socket_readiness_retry_and_short_write},
+   {"Telnet pending command", sends_pending_control_before_data},
    {"Telnet socket framing", frames_telnet_socket_data},
 #endif
 #ifdef INCLUDE_STDIO_COM

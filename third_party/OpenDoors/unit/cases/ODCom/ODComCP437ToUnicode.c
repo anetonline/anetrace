@@ -1,3 +1,12 @@
+#define UT_CUSTOM_MOCK_ODEncodeCP437
+static unsigned utm_ODEncodeCP437(BYTE ch, BYTE *out)
+{
+   if(ch == 'A') { out[0] = ch; return 1; }
+   if(ch == 0x80) { out[0] = 0xc3; out[1] = 0x87; return 2; }
+   UT_ASSERT_EQ_UINT(0xb0, ch);
+   out[0] = 0xe2; out[1] = 0x96; out[2] = 0x91;
+   return 3;
+}
 #define UT_CUSTOM_MOCK_ODComCP437ToUnicodeLen
 #define UT_CUSTOM_MOCK_malloc
 

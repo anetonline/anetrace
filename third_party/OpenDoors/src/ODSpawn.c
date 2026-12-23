@@ -58,7 +58,6 @@
 #include "OpenDoor.h"
 #ifdef ODPLAT_NIX
 #include <fcntl.h>
-#include <signal.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -367,36 +366,12 @@ ODAPIDEF BOOL ODCALL od_spawn(const char *pszCommandLine)
 #endif /* ODPLAT_WIN32 */
 
 #ifdef ODPLAT_NIX
-   sigset_t block;
-   sigset_t OriginalMask;
    int retval;
-   int nSystemError;
 
    if(!ODSyncPublicCallAllowed()) return(FALSE);
 
-   /* Suspend kernel */
-   if(sigemptyset(&block) == -1 || sigaddset(&block, SIGALRM) == -1)
-   {
-      return(FALSE);
-   }
-   if(sigprocmask(SIG_BLOCK, &block, &OriginalMask) == -1)
-   {
-      return(FALSE);
-   }
    retval = system(pszCommandLine);
-   nSystemError = errno;
-
-   /* Restore kernel */
-   if(sigprocmask(SIG_SETMASK, &OriginalMask, NULL) == -1)
-   {
-      return(FALSE);
-   }
-
-   if(retval == -1)
-   {
-      errno = nSystemError;
-      return(FALSE);
-   }
+   if(retval == -1) return(FALSE);
    if(WIFEXITED(retval) && WEXITSTATUS(retval) == 127)
    {
       return(FALSE);
@@ -423,20 +398,30 @@ ODAPIDEF BOOL ODCALL od_spawn(const char *pszCommandLine)
  *             pszPath   - Complete path and filename of the program to
  *                         exectute.
  *
- *             papszArg  - Array of string pointers to command line arguments.
+ *             papszArg  - Argument vector, or NULL for just the program name.
  *
  *             papszEnv  - Array of string pointers to environment variables.
  *
- *     Return: -1 on failure or the spawned-to program's return value on
- *             success.
+ *     Return: -1 on launch failure, zero on asynchronous success, or
+ *             the child's exit status for P_WAIT.
  */
 ODAPIDEF INT16 ODCALL od_spawnvpe(INT16 nModeFlag, const char *pszPath,
    const char *const papszArg[], const char *const papszEnv[])
 {
+   const char *apszProgram[2];
+   const char *const *papszEffective = papszArg;
+
+   /* Even a program with no extra arguments needs argv[0] on Windows. */
+   if(papszArg == NULL)
+   {
+      apszProgram[0] = pszPath;
+      apszProgram[1] = NULL;
+      papszEffective = apszProgram;
+   }
 #ifdef ODPLAT_WIN32
-   return(ODSpawnVPEInternal(nModeFlag, pszPath, papszArg, papszEnv, TRUE));
+   return(ODSpawnVPEInternal(nModeFlag, pszPath, papszEffective, papszEnv, TRUE));
 #else
-   return(ODSpawnVPEInternal(nModeFlag, pszPath, papszArg, papszEnv));
+   return(ODSpawnVPEInternal(nModeFlag, pszPath, papszEffective, papszEnv));
 #endif
 }
 
@@ -456,7 +441,17 @@ static INT16 ODSpawnVPEInternal(INT16 nModeFlag, const char *pszPath,
 {
    INT16 nToReturn;
    time_t nStartUnixTime;
-   DWORD dwQuotient;
+   BOOL bSuspendPort = FALSE;
+   BOOL bPortError = FALSE;
+#if defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
+   BOOL bRestoreInheritance = FALSE;
+#ifdef ODPLAT_WIN32
+   DWORD dwHandleFlags;
+#else
+   int nDescriptorFlags = 0;
+   int nSpawnError;
+#endif
+#endif
 #ifdef OD_UNIX_LOCAL_DISPLAY
    int nDisplaySuspended = 0;
 #endif
@@ -465,6 +460,10 @@ static INT16 ODSpawnVPEInternal(INT16 nModeFlag, const char *pszPath,
 #endif
 #ifdef ODPLAT_WIN32
    void *pWindow;
+   intptr_t nSpawnResult;
+#ifndef __WATCOMC__
+   BOOL bAddedDrive = FALSE;
+#endif
    const char *const *papszWindowsArguments;
    char **papszQuotedWindowsArguments = NULL;
 #endif /* ODPLAT_WIN32 */   
@@ -605,9 +604,39 @@ static INT16 ODSpawnVPEInternal(INT16 nModeFlag, const char *pszPath,
       }
 #endif
 
+      /* Only ports opened by OpenDoors can be reopened by number. Keep
+       * supplied handles and all Telnet state intact in the parent. */
+      bSuspendPort = od_control.baud != 0;
+#if defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
+      if(bSuspendPort && (od_control.od_open_handle != 0 || bLauncherOpenHandleSet))
+      {
+         bSuspendPort = FALSE;
+#ifdef ODPLAT_WIN32
+         if(!GetHandleInformation((HANDLE)od_control.od_open_handle, &dwHandleFlags))
+            bPortError = TRUE;
+         else if(dwHandleFlags & HANDLE_FLAG_INHERIT)
+         {
+            bRestoreInheritance = SetHandleInformation(
+               (HANDLE)od_control.od_open_handle, HANDLE_FLAG_INHERIT, 0);
+            bPortError = !bRestoreInheritance;
+         }
+#else
+         nDescriptorFlags = fcntl((int)od_control.od_open_handle, F_GETFD);
+         if(nDescriptorFlags == -1)
+            bPortError = TRUE;
+         else if(!(nDescriptorFlags & FD_CLOEXEC))
+         {
+            bRestoreInheritance = fcntl((int)od_control.od_open_handle,
+               F_SETFD, nDescriptorFlags | FD_CLOEXEC) != -1;
+            bPortError = !bRestoreInheritance;
+         }
+#endif
+      }
+#endif
+
 #ifdef ODPLAT_WIN32
       /* Send any configured modem command before closing communications. */
-      if(od_control.baud != 0)
+      if(bSuspendPort)
          ODInExDisableDTR();
 #endif /* ODPLAT_WIN32 */
 
@@ -615,10 +644,10 @@ static INT16 ODSpawnVPEInternal(INT16 nModeFlag, const char *pszPath,
       nSavedAPILevel = ODSyncAPIRelease();
 #endif /* OD_THREAD_SUPPORT */
 
-      /* Close serial port. */
-      if(od_control.baud != 0)
+      if(bSuspendPort && ODComClose(hSerialPort) != kODRCSuccess)
       {
-         ODComClose(hSerialPort);
+         bSuspendPort = FALSE;
+         bPortError = TRUE;
       }
    }
 #if !defined(ODPLAT_DOS) && !defined(ODPLAT_DOS32)
@@ -630,17 +659,63 @@ after_wait_shutdown:
       nSavedAPILevel = ODSyncAPIRelease();
 #endif /* OD_THREAD_SUPPORT */
 
-   /* Execute specified program with the specified arguments. */
+   /* Never launch with an unintended inherited connection. */
 #ifdef ODPLAT_DOS32
-   nToReturn = spawnvpe(nModeFlag, pszPath, papszArg, papszEnv);
+   nToReturn = bPortError ? -1 : spawnvpe(nModeFlag, pszPath, papszArg, papszEnv);
 #else
 #ifdef ODPLAT_WIN32
-   nToReturn = (INT16)_spawnvpe(nModeFlag, pszPath, papszWindowsArguments,
-      papszEnv);
+#ifndef __WATCOMC__
+   /* Some UCRT versions scan past the environment block looking for
+    * a drive directory when packing an explicit child environment.
+    * Hosts that build their own environment may have no such records.
+    * Supply the effective C: directory without changing the working
+    * directory or overwriting an existing record. */
+   if(!bPortError && papszEnv != NULL
+      && GetEnvironmentVariableA("=C:", NULL, 0) == 0)
+   {
+      char szDrive[MAX_PATH];
+      DWORD dwLength = GetFullPathNameA("C:.", MAX_PATH, szDrive, NULL);
+
+      if(dwLength == 0 || dwLength >= MAX_PATH
+         || !SetEnvironmentVariableA("=C:", szDrive))
+         bPortError = TRUE;
+      else
+         bAddedDrive = TRUE;
+   }
+#endif
+   nSpawnResult = bPortError ? -1 : _spawnvpe(nModeFlag, pszPath,
+      papszWindowsArguments, papszEnv);
+#ifndef __WATCOMC__
+   if(bAddedDrive)
+      SetEnvironmentVariableA("=C:", NULL);
+#endif
+   if(bRestoreInheritance && !SetHandleInformation(
+      (HANDLE)od_control.od_open_handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT))
+      bPortError = TRUE;
+   /* P_NOWAIT transfers a process handle. Keep its full width until it
+    * is closed, since the public INT16 result can only report success. */
+   if(nModeFlag == P_NOWAIT && nSpawnResult != -1)
+   {
+      CloseHandle((HANDLE)nSpawnResult);
+      nToReturn = 0;
+   }
+   else
+   {
+      nToReturn = (INT16)nSpawnResult;
+   }
    if(papszQuotedWindowsArguments != NULL)
       free(papszQuotedWindowsArguments);
 #else
-   nToReturn = _spawnvpe(nModeFlag, pszPath, papszArg, papszEnv);
+   nToReturn = bPortError ? -1 : _spawnvpe(nModeFlag, pszPath, papszArg, papszEnv);
+#ifdef ODPLAT_NIX
+   nSpawnError = errno;
+   if(bRestoreInheritance && fcntl((int)od_control.od_open_handle,
+      F_SETFD, nDescriptorFlags) == -1)
+   {
+      nSpawnError = errno;
+      bPortError = TRUE;
+   }
+#endif
 #endif
 #endif
 
@@ -666,24 +741,20 @@ after_wait_shutdown:
    if(nModeFlag != P_WAIT) goto after_wait_restart;
 #endif
    {
-      /* Re-open serial port. */
-      if(od_control.baud != 0)
-      {
-         ODComOpen(hSerialPort);
-      }
+      if(bSuspendPort && ODComOpen(hSerialPort) != kODRCSuccess)
+         bPortError = TRUE;
 
 #ifdef OD_THREAD_SUPPORT
       ODSyncAPIReacquire(nSavedAPILevel);
 #endif /* OD_THREAD_SUPPORT */
 
-      if(!(bIsShell || od_control.od_spawn_freeze_time))
+      /* The cooperative kernel owns all deductions, including any partial
+       * first minute. Only move its deadline for a suspended clock. */
+      if(bIsShell || od_control.od_spawn_freeze_time
+         || (bLauncherSession && !bLauncherDeadlineSet
+            && od_control.user_timelimit == OD_TIMELIMIT_MAX))
       {
-        ODDWordDivide(&dwQuotient, NULL, time(NULL) - nStartUnixTime, 60L);
-        od_control.user_timelimit -= (int)dwQuotient;
-      }
-      else
-      {
-        nNextTimeDeductTime += time(NULL) - nStartUnixTime;
+         nNextTimeDeductTime += time(NULL) - nStartUnixTime;
       }
 
       /* Reset the time of the last input activity to the current time. */
@@ -691,8 +762,14 @@ after_wait_shutdown:
       /* how long the spawned-to program was active.                    */
       ODInQueueResetLastActivity(hODInputQueue);
 
-      /* Clear inbound buffer. */
-      od_clear_keybuffer();
+      /* Clearing input runs the kernel, which requires a working port. */
+      if(!bPortError)
+         od_clear_keybuffer();
+      else
+      {
+         od_control.od_error = ERR_GENERALFAILURE;
+         nToReturn = -1;
+      }
 
       /* Remove the spawn message box under Win32. */
 #ifdef ODPLAT_WIN32
@@ -730,6 +807,9 @@ RestoreDOSState:
 
    /* Return appropriate value. */
    OD_API_EXIT();
+#ifdef ODPLAT_NIX
+   if(nToReturn == -1) errno = nSpawnError;
+#endif
    return(nToReturn);
 }
 
@@ -1607,6 +1687,8 @@ int _spawnvpe(int nModeFlag, const char *pszPath, const char *const papszArgs[],
          }
       }
 
+      if(ODKrnlRestoreHangup() == -1)
+         ODUnixReportSpawnError(anErrorPipe[1], errno);
       nChildError = ODUnixExecProgram(pszPath, papszArgs,
          papszExecEnvironment, pszSearchPath, pszPathBuffer);
       ODUnixReportSpawnError(anErrorPipe[1], nChildError);

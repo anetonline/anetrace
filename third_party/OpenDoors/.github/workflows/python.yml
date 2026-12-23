@@ -1,0 +1,96 @@
+name: Python bindings
+
+on:
+  push:
+    paths: &python_inputs
+      - 'python/**'
+      - 'rust/**'
+      - 'src/**'
+      - 'include/**'
+      - 'third_party/trio/**'
+      - 'examples/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - 'VERSION'
+      - 'LICENSE'
+      - 'tests/acceptance/public-contract.json'
+      - 'docs/guides/python.md'
+      - 'docs/reference/python/**'
+      - 'docs/reference/rust/**'
+      - 'mkdocs.yml'
+      - 'mkdocs-release.yml'
+      - 'docs/development/python-implementation-plan.md'
+      - '.github/workflows/python.yml'
+  pull_request:
+    paths: *python_inputs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-latest, macos-15-intel]
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Prepare build tools and locked dependencies
+        run: |
+          python -m pip install "maturin>=1.14,<2" mypy -r docs/requirements.txt
+          cargo fetch --locked --manifest-path python/Cargo.toml
+          cargo fetch --locked --manifest-path rust/Cargo.toml
+      - name: Verify source rebuild and installed packages
+        if: runner.os != 'Windows'
+        run: python python/tools/verify.py --offline
+      - name: Verify in the x64 MSVC environment
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'Missing Visual Studio C++ tools' }
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          python python/tools/verify.py --offline
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python-${{ matrix.os }}
+          path: build/python-dist
+          if-no-files-found: error
+
+  abi3:
+    needs: wheel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-latest, macos-15-intel]
+        python: ['3.11', '3.13', '3.14', '3.15']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: python-${{ matrix.os }}
+          path: dist
+      - name: Exercise the same wheel on another CPython minor
+        run: |
+          python -m pip install --no-index --only-binary=:all: --find-links dist opendoors
+          python -I -B -m unittest discover -s python/tests -v

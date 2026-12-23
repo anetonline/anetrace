@@ -4,7 +4,6 @@
 #define UT_CUSTOM_MOCK_time
 #define UT_CUSTOM_MOCK_fwrite
 #define UT_CUSTOM_MOCK_ODExitInfoPrimitiveEndian
-#undef user_credit
 
 static tExitInfoRecord ut_record;
 static BOOL ut_elapsed_valid;
@@ -112,7 +111,7 @@ static void initialize_control(void)
    od_control.user_netmailentered = 35; od_control.user_echomailentered = 36;
    strcpy(od_control.user_logintime, "11:22");
    strcpy(od_control.user_logindate, "03-04-05");
-   od_control.user_loginsec = 37; od_control.user_credit = 38;
+   od_control.user_loginsec = 37; od_control.user_account_credit = 0xfedcba98UL;
    od_control.user_num = 39; od_control.user_readthru = 40;
    od_control.user_numpages = 41; od_control.user_downlimit = 42;
    od_control.user_timelimit = 20;
@@ -156,7 +155,7 @@ static void verify_fields(void)
    UT_ASSERT_EQ_INT(36, ut_record.echomailentered);
    UT_ASSERT(pascal_equals(ut_record.logintime, "11:22"));
    UT_ASSERT(pascal_equals(ut_record.logindate, "03-04-05"));
-   UT_ASSERT(ut_record.loginsec == 37); UT_ASSERT(ut_record.net_credit == 38);
+   UT_ASSERT(ut_record.loginsec == 37); UT_ASSERT(ut_record.net_credit == 0xfedcba98UL);
    UT_ASSERT_EQ_INT(39, ut_record.userrecord); UT_ASSERT_EQ_INT(40, ut_record.readthru);
    UT_ASSERT_EQ_INT(41, ut_record.numberpages); UT_ASSERT_EQ_INT(42, ut_record.downloadlimint);
 }

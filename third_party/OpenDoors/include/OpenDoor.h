@@ -74,16 +74,14 @@
 #ifndef _INC_OPENDOOR
 #define _INC_OPENDOOR
 
-#if (__STDC_VERSION__ >= 199901L) || (__cplusplus >= 201103L)
-#include <stdint.h>
-#endif
+#include <stddef.h>
 
 /* ========================================================================= */
 /* Version and platform definitions.                                         */
 /* ========================================================================= */
 
 /* OpenDoors API version number. */
-#define OD_VERSION 0x630
+#define OD_VERSION 0x640
 
 #define DIRSEP		'\\'
 #define DIRSEP_STR	"\\"
@@ -189,10 +187,11 @@
 # endif /* !ODPLAT_DOS32 */
 #endif /* !ODPLAT_WIN32 */
 
-#ifdef ODPLAT_DOS32
-#define OD_DOS32_CALLBACK ODCALL
+/* Door callbacks and built-ins share one calling convention. */
+#ifdef ODPLAT_WIN32
+#define ODCALLBACK __cdecl
 #else
-#define OD_DOS32_CALLBACK
+#define ODCALLBACK ODCALL
 #endif
 
 /* OpenDoors API function declaration type. */
@@ -223,9 +222,14 @@
 /* Primitive data types.                                                     */
 /* ========================================================================= */
 
+/* Unix ABIs use the same fixed-width types, even in C89 and C++98. */
+#if defined(ODPLAT_NIX) || (__STDC_VERSION__ >= 199901L) || (__cplusplus >= 201103L)
+#include <stdint.h>
+#endif
+
 /* Portable types that are the same size across all platforms */
 #ifndef ODPLAT_WIN32
-# if (__STDC_VERSION__ >= 199901L) || (__cplusplus >= 201103L)
+# if defined(ODPLAT_NIX) || (__STDC_VERSION__ >= 199901L) || (__cplusplus >= 201103L)
    typedef uint8_t            BYTE;                        /* Unsigned, 8 bits. */
    typedef uint16_t           WORD;                       /* Unsigned, 16 bits. */
    typedef uint32_t           DWORD;                      /* Unsigned, 32 bits. */
@@ -238,24 +242,26 @@
     typedef unsigned short     WORD;                       /* Unsigned, 16 bits. */
 #  endif
 #  ifndef DWORD
+#   if defined(__LP64__)
+    typedef unsigned int       DWORD;
+#   else
     typedef unsigned long      DWORD;                      /* Unsigned, 32 bits. */
+#   endif
 #  endif
 #  ifndef DWORD_PTR
-/*
- * We have no way of being right, but assume since it's an old compiler,
- * that unsigned long is big enough for a pointer
- */
+/* Covers both near and far DOS pointers. Checked below. */
     typedef unsigned long      DWORD_PTR; /* Unsigned, big enough for a pointer. */
 #  endif
-#  ifndef CHAR
-    typedef char               CHAR;         /* Native character representation. */
-#  endif
+# endif
+/* Retain the legacy spelling in pre-C99 and pre-C++11 source. */
+# if !defined(CHAR) && (__STDC_VERSION__ < 199901L) && (__cplusplus < 201103L)
+   typedef char               CHAR;
 # endif
 # define DWORD_DEFINED
 # define WORD_DEFINED
 #endif /* !ODPLAT_WIN32 */
 
-#if (__STDC_VERSION__ >= 199901L) || (__cplusplus >= 201103L)
+#if defined(ODPLAT_NIX) || (__STDC_VERSION__ >= 199901L) || (__cplusplus >= 201103L)
 typedef int8_t             INT8;                          /* Signed, 8 bits. */
 typedef int16_t            INT16;                        /* Signed, 16 bits. */
 #ifndef ODPLAT_WIN32	/* avoid type redefinition from basetsd.h */
@@ -265,12 +271,16 @@ typedef int32_t            INT32;                        /* Signed, 32 bits. */
 typedef signed char        INT8;                          /* Signed, 8 bits. */
 typedef signed short int   INT16;                        /* Signed, 16 bits. */
 #ifndef ODPLAT_WIN32	/* avoid type redefinition from basetsd.h */
+# if defined(__LP64__)
+typedef signed int         INT32;
+# else
 typedef signed long int    INT32;                        /* Signed, 32 bits. */
+# endif
 #endif
 #endif
 
 
-/* Types that vary in size depending on platform. These are guranteed to be */
+/* Types that vary in size depending on platform. These are guaranteed to be */
 /* at least the given size, but may be larger if this platform can          */
 /* represent a larger value more efficiently (or as efficiently).           */
 #ifndef ODPLAT_WIN32
@@ -294,8 +304,35 @@ typedef char               BOOL;           /* Boolean value, at least 1 bit. */
 /* OpenDoors complex data types and defines.                                 */
 /* ========================================================================= */
 
+/* Use C89-compatible checks so an incompatible consumer fails at compile time. */
+typedef char od_check_integer_widths[
+   sizeof(BYTE) == 1 && sizeof(WORD) == 2 && sizeof(DWORD) == 4 &&
+   sizeof(INT8) == 1 && sizeof(INT16) == 2 && sizeof(INT32) == 4 &&
+   sizeof(DWORD_PTR) >= sizeof(void *) ? 1 : -1];
+#ifdef ODPLAT_WIN32
+typedef char od_check_bool_width[sizeof(BOOL) == 4 ? 1 : -1];
+#else
+typedef char od_check_bool_width[sizeof(BOOL) == 1 ? 1 : -1];
+#endif
+
 /* Millisecond time type. */
 typedef DWORD tODMilliSec;
+
+/* Isolate public records from packing active at the inclusion site. */
+#if defined(__WATCOMC__)
+# if defined(ODPLAT_DOS)
+#pragma pack( __push, 2 )
+# else
+#pragma pack( __push, 8 )
+# endif
+# ifdef ODPLAT_WIN32
+#pragma enum int
+# else
+#pragma enum minimum
+# endif
+#elif defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+#pragma pack(push, 8)
+#endif
 
 /* Local bitmap mode and input. */
 typedef struct ODBitmap tODBitmap;
@@ -365,6 +402,14 @@ typedef struct
    } data;
 } tODBitmapEvent;
 
+/* Counted remote output result. */
+typedef enum
+{
+   OD_SEND_ERROR = -1,
+   OD_SEND_TIMEOUT = 0,
+   OD_SEND_OK = 1
+} tODSendResult;
+
 /* Named filesystem reservation result. */
 typedef enum
 {
@@ -384,7 +429,7 @@ typedef enum
 /* Multi-line editor defintions. */
 
 #ifdef ODPLAT_DOS32
-#pragma pack( __push, 8 )
+#pragma enum pop
 #pragma enum int
 #endif
 
@@ -406,6 +451,7 @@ typedef enum
 
 /* Editor flags. */
 #define EFLAG_NORMAL       0x00000000
+#define EFLAG_CP437        0x00000001
 
 /* Optional multi-line editor settings. */
 typedef struct
@@ -415,8 +461,8 @@ typedef struct
    INT nAreaRight;
    INT nAreaBottom;
    tODEditTextFormat TextFormat;
-   tODEditMenuResult (OD_DOS32_CALLBACK *pfMenuCallback)(void *pUnused);
-   void * (OD_DOS32_CALLBACK *pfBufferRealloc)(void *pOriginalBuffer,
+   tODEditMenuResult (ODCALLBACK *pfMenuCallback)(void *pUnused);
+   void * (ODCALLBACK *pfBufferRealloc)(void *pOriginalBuffer,
       UINT unNewSize);
    DWORD dwEditFlags;
    char *pszFinalBuffer;
@@ -462,17 +508,30 @@ typedef enum
 #define OD_KEY_F12         0x86
 #define OD_KEY_SHIFTTAB    0x0f
 
+/* Set when a Unicode replacement was synthesized for malformed input. */
+#define OD_INPUT_MALFORMED 0x01
+
 /* Input event structure. */
 typedef struct
 {
    tODInputEventType EventType;
    BOOL bFromRemote;
    char chKeyPress;
+   BYTE btFlags;
+   DWORD dwCodePoint;
 } tODInputEvent;
 
-#ifdef ODPLAT_DOS32
+#if defined(__WATCOMC__)
 #pragma enum pop
 #pragma pack( __pop )
+#elif defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+#pragma pack(pop)
+/* A short enum changes both the event layout and result types. */
+typedef char od_check_enum_widths[
+   sizeof(tODBitmapResult) == 4 && sizeof(tODBitmapPixelFormat) == 4 &&
+   sizeof(tODBitmapEventType) == 4 && sizeof(tODSendResult) == 4 &&
+   sizeof(tODReserveResult) == 4 && sizeof(tODEditTextFormat) == 4 &&
+   sizeof(tODEditMenuResult) == 4 && sizeof(tODInputEventType) == 4 ? 1 : -1];
 #endif
 
 
@@ -504,6 +563,8 @@ typedef struct
 #define EDIT_FLAG_PERMALITERAL  0x0400
 #define EDIT_FLAG_LEAVE_BLANK   0x0800
 #define EDIT_FLAG_SHOW_SIZE     0x1000
+#define EDIT_FLAG_CP437         0x2000
+#define EDIT_FLAG_UNRESTRICTED  0x4000
 
 /* od_edit_str() return values. */
 #define EDIT_RETURN_ERROR       0
@@ -579,6 +640,7 @@ typedef struct
 #define TRIBBSSYS             12                               /* TRIBBS.SYS */
 #define DOOR32SYS             13                               /* DOOR32.SYS */
 #define BBSDEVDRP             14                               /* BBSDEV.DRP */
+#define DOORDROPINI           15                            /* DOORDROP.INI */
 #define NO_DOOR_FILE          100      /* No door information file was found */
 
 /* Error type (od_control.od_error). */
@@ -615,6 +677,8 @@ typedef struct
 #define GETIN_NORMAL          0x0000
 #define GETIN_RAW             0x0001
 #define GETIN_RAWCTRL         0x0002
+#define GETIN_UTF8            0x0004  /* Keep encoded bytes, translate keys. */
+#define GETIN_UNICODE         0x0008  /* Keep characters outside CP437. */
 
 /* od_control.od_box_chars array indicies. */
 #define BOX_UPPERLEFT         0
@@ -645,13 +709,13 @@ typedef struct
 #define COM_NO_FLOW           2
 
 /* Optional component initialization functions. */
-ODAPIDEF void ODCALL ODConfigInit(void);
-ODAPIDEF void ODCALL ODLogEnable(void);
-ODAPIDEF void ODCALL ODMPSEnable(void);
+ODAPIDEF void ODCALLBACK ODConfigInit(void);
+ODAPIDEF void ODCALLBACK ODLogEnable(void);
+ODAPIDEF void ODCALLBACK ODMPSEnable(void);
 
 /* Optional OpenDoors component settings. */
-#ifdef ODPLAT_DOS32
-typedef void ODCALL OD_COMPONENT(void);
+#if defined(ODPLAT_DOS32) || defined(ODPLAT_WIN32)
+typedef void ODCALLBACK OD_COMPONENT(void);
 #else
 # if defined(__TURBOC__) && (defined(__MEDIUM__) || defined(__LARGE__) \
     || defined(__HUGE__))
@@ -667,16 +731,16 @@ typedef void(ODFAR OD_COMPONENT)(void);
 #define INCLUDE_MPS           (OD_COMPONENT *)ODMPSEnable
 #define NO_MPS                NULL
 
-/* Built-in personality defintion functions. */
-ODAPIDEF void ODCALL pdef_opendoors(BYTE btOperation);
-ODAPIDEF void ODCALL pdef_od_onerow(BYTE btOperation);
-ODAPIDEF void ODCALL pdef_pcboard(BYTE btOperation);
-ODAPIDEF void ODCALL pdef_ra(BYTE btOperation);
-ODAPIDEF void ODCALL pdef_wildcat(BYTE btOperation);
+/* Built-in personality definition functions. */
+ODAPIDEF void ODCALLBACK pdef_opendoors(BYTE btOperation);
+ODAPIDEF void ODCALLBACK pdef_od_onerow(BYTE btOperation);
+ODAPIDEF void ODCALLBACK pdef_pcboard(BYTE btOperation);
+ODAPIDEF void ODCALLBACK pdef_ra(BYTE btOperation);
+ODAPIDEF void ODCALLBACK pdef_wildcat(BYTE btOperation);
 
 /* Personality proc type. */
-#ifdef ODPLAT_DOS32
-typedef void ODCALL OD_PERSONALITY_PROC(BYTE);
+#if defined(ODPLAT_DOS32) || defined(ODPLAT_WIN32)
+typedef void ODCALLBACK OD_PERSONALITY_PROC(BYTE);
 #else
 # if defined(__TURBOC__) && (defined(__MEDIUM__) || defined(__LARGE__) \
     || defined(__HUGE__))
@@ -687,11 +751,11 @@ typedef void(ODFAR OD_PERSONALITY_PROC)(BYTE);
 #endif
 
 /* Personality identifiers. */
-#define PER_OPENDOORS         (void *)pdef_opendoors
-#define PER_OD_ONEROW         (void *)pdef_od_onerow
-#define PER_PCBOARD           (void *)pdef_pcboard
-#define PER_RA                (void *)pdef_ra
-#define PER_WILDCAT           (void *)pdef_wildcat
+#define PER_OPENDOORS         (OD_PERSONALITY_PROC *)pdef_opendoors
+#define PER_OD_ONEROW         (OD_PERSONALITY_PROC *)pdef_od_onerow
+#define PER_PCBOARD           (OD_PERSONALITY_PROC *)pdef_pcboard
+#define PER_RA                (OD_PERSONALITY_PROC *)pdef_ra
+#define PER_WILDCAT           (OD_PERSONALITY_PROC *)pdef_wildcat
 
 /* od_control.od_disable flags. */
 #define DIS_INFOFILE          0x0001
@@ -703,6 +767,7 @@ typedef void(ODFAR OD_PERSONALITY_PROC)(BYTE);
 #define DIS_SYSOP_KEYS        0x0040
 #define DIS_DTR_DISABLE       0x0080
 #define DIS_NAME_PROMPT       0x0100
+#define DIS_SIGHUP            0x0200  /* Unix: host manages SIGHUP from startup */
 
 /* Event status settings. */
 #define ES_DELETED            0
@@ -736,16 +801,18 @@ typedef void(ODFAR OD_PERSONALITY_PROC)(BYTE);
 /* ========================================================================= */
 
 /* Force byte alignment, if possible */
-#ifdef __TURBOC__
+#if defined(__TURBOC__) && !defined(ODPLAT_WIN32)
 #if(__TURBOC__ >= 0x295)
 #pragma option -a-
 #endif /* __TURBOC__ >= 0x295 */
 #endif /* __TURBOC__ */
-#if defined(ODPLAT_WIN32) || \
-   (defined(ODPLAT_DOS) && defined(_MSC_VER))
+#if defined(ODPLAT_NIX)
+#pragma pack(push, 8)
+#elif defined(ODPLAT_WIN32) && !defined(__WATCOMC__)
+#pragma pack(push, 1)
+#elif defined(ODPLAT_DOS) && defined(_MSC_VER)
 #pragma pack(1)
-#endif
-#if defined(ODPLAT_DOS32) || \
+#elif defined(ODPLAT_WIN32) || defined(ODPLAT_DOS32) || \
    (defined(ODPLAT_DOS) && defined(__WATCOMC__))
 #pragma pack( __push, 1 )
 #endif
@@ -820,7 +887,7 @@ typedef struct
    char          user_logindate[9];
    INT16         user_timelimit;
    INT32         user_loginsec;
-   INT32         user_credit;
+   DWORD         user_account_credit;
    WORD          user_num;
    INT16         user_readthru;
    INT16         user_numpages;
@@ -838,7 +905,7 @@ typedef struct
    BYTE          user_combinedrecord[200];
    char          user_birthday[9];
    char          user_subdate[9];
-   BYTE          user_screenwidth;
+   WORD          user_screenwidth;
    BYTE          user_language;
    BYTE          user_date_format;
    char          user_forward_to[36];
@@ -886,7 +953,7 @@ typedef struct
    BOOL          od_always_clear;
    BOOL          od_force_local;
    BOOL          od_chat_active;
-   BOOL          od_current_statusline;
+   BYTE          od_current_statusline;
    INT16         od_error;
    BYTE          od_last_input;
    BOOL          od_logfile_disable;
@@ -908,18 +975,18 @@ typedef struct
    char          od_cfg_lines[25][33];
    OD_COMPONENT  *od_config_file;
    const char *  od_config_filename;
-   void          (OD_DOS32_CALLBACK *od_config_function)(char *keyword,
+   void          (ODCALLBACK *od_config_function)(char *keyword,
                      char *options);
    char          od_color_char;
    char          od_color_delimiter;
    char          od_color_names[12][33];
    BOOL          od_clear_on_exit;
-   BOOL          (OD_DOS32_CALLBACK *od_cmd_line_flag_handler)(
+   BOOL          (ODCALLBACK *od_cmd_line_flag_handler)(
                      const char *pszKeyword);
-   void          (OD_DOS32_CALLBACK *od_cmd_line_handler)(char *pszKeyword,
+   void          (ODCALLBACK *od_cmd_line_handler)(char *pszKeyword,
                      char *pszOptions);
-   void          (OD_DOS32_CALLBACK *od_cmd_line_help_func)(void);
-   void          (OD_DOS32_CALLBACK *od_default_personality)(BYTE operation);
+   void          (ODCALLBACK *od_cmd_line_help_func)(void);
+   void          (ODCALLBACK *od_default_personality)(BYTE operation);
    BOOL          od_default_rip_win;
    WORD          od_disable;
    char          od_disable_dtr[40];
@@ -955,17 +1022,17 @@ typedef struct
    char          od_swapping_path[80];
 
    /* Custom function hooks. */
-   void          (OD_DOS32_CALLBACK *od_no_file_func)(void);
-   void          (OD_DOS32_CALLBACK *od_before_exit)(void);
-   void          (OD_DOS32_CALLBACK *od_cbefore_chat)(void);
-   void          (OD_DOS32_CALLBACK *od_cafter_chat)(void);
-   void          (OD_DOS32_CALLBACK *od_cbefore_shell)(void);
-   void          (OD_DOS32_CALLBACK *od_cafter_shell)(void);
-   void          (OD_DOS32_CALLBACK *od_config_callback)(void);
-   void          (OD_DOS32_CALLBACK *od_help_callback)(void);
-   void          (OD_DOS32_CALLBACK *od_ker_exec)(void);
-   void          (OD_DOS32_CALLBACK *od_local_input)(INT16 key);
-   void          (OD_DOS32_CALLBACK *od_time_msg_func)(char *string);
+   void          (ODCALLBACK *od_no_file_func)(void);
+   void          (ODCALLBACK *od_before_exit)(void);
+   void          (ODCALLBACK *od_cbefore_chat)(void);
+   void          (ODCALLBACK *od_cafter_chat)(void);
+   void          (ODCALLBACK *od_cbefore_shell)(void);
+   void          (ODCALLBACK *od_cafter_shell)(void);
+   void          (ODCALLBACK *od_config_callback)(void);
+   void          (ODCALLBACK *od_help_callback)(void);
+   void          (ODCALLBACK *od_ker_exec)(void);
+   void          (ODCALLBACK *od_local_input)(INT16 key);
+   void          (ODCALLBACK *od_time_msg_func)(char *string);
 
    /* OpenDoors function key customizations. */
    WORD          key_chat;
@@ -983,7 +1050,7 @@ typedef struct
    BYTE          od_num_keys;
    INT16         od_hot_key[16];
    INT16         od_last_hot;
-   void          (OD_DOS32_CALLBACK *od_hot_function[16])(void);
+   void          (ODCALLBACK *od_hot_function[16])(void);
 
    /* OpenDoors prompt customizations. */
    char *        od_after_chat;
@@ -1043,16 +1110,14 @@ typedef struct
 } tODControl;
 
 /* Restore original structure alignment, if possible. */
-#if defined(ODPLAT_WIN32) || \
-   (defined(ODPLAT_DOS) && defined(_MSC_VER))
+#if defined(ODPLAT_NIX) || (defined(ODPLAT_WIN32) && !defined(__WATCOMC__))
+#pragma pack(pop)
+#elif defined(ODPLAT_DOS) && defined(_MSC_VER)
 #pragma pack()
-#endif
-#if defined(ODPLAT_DOS32) || \
+#elif defined(ODPLAT_WIN32) || defined(ODPLAT_DOS32) || \
    (defined(ODPLAT_DOS) && defined(__WATCOMC__))
 #pragma pack( __pop )
 #endif
-
-#undef OD_DOS32_CALLBACK
 
 
 /* The od_control external variable. */
@@ -1083,6 +1148,8 @@ od_control;
  *    od_printf()             - Performs formatted output, with color settings
  *    od_disp_str()           - Displays a normal, nul-terminated string.
  *    od_disp()               - Sends chars to modem, with/without local echo
+ *    od_enable_unsolicited_output() - Defers or resumes kernel output.
+ *    od_send()               - Sends remote bytes with a deadline and count.
  *    od_disp_emu()           - Displays a string, translating ANSI/AVT codes
  *    od_repeat()             - Efficiently displays a character repeatedly
  *    od_putch()              - Displays a single character.
@@ -1143,6 +1210,7 @@ od_control;
  *    od_set_statusline()     - Sets the current status line setting
  *    od_autodetect()         - Determines the remote system terminal type
  *    od_kernel()             - Call when not calling other functions
+ *    od_reset_inactivity()   - Restarts the caller inactivity interval
  *    od_exit()               - Ends OpenDoors program
  *    od_carrier()            - Indicates whether remote connection is present
  *    od_set_dtr()            - Raises / lowers the DTR signal to the modem
@@ -1166,6 +1234,9 @@ ODAPIDEF BOOL ODCALL   od_add_personality(const char *pszName, BYTE btOutputTop,
                           OD_PERSONALITY_PROC *pfPerFunc);
 ODAPIDEF void ODCALL   od_autodetect(INT nFlags);
 ODAPIDEF BOOL ODCALL   od_carrier(void);
+#ifdef ODPLAT_NIX
+ODAPIDEF void ODCALL   od_notify_hangup(void);
+#endif
 ODAPIDEF void ODCALL   od_chat(void);
 ODAPIDEF void ODCALL   od_clear_keybuffer(void);
 ODAPIDEF void ODCALL   od_clr_line(void);
@@ -1192,18 +1263,31 @@ ODAPIDEF WORD ODCALL   od_edit_str(char *pszInput, char *pszFormat, INT nRow,
                           INT nColumn, BYTE btNormalColour,
                           BYTE btHighlightColour, char chBlank,
                           WORD nFlags);
+ODAPIDEF BOOL ODCALL   od_enable_unsolicited_output(BOOL bEnable);
 ODAPIDEF void ODCALL   od_exit(INT nErrorLevel, BOOL bTermCall);
 ODAPIDEF void ODCALL   od_free_split_cmd_line(char **papszArguments);
 ODAPIDEF char ODCALL   od_get_answer(const char *pszOptions);
 ODAPIDEF void ODCALL   od_get_cursor(INT *pnRow, INT *pnColumn);
 ODAPIDEF void ODCALL   od_get_time(DWORD *pdwSeconds,
                           WORD *pwMilliseconds);
+#if defined(ODPLAT_WIN32) || defined(ODPLAT_NIX)
+ODAPIDEF BOOL ODCALL   od_set_telnet_binary_fallback(BOOL receive, BOOL transmit);
+ODAPIDEF BOOL ODCALL   od_get_telnet_binary(BOOL *receive, BOOL *transmit,
+                          BOOL *reported);
+#endif
 ODAPIDEF BOOL ODCALL   od_get_user_8bit(void);
 ODAPIDEF const char * ODCALL od_get_user_id(void);
 ODAPIDEF BOOL ODCALL   od_get_input(tODInputEvent *pInputEvent,
                           tODMilliSec TimeToWait, WORD wFlags);
 ODAPIDEF BOOL ODCALL   od_get_input_until(tODInputEvent *pInputEvent,
                           DWORD dwSeconds, WORD wMilliseconds, WORD wFlags);
+ODAPIDEF void ODCALL   od_set_input_utf8(BOOL enabled);
+ODAPIDEF int ODCALL    od_unicode_to_cp437(DWORD codepoint);
+ODAPIDEF DWORD ODCALL  od_cp437_to_unicode(BYTE character);
+ODAPIDEF size_t ODCALL od_utf8_to_cp437(char *dest, size_t dest_size,
+                          const char *src, unsigned char replacement);
+ODAPIDEF size_t ODCALL od_cp437_to_utf8(char *dest, size_t dest_size,
+                          const char *src);
 ODAPIDEF BOOL ODCALL   od_key_pending(void);
 ODAPIDEF char ODCALL   od_get_key(BOOL bWait);
 ODAPIDEF BOOL ODCALL   od_gettext(INT nLeft, INT nTop, INT nRight,
@@ -1240,6 +1324,7 @@ ODAPIDEF tODReserveResult ODCALL od_reserve_wait(tODMilliSec Milliseconds);
 ODAPIDEF tODReserveResult ODCALL od_reserve_wait_until(DWORD dwSeconds,
                           WORD wMilliseconds);
 ODAPIDEF BOOL ODCALL   od_reserve_end(void);
+ODAPIDEF BOOL ODCALL   od_reset_inactivity(void);
 ODAPIDEF BOOL ODCALL   od_restore_screen(void *pBuffer);
 ODAPIDEF BOOL ODCALL   od_save_screen(void *pBuffer);
 ODAPIDEF DWORD ODCALL  od_save_screen_size(void);
@@ -1248,6 +1333,8 @@ ODAPIDEF BOOL ODCALL   od_restore_screen_ex(const void *pBuffer,
                           DWORD dwBufferSize);
 ODAPIDEF BOOL ODCALL   od_scroll(INT nLeft, INT nTop, INT nRight,
                           INT nBottom, INT nDistance, WORD nFlags);
+ODAPIDEF tODSendResult ODCALL od_send(const void *pBuffer, INT nSize,
+                          INT *pnSent, tODMilliSec TimeToWait);
 ODAPIDEF BOOL ODCALL   od_send_file(const char *pszFileName);
 ODAPIDEF BOOL ODCALL   od_send_file_section(char *pszFileName, char *pszSectionName);
 ODAPIDEF void ODCALL   od_set_attrib(INT nColour);

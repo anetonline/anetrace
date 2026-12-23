@@ -13,8 +13,20 @@ int strcmp(const char *left, const char *right);
 #define UT_CUSTOM_MOCK_SetConsoleMode
 #define UT_CUSTOM_MOCK_SetConsoleOutputCP
 
+#ifndef _WIN64
+#define UT_CUSTOM_MOCK_GetVersionExA
+static DWORD ut_platform;
+BOOL WINAPI utm_GetVersionExA(LPOSVERSIONINFOA info)
+{
+   UT_ASSERT_EQ_UINT(sizeof(*info), info->dwOSVersionInfoSize);
+   info->dwPlatformId = ut_platform;
+   return(ut_platform != 0);
+}
+#endif
+
 static HANDLE ut_input = (HANDLE)(UINT_PTR)1;
 static HANDLE ut_output = (HANDLE)(UINT_PTR)2;
+static unsigned ut_code_page_calls;
 static unsigned ut_create_calls;
 static unsigned ut_alloc_calls;
 static unsigned ut_free_calls;
@@ -102,8 +114,8 @@ BOOL WINAPI utm_GetConsoleScreenBufferInfo(HANDLE handle,
 
 UINT WINAPI utm_GetConsoleCP(void) { return(65001); }
 UINT WINAPI utm_GetConsoleOutputCP(void) { return(1252); }
-BOOL WINAPI utm_SetConsoleCP(UINT value) { UT_ASSERT_EQ_UINT(437, value); return(TRUE); }
-BOOL WINAPI utm_SetConsoleOutputCP(UINT value) { UT_ASSERT_EQ_UINT(437, value); return(TRUE); }
+BOOL WINAPI utm_SetConsoleCP(UINT value) { ++ut_code_page_calls; UT_ASSERT_EQ_UINT(437, value); return(FALSE); }
+BOOL WINAPI utm_SetConsoleOutputCP(UINT value) { ++ut_code_page_calls; UT_ASSERT_EQ_UINT(437, value); return(FALSE); }
 BOOL WINAPI utm_SetConsoleMode(HANDLE handle, DWORD mode)
 {
    UT_ASSERT_EQ_PTR(ut_input, handle);
@@ -121,6 +133,10 @@ static void reset_fixture(void)
    pWindowConsole = NULL;
 #endif
    ut_create_calls = ut_alloc_calls = ut_free_calls = ut_shutdown_calls = 0;
+#ifndef _WIN64
+   ut_platform = VER_PLATFORM_WIN32_NT;
+#endif
+   ut_code_page_calls = 0;
    ut_failure_step = 0;
    ut_console_missing = FALSE;
    ut_alloc_failures = 0;
@@ -133,12 +149,31 @@ static void initializes_and_preserves_console_state(void)
    UT_ASSERT(utt_ODConsoleInitialize(100, 30));
    UT_ASSERT(bConsoleActive);
    UT_ASSERT_EQ_UINT(0, wRepeatCount);
-   UT_ASSERT_EQ_UINT(65001, nSavedInputCodePage);
-   UT_ASSERT_EQ_UINT(1252, nSavedOutputCodePage);
+   UT_ASSERT(!bLegacyConsole);
+   UT_ASSERT_EQ_UINT(0, ut_code_page_calls);
    UT_ASSERT_EQ_UINT(80, SavedBufferSize.X);
    UT_ASSERT_EQ_UINT(0, ut_alloc_calls);
    UT_ASSERT(!bConsoleOwned);
 }
+
+#ifndef _WIN64
+static void legacy_code_page_requests_are_best_effort(void)
+{
+   reset_fixture();
+   ut_platform = VER_PLATFORM_WIN32_WINDOWS;
+   UT_ASSERT(utt_ODConsoleInitialize(100, 30));
+   UT_ASSERT(bLegacyConsole);
+   UT_ASSERT_EQ_UINT(2, ut_code_page_calls);
+   UT_ASSERT_EQ_UINT(65001, nSavedInputCodePage);
+   UT_ASSERT_EQ_UINT(1252, nSavedOutputCodePage);
+
+   reset_fixture();
+   ut_platform = 0;
+   UT_ASSERT(utt_ODConsoleInitialize(100, 30));
+   UT_ASSERT(!bLegacyConsole);
+   UT_ASSERT_EQ_UINT(0, ut_code_page_calls);
+}
+#endif
 
 static void allocates_a_console_when_none_is_attached(void)
 {
@@ -279,6 +314,9 @@ static void selects_gdi_before_opening_any_native_console_handles(void)
 static const UTTestCase ut_cases[] = {
 #ifdef OD_WINDOWS_LOCAL_DISPLAY
    {"GDI local window", selects_gdi_before_opening_any_native_console_handles},
+#endif
+#ifndef _WIN64
+   {"Win9x page failures", legacy_code_page_requests_are_best_effort},
 #endif
    {"success", initializes_and_preserves_console_state},
    {"allocate console", allocates_a_console_when_none_is_attached},

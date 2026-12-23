@@ -1,6 +1,6 @@
 # `ODScrnDisplayChar()`
 
-Writes one character to the DOS local screen at the current cursor position.
+Writes one character to the local console screen at the current cursor position.
 
 ## Synopsis
 

@@ -366,6 +366,7 @@ ODAPIDEF BOOL ODCALL od_list_files(char *pszFileSpec)
                   od_printf("%-56.56s\r\n", pszCurrent);
                }
                ++btLineCount;
+               ODCoreFlushOutput(OD_NO_TIMEOUT);
             }
 
             ODDirClose(hDir);
@@ -394,6 +395,7 @@ ODAPIDEF BOOL ODCALL od_list_files(char *pszFileSpec)
       }
 
       /* Check for end of screen & page pausing. */
+      ODCoreFlushOutput(OD_NO_TIMEOUT);
       if(btLineCount >= od_control.user_screen_length && bPausing)
       {
          /* Provide page pausing at end of each screen. */

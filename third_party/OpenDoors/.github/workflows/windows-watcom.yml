@@ -1,0 +1,62 @@
+name: Open Watcom Win32 SDK
+
+on:
+  workflow_call:
+    inputs:
+      asset_version:
+        description: Release version for the SDK artifact
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  windows-console:
+    name: Windows 95 and NT 4.0 console (Open Watcom, Wine)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore Open Watcom cache
+        id: watcom-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/watcom
+          key: open-watcom-${{ runner.os }}-${{ runner.arch }}-2.0-2026-08-01
+
+      - name: Set up Open Watcom
+        if: steps.watcom-cache.outputs.cache-hit != 'true'
+        uses: open-watcom/setup-watcom@v1
+        with:
+          version: '2.0'
+          tag: 2026-08-01-Build
+          environment: false
+
+      - name: Prepare 32-bit Wine and virtual display
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends wine wine32:i386 xvfb xauth
+
+      - name: Build and test the extracted SDK under both Wine profiles
+        env:
+          ASSET_VERSION: ${{ inputs.asset_version }}
+        run: |
+          export WATCOM="$HOME/watcom"
+          export PATH="$WATCOM/binl:$PATH"
+          args=()
+          if [[ -n "$ASSET_VERSION" ]]; then
+            args+=(--asset-version "$ASSET_VERSION")
+          fi
+          xvfb-run -a python3 tools/test_windows_console.py \
+            --toolchain 'Open Watcom 2.0 (2026-08-01)' "${args[@]}"
+
+      - uses: actions/upload-artifact@v7
+        if: inputs.asset_version != ''
+        with:
+          name: release-windows-openwatcom-x86
+          path: build/win32-console/OpenDoors-${{ inputs.asset_version }}-windows-openwatcom-x86.zip
+          if-no-files-found: error

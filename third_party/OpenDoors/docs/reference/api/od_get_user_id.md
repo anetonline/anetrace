@@ -13,8 +13,8 @@ const char *od_get_user_id(void);
 
 Returns a pointer to a null-terminated identifier owned by OpenDoors. The
 caller must not modify or free it. The value remains valid until the next call
-to `od_get_user_id()`, or until [`od_exit()`](od_exit.md) for a `BBSDEV.DRP`
-session. An empty string means no usable identity is available or the public
+to `od_get_user_id()`, or until [`od_exit()`](od_exit.md) for a `BBSDEV.DRP` or
+`DOORDROP.INI` session. An empty string means no usable identity is available or the public
 API lifecycle does not permit the call.
 
 ## Description
@@ -22,6 +22,10 @@ API lifecycle does not permit the call.
 For [`BBSDEVDRP`](../constants/session.md#bbsdevdrp), the result is the exact
 opaque user key supplied by the BBS. It is not the caller alias and OpenDoors
 does not interpret or normalize it.
+
+For [`DOORDROPINI`](../constants/session.md#doordropini), the result is
+`USER_KEY`, preserving case and punctuation. A local session without a key
+returns an empty string.
 
 For a legacy format which supplies a user number, the result is:
 

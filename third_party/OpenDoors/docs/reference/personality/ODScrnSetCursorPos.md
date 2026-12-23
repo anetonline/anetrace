@@ -1,6 +1,6 @@
 # `ODScrnSetCursorPos()`
 
-Sets the DOS local-screen cursor position.
+Sets the local console cursor position.
 
 ## Synopsis
 

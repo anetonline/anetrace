@@ -9,8 +9,9 @@ static tPortInfo ut_port;
 static BYTE ut_tx_queue[4];
 static unsigned ut_buffer_calls;
 static tODResult ut_buffer_result;
-tODResult utm_ODComSendBuffer(tPortHandle handle, BYTE *buffer, int size)
+tODResult utm_ODComSendBuffer(tPortHandle handle, BYTE *buffer, int size, tODMilliSec maxWait)
 {
+   UT_ASSERT_EQ_UINT(OD_NO_TIMEOUT, maxWait);
    UT_ASSERT_EQ_PTR(&ut_port, ODHANDLE2PTR(handle, tPortInfo));
    UT_ASSERT_NOT_NULL(buffer);
    UT_ASSERT_EQ_INT(1, size);

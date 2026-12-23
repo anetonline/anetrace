@@ -19,6 +19,8 @@ static void rejects_a_terminal_session(void)
 }
 
 #if defined(ODPLAT_DOS) || defined(ODPLAT_DOS32) || defined(ODPLAT_WIN32)
+#include <stdarg.h>
+#include <string.h>
 #define UT_CUSTOM_MOCK_ODRADisplayDate
 #define UT_CUSTOM_MOCK_ODRADisplayFlags
 #define UT_CUSTOM_MOCK_ODRADisplayPageInfo
@@ -33,6 +35,9 @@ static void rejects_a_terminal_session(void)
 #define UT_CUSTOM_MOCK_strlen
 
 static unsigned ut_string_calls;
+static BYTE ut_column, ut_row;
+static BOOL ut_check_credit;
+static unsigned ut_credit_calls;
 static unsigned ut_printf_calls;
 static unsigned ut_puttext_calls;
 static unsigned ut_attribute_calls;
@@ -65,7 +70,20 @@ void ODCALL utm_ODScrnDisplayString(const char *text)
 
 INT ODVCALL utm_ODScrnPrintf(char *format, ...)
 {
+   va_list args;
    UT_ASSERT(format != NULL);
+   if(ut_check_credit && ut_row == 25 && ut_column == 18)
+   {
+      const char *expected = od_control.user_net_credit == 42 ? "%lu.00" : "%lu";
+      ++ut_credit_calls;
+      UT_ASSERT(strcmp(format, expected) == 0);
+      if(strcmp(format, expected) == 0)
+      {
+         va_start(args, format);
+         UT_ASSERT(va_arg(args, unsigned long) == od_control.user_net_credit);
+         va_end(args);
+      }
+   }
    ++ut_printf_calls;
    return 0;
 }
@@ -92,6 +110,8 @@ void ODCALL utm_ODScrnSetCursorPos(BYTE column, BYTE row)
 {
    UT_ASSERT(column >= 1 && column <= 80);
    UT_ASSERT(row == 24 || row == 25);
+   ut_column = column;
+   ut_row = row;
    ++ut_cursor_calls;
 }
 
@@ -235,6 +255,14 @@ static void display_five_covers_message_credit_and_handle_sources(void)
    show_display_five(CHAINTXT, FALSE);
    show_display_five(RA1EXITINFO, TRUE);
    show_display_five(RA2EXITINFO, TRUE);
+   ut_check_credit = TRUE;
+   ut_credit_calls = 0;
+   od_control.user_net_credit = 42;
+   utt_pdef_ra(PEROP_DISPLAY5);
+   od_control.user_net_credit = 4294967295UL;
+   utt_pdef_ra(PEROP_DISPLAY5);
+   UT_ASSERT_EQ_UINT(2, ut_credit_calls);
+   ut_check_credit = FALSE;
    show_display_five(DOORSYS_WILDCAT, FALSE);
 }
 

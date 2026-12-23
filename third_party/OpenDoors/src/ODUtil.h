@@ -48,6 +48,7 @@
 /* General string manipulation functions. */
 void ODStringCopy(char *pszDest, CONST char *pszSource, INT nSizeofDest);
 size_t ODStringNormalizeLine(char *pszLine, BOOL *pbLineComplete);
+BOOL ODParseOpenHandle(const char *pszValue, DWORD_PTR *pdwValue);
 char *ODStringCToPascal(char *psPascalString, BYTE btMaxPascalLength,
    char *pszCString);
 char *ODStringPascalToC(char *pszCString, char *psPascalString,

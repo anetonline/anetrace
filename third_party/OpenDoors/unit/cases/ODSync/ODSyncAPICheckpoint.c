@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #define UT_CUSTOM_MOCK_ODKrnlDispatchPending
 #define UT_CUSTOM_MOCK_ODSyncAPIReacquire
 #define UT_CUSTOM_MOCK_ODSyncAPIRelease
@@ -10,6 +11,7 @@ static unsigned ut_kernel_calls;
 static BOOL ut_allow_callbacks;
 static unsigned ut_reacquire_level;
 static BOOL ut_shutdown_on_dispatch;
+static BOOL ut_shutdown_in_kernel;
 
 unsigned utm_ODSyncAPIRelease(void)
 {
@@ -25,7 +27,11 @@ void utm_ODKrnlDispatchPending(BOOL allow_callbacks)
       eODLifecycleState = kODLifecycleExitPending;
 }
 
-void ODCALL utm_od_kernel(void) { ++ut_kernel_calls; }
+void ODCALL utm_od_kernel(void)
+{
+   ++ut_kernel_calls;
+   if(ut_shutdown_in_kernel) eODLifecycleState = kODLifecycleExitPending;
+}
 
 void utm_ODSyncAPIReacquire(unsigned level)
 {
@@ -43,6 +49,10 @@ static void reset_checkpoint(void)
    ut_reacquire_level = 0;
    eODLifecycleState = kODLifecycleActive;
    ut_shutdown_on_dispatch = FALSE;
+   ut_shutdown_in_kernel = FALSE;
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   ut_output_flushes = 0;
+#endif
 }
 
 static void returns_state_without_releasing_outside_an_api_call(void)
@@ -64,6 +74,13 @@ static void releases_dispatches_and_reacquires_the_api_level(void)
    UT_ASSERT_EQ_UINT(1, ut_reacquire_calls);
    UT_ASSERT_EQ_UINT(3, ut_reacquire_level);
    UT_ASSERT_EQ_UINT(1, ut_kernel_calls);
+   UT_FLUSHES(1);
+
+   reset_checkpoint();
+   nAPILevel = 1;
+   ut_shutdown_in_kernel = TRUE;
+   UT_ASSERT(!utt_ODSyncAPICheckpoint());
+   UT_FLUSHES(0);
 
    reset_checkpoint();
    nAPILevel = 1;

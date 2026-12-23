@@ -54,6 +54,40 @@ int main(void)
    FILE *marker;
 #endif
 
+   {
+      char encoded[4], decoded[8];
+      const char *sample = "A\xc3\xa9\xf0\x9f\x98\x80!";
+      OD_TEST_CHECK(sizeof(od_control.od_current_statusline) == 1);
+      OD_TEST_CHECK(sizeof(od_control.user_screenwidth) == 2);
+      OD_TEST_CHECK(offsetof(tODControl, user_credit) == offsetof(tODControl, user_net_credit));
+      OD_TEST_CHECK(offsetof(tODControl, caller_credit) == offsetof(tODControl, user_net_credit));
+      OD_TEST_CHECK(offsetof(tODControl, user_account_credit) != offsetof(tODControl, user_net_credit));
+      OD_TEST_CHECK(sizeof(((tODInputEvent *)0)->dwCodePoint) == 4);
+      for(index = 0; index < 256; ++index)
+      {
+         char single[2];
+         single[0] = (char)index;
+         single[1] = 0;
+         OD_TEST_CHECK(od_unicode_to_cp437(od_cp437_to_unicode((BYTE)index))
+            == (int)index);
+         OD_TEST_CHECK(od_cp437_to_utf8(encoded, sizeof(encoded), single)
+            == od_cp437_to_utf8(NULL, 0, single));
+         OD_TEST_CHECK(od_utf8_to_cp437(decoded, sizeof(decoded), encoded, 0)
+            == (size_t)(index != 0));
+         OD_TEST_CHECK(strcmp(single, decoded) == 0);
+      }
+      OD_TEST_CHECK(od_utf8_to_cp437(NULL, 0, sample, '?') == 4);
+      OD_TEST_CHECK(od_utf8_to_cp437(decoded, sizeof(decoded), sample, '?') == 4);
+      OD_TEST_CHECK(strcmp(decoded, "A\x82?!") == 0);
+      OD_TEST_CHECK(od_utf8_to_cp437(decoded, sizeof(decoded), sample, 0) == 3);
+      OD_TEST_CHECK(strcmp(decoded, "A\x82!") == 0);
+      OD_TEST_CHECK(od_utf8_to_cp437(decoded, sizeof(decoded),
+         "\xe2\x80!\xf0\x90", '*') == 3);
+      OD_TEST_CHECK(strcmp(decoded, "*!*") == 0);
+      OD_TEST_CHECK(od_cp437_to_utf8(encoded, 3, "A\x82!") == 4);
+      OD_TEST_CHECK(strcmp(encoded, "A") == 0);
+   }
+
    OD_TEST_CHECK(sizeof(BYTE) == 1);
    OD_TEST_CHECK(sizeof(INT8) == 1);
    OD_TEST_CHECK(sizeof(WORD) == 2);
@@ -73,11 +107,28 @@ int main(void)
    OD_TEST_CHECK(OD_BITMAP_MOUSE_LEFT == 1 && OD_BITMAP_MOUSE_MIDDLE == 2 &&
       OD_BITMAP_MOUSE_RIGHT == 4 && OD_BITMAP_MOUSE_X1 == 8 &&
       OD_BITMAP_MOUSE_X2 == 16);
+   OD_TEST_CHECK(OD_SEND_ERROR == -1 && OD_SEND_TIMEOUT == 0 && OD_SEND_OK == 1);
    OD_TEST_CHECK(OD_RESERVE_ERROR == -1);
    OD_TEST_CHECK(OD_RESERVE_PENDING == 0);
    OD_TEST_CHECK(OD_RESERVE_ACQUIRED == 1);
-   OD_TEST_CHECK(OD_VERSION == 0x630);
+   /* Compare the current 6.4 development layout with the SDK probes. */
+   OD_TEST_CHECK((OD_VERSION & 0xff0) == 0x640);
+#ifdef ODPLAT_WIN32
+   OD_TEST_CHECK(sizeof(tODControl) == (sizeof(void *) == 8 ? 6192 : 5796));
+   OD_TEST_CHECK(offsetof(tODControl, user_name) == (sizeof(void *) == 8 ? 295 : 291));
+   OD_TEST_CHECK(offsetof(tODControl, user_timelimit) == (sizeof(void *) == 8 ? 509 : 505));
+   OD_TEST_CHECK(offsetof(tODControl, od_error) == (sizeof(void *) == 8 ? 1989 : 1985));
+   OD_TEST_CHECK(offsetof(tODControl, od_hot_function) == (sizeof(void *) == 8 ? 5658 : 5518));
+#endif
+#if defined(ODPLAT_NIX) && defined(__LP64__)
+   OD_TEST_CHECK(sizeof(tODControl) == 6144);
+   OD_TEST_CHECK(offsetof(tODControl, user_name) == 292);
+   OD_TEST_CHECK(offsetof(tODControl, user_timelimit) == 512);
+   OD_TEST_CHECK(offsetof(tODControl, od_error) == 1990);
+   OD_TEST_CHECK(offsetof(tODControl, od_hot_function) == 5616);
+#endif
    OD_TEST_CHECK(DORINFO1 == 0 && DOOR32SYS == 13 && BBSDEVDRP == 14 &&
+      DOORDROPINI == 15 &&
       NO_DOOR_FILE == 100);
    OD_TEST_CHECK(ERR_NONE == 0 && ERR_UNSUPPORTED == 11);
    OD_TEST_CHECK(D_BLACK == 0 && L_WHITE == 15);

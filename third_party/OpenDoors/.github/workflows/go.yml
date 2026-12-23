@@ -1,0 +1,104 @@
+name: Go bindings
+
+on:
+  push:
+    paths: &go_inputs
+      - '.gitattributes'
+      - 'go/**'
+      - 'go.mod'
+      - 'sources.go'
+      - 'include/**'
+      - 'src/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - 'VERSION'
+      - 'examples/**'
+      - 'rust/tools/test_examples.py'
+      - 'rust/contract.tsv'
+      - 'tests/acceptance/public-contract.json'
+      - 'docs/guides/go.md'
+      - 'docs/development/go-implementation-plan.md'
+      - '.github/workflows/go.yml'
+  pull_request:
+    paths: *go_inputs
+  workflow_dispatch:
+    inputs:
+      freebsd:
+        description: Run the full offline rehearsal on a trusted FreeBSD builder
+        type: boolean
+        default: false
+      mingw32:
+        description: Run on a trusted Windows builder with the 32-bit MinGW SDK
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONUTF8: '1'
+  GOTOOLCHAIN: local
+  GOPROXY: 'off'
+
+jobs:
+  unix:
+    name: ${{ matrix.os }} bundled and shared
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        if: runner.os == 'macOS'
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - run: python3 go/tools/verify.py
+
+  windows:
+    name: Windows MinGW x64 bundled and shared
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      GOARCH: amd64
+      CC: gcc
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the installed compiler and run both builds
+        shell: pwsh
+        run: |
+          if ((gcc -dumpmachine) -notmatch '^x86_64-w64-mingw32') { throw 'Need MinGW x64' }
+          if (!(Get-Command pkg-config -ErrorAction SilentlyContinue)) { $env:PKG_CONFIG = 'pkgconf' }
+          python go/tools/verify.py
+
+  windows32:
+    if: github.event_name == 'workflow_dispatch' && inputs.mingw32
+    runs-on: [self-hosted, windows, mingw32]
+    timeout-minutes: 40
+    env:
+      GOARCH: '386'
+      CC: i686-w64-mingw32-gcc
+      RC: i686-w64-mingw32-windres
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python go/tools/verify.py
+
+  freebsd:
+    if: github.event_name == 'workflow_dispatch' && inputs.freebsd
+    runs-on: [self-hosted, freebsd]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 go/tools/verify.py --rust --cross-windows

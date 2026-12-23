@@ -39,8 +39,8 @@ format normally retain their initialization value.
 
 The header requests byte alignment for supported Turbo C versions, Microsoft C
 for DOS, all Windows targets, and the Open Watcom DOS16 and DOS32 targets.
-Other compilers use the layout produced by their normal ABI because
-[`OpenDoor.h`](../api/index.md) does not apply a universal packed attribute.
+On Unix, [`OpenDoor.h`](../api/index.md) restores natural member alignment
+up to eight bytes while declaring the record, then restores the caller’s packing.
 Do not calculate offsets from this documentation or copy offsets from a
 different compiler, platform, or architecture; bind the current header or use
 a deliberately maintained foreign-function definition for the exact build.
@@ -60,8 +60,7 @@ The same address can be obtained with
 bindings and environments in which importing a data symbol is inconvenient;
 it does not return a separate copy.
 
-OpenDoors does not internally serialize this object or impose affinity to the
-thread which calls [`od_init()`](../api/od_init.md). A multithreaded application
+OpenDoors does not internally serialize this object. A multithreaded application
 must protect every access to this object, every OpenDoors API call, and every
 other public global or returned pointer with the same application lock. The
 internal Windows UI consumes a cache refreshed by the serialized application

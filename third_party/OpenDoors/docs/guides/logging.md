@@ -23,6 +23,7 @@ OpenDoors is shown below:
 ----------  Sat 08 Aug 26, Sample Door
 > 14:42:23  Example User entering door
 > 14:50:55  User paging system operator
+> 14:50:55  Reason for chat: Question about the menu
 > 14:51:02  Entering sysop chat mode
 > 15:05:41  Terminating sysop chat mode
 > 15:18:32  User's time limit expired, exiting door
@@ -34,29 +35,24 @@ To enable the OpenDoors log file system, simply include the following line befor
 od_control.od_logfile = INCLUDE_LOGFILE;
 ```
 
-When OpenDoors is initialized, the log component calls
-[`od_log_open()`](../reference/api/od_log_open.md), unless logging has been
-disabled with
-[`od_control.od_logfile_disable`](../reference/control/customization.md#od_logfile_disable).
+The component calls [`od_log_open()`](../reference/api/od_log_open.md)
+during initialization. If
+[`od_control.od_logfile_disable`](../reference/control/customization.md#od_logfile_disable)
+is set, the call succeeds without opening a file.
 The file name is taken from
 [`od_control.od_logfile_name`](../reference/control/customization.md#od_logfile_name),
 which may be set by the configuration file. If no name has been supplied,
 OpenDoors uses `DOOR.LOG`. Opening the log appends a separator and an entry
 indicating that the caller has entered the door.
 
-The [`od_control.od_prog_name`](../reference/control/customization.md#od_prog_name) variable sets the program name that is written to the log file immediately after the current date information. If this variable is not set, OpenDoors will write its own name and version information in this place.
+The separator uses [`od_control.od_prog_name`](../reference/control/customization.md#od_prog_name),
+which defaults to `OpenDoors`.
 
-When the OpenDoors log-file system is enabled, it automatically records:
-
-- the caller entering the door;
-- the caller paging the system operator, including the stated reason;
-- the beginning and end of sysop chat;
-- entry to and return from an operating-system shell;
-- carrier loss, inactivity timeout, or expiration of the caller's time;
-- the sysop returning the caller to the BBS, hanging up, or locking out the
-  caller; and
-- termination through [`od_exit()`](../reference/api/od_exit.md), including
-  the error level where applicable.
+The built-in log records caller entry, paging and the reason for chat,
+the start and end of chat, shell entry and return, and session termination.
+The final entry can identify carrier loss, inactivity, an expired time limit,
+a sysop hangup or return to the BBS, or the error level passed to
+[`od_exit()`](../reference/api/od_exit.md).
 
 Applications may add entries with
 [`od_log_write()`](../reference/api/od_log_write.md). The strings used for

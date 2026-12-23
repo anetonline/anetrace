@@ -36,8 +36,8 @@ assuming that every allocation-like callback maps to `ERR_MEMORY`.
 
 ### `ERR_NOGRAPHICS`
 
-The operation requires a supported ANSI, AVATAR, or RIP terminal mode and the
-current caller does not have one enabled. This commonly applies to cursor,
+The operation requires ANSI or AVATAR, and neither is enabled. RIP alone
+does not satisfy this check. This commonly applies to cursor,
 window, and block-screen operations whose result cannot be represented on a
 plain-text terminal.
 
@@ -97,7 +97,7 @@ file. Applications must not currently expect `ERR_FILEREAD` from those APIs.
 
 The requested operation only makes sense for a remote caller, but the current
 session is local. The current public functions which assign this value are
-[`od_carrier()`](../api/od_carrier.md) and
+[`od_carrier()`](../api/od_carrier.md), [`od_send()`](../api/od_send.md), and
 [`od_set_dtr()`](../api/od_set_dtr.md). Test the session mode before using those
 operations.
 
@@ -106,10 +106,8 @@ operations.
 The operation failed but OpenDoors has no more specific public diagnosis. This
 value should be reported together with the function, arguments, platform,
 transport, and any operating-system diagnostic captured at the failure point.
-It is not interchangeable with `ERR_NONE`. In a multithreaded build,
-[`od_chat()`](../api/od_chat.md) assigns this error when the chat thread cannot
-be started. Activity-log shutdown also assigns it when the final entry cannot
-be written or flushed, or when the log stream cannot be closed. An oversized
+It is not interchangeable with `ERR_NONE`. Activity-log shutdown assigns it
+when writing or flushing the final entry fails or the log cannot be closed. An oversized
 configurable final-entry template uses the more specific
 [`ERR_LIMIT`](#err_limit). [`od_exit()`](../api/od_exit.md) assigns
 `ERR_GENERALFAILURE` when output to a supported text door-information file or
@@ -134,9 +132,11 @@ missing personality as `ERR_LIMIT`, not `ERR_NOMATCH`.
 
 ### `ERR_UNSUPPORTED`
 
-The current target or build does not provide the operation. Current public
-uses are the personality functions and [`od_set_statusline()`](../api/od_set_statusline.md)
-when the DOS/DOS32 text-mode personality system is unavailable. Unlike
+The current target, build, or transport does not provide the operation.
+[`od_send()`](../api/od_send.md) reports this error for the legacy Door32
+DLL, which cannot report partial writes. Other uses include the personality
+functions and [`od_set_statusline()`](../api/od_set_statusline.md)
+when the local display does not support personalities. Unlike
 `ERR_PARAMETER`, changing an argument within the same unsupported build is not
 expected to help.
 

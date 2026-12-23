@@ -15,7 +15,7 @@ N/A
 ## Description
 
 [`od_set_cursor()`](od_set_cursor.md) moves the cursor to one-based row `nRow` and column
-`nColumn` within the active OpenDoors window. ANSI, AVATAR, or RIP operation
+`nColumn` within the active OpenDoors window. ANSI or AVATAR operation
 is required.
 
 Both coordinates must be at least 1 and must not exceed the current window
@@ -26,12 +26,11 @@ locally.
 
 In AVATAR mode the coordinates are carried in single-byte fields and neither
 may exceed 255, even when the active window is taller. ANSI output writes the
-coordinates in decimal and can address rows above 255 when the active window
-contains them. The public
-[`od_control.user_screenwidth`](../control/caller.md#user_screenwidth) field
-is a [`BYTE`](../types.md#byte), while
+coordinates in decimal and can address rows and columns above 255
+within the active window. Both
+[`od_control.user_screenwidth`](../control/caller.md#user_screenwidth) and
 [`od_control.user_screen_length`](../control/caller.md#user_screen_length)
-is a [`WORD`](../types.md#word).
+use [`WORD`](../types.md#word).
 
 If neither ANSI nor AVATAR operation is available,
 [`ERR_NOGRAPHICS`](../constants/errors.md#err_nographics) is placed in

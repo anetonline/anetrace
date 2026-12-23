@@ -2,68 +2,82 @@
 
 The configuration component can describe line-oriented drop-file formats which are not built into OpenDoors.
 
-## Detailed reference
+## Reading a custom file
 
-As is mentioned in the previous section, the OpenDoors configuration file system provides two settings which allow the sysop to define a custom door information file format. This permits OpenDoors doors to operate directly on any BBS system that produces a door information file format not directly supported by OpenDoors. A custom door information file format is defined using the "CustomFileName" option, followed by one or more lines beginning with the "CustomFileLine" option.
+Enable the [configuration component](configuration.md) and set `BBSDir`
+before `CustomFileName`. Supply the filename alone. OpenDoors searches for it
+as it reads that setting. The first file it opens supplies the custom data.
+If none opens, normal drop-file selection can still run.
 
-The "CustomFileName" option specifies the filename used to distinguish this file format from other file formats. This filename should not include a path. To specify the path where the door information file is located, the sysop should use the BBSDir configuration file setting. If the filename of the custom format is the same as that of one of the built-in formats, the custom format will override the built-in format.
+A custom file takes precedence over the usual filename search. Forced local
+mode skips the custom search. During initialization [`DIS_INFOFILE`](../reference/constants/session.md#dis_infofile) disables
+normal drop-file handling and an explicit `BBSDEV_DRP` takes priority over
+local mode and custom data. OpenDoors does not write custom files back on exit.
 
-The actual format of the custom file is specified using a number of lines that begin with the keyword "CustomFileLine". Each of these lines will correspond to a single physical line in the door information file, with the option following the "CustomFileLine" keyword specifying the information that can be found on that line. LF and CRLF line endings are removed before the contents are interpreted. An empty line is still consumed by its corresponding `CustomFileLine`; it supplies an empty string rather than being skipped. This can be one of the following keywords:
+Each `CustomFileLine` after a successful open consumes one physical line,
+including an empty one. OpenDoors removes LF or CRLF and discards the
+remainder of a line that exceeds the input buffer. Use `Ignore` to skip a
+line. An unrecognized field name also consumes the line.
 
-Ignore - Causes the next line in the door information file to be ignored. Use on lines for which none of the options below apply.
+## Field names
 
-COMPORT - COM? port the modem is connected to (0 indicates local mode)
+The default names are case-insensitive. For Boolean fields OpenDoors skips
+leading spaces and tabs and tests the first character. `1`, `T`, `Y` and `G`
+mean true, including lowercase letters. Other values mean false.
 
-FOSSILPORT - Fossil port number the modem is connected to
+| Field | Interpretation |
+| --- | --- |
+| `ComPort` | One-based COM number. OpenDoors subtracts one, so 0 selects the local port sentinel. |
+| `FossilPort` | Zero-based port number. |
+| `ModemBPS` | Decimal rate. No digits gives zero. |
+| `LocalMode` | A true value sets the rate to 1 on Unix and 0 elsewhere. A later `ModemBPS` can replace it. |
+| `UserName`, `UserFirstName` | Set the caller name. |
+| `UserLastName` | Append a space and surname to the caller name. |
+| `Alias` | Caller handle. |
+| `HoursLeft` | Whole hours. |
+| `MinutesLeft` | Minutes or `hh:mm`. |
+| `SecondsLeft` | Seconds, `mm:ss` or `hh:mm:ss`. Each line contributes only whole minutes. |
+| `ANSI`, `AVATAR`, `RIP` | Boolean terminal capabilities, set independently. |
+| `PagePausing` | Boolean end-of-page pause setting. |
+| `ScreenLength` | Number of lines on the caller's screen. |
+| `ScreenClearing` | Boolean value controlling bit `0x02` of [`user_attribute`](../reference/control/caller.md#user_attribute). |
+| `Security` | Caller access level. |
+| `City` | Caller location. |
+| `Node` | Node number, subject to the [startup precedence](configuration.md#files-and-startup). |
+| `SysopName`, `SysopFirstName` | Set the sysop name. |
+| `SysopLastName` | Append a space and surname to the sysop name. |
+| `SystemName` | BBS name. |
+| `Ignore` | Discard this line. |
 
-MODEMBPS - BPS rate at which to communicate with modem (0 or non-numerical value indicates local mode)
+Time fields add together. If the total is zero, initialization supplies
+60 minutes. The usual door time cap still applies.
 
-LOCALMODE - 1, T or Y if door is operating in local mode
+## Example
 
-USERNAME - Full name of the user
+Suppose `DROPINFO.TXT` contains these eight lines.
 
-USERFIRSTNAME - First name(s) of the user
+```text
+Brian Pirie
+0
+COM1:
+9600
+22:30:15 05-08-95
+35
+1
+Ottawa, Canada
+```
 
-USERLASTNAME - Last name of the user
+The corresponding configuration skips the creation timestamp on line five
+and reads the remaining time as 35 minutes.
 
-ALIAS - The user's pseudonym / handle
-
-HOURSLEFT - Hours user has left online
-
-MINUTESLEFT - Minutes user has left online, or time left online in format hh:mm
-
-SECONDSLEFT - Seconds user has left online, or time left online in format hh:mm:ss or format mm:ss (If more than one of the above time options are used, the user time left is taken to be the total of all of these values.)
-
-ANSI - 1, T, Y or G for ANSI graphics mode
-
-AVATAR - 1, T or Y for AVATAR graphics mode
-
-PAGEPAUSING - 1, T or Y if user wishes a pause at end of screen
-
-SCREENLENGTH - Number of lines on user's screen
-
-SCREENCLEARING - 1, T or Y if screen clearing mode is on
-
-SECURITY - The user's security level / access level
-
-CITY - City the user is calling from
-
-NODE - Node number user is connected to
-
-SYSOPNAME - Full name of the sysop
-
-SYSOPFIRSTNAME - The sysop's first name(s)
-
-SYSOPLASTNAME - The sysop's last name
-
-SYSTEMNAME - Name of the BBS
-
-As an example of how to define custom door information file formats, consider the following imaginary file format, which we will name DROPINFO.TXT:
-
-Brian Pirie         <-- User name 0                   <-- Local mode COM1:               <-- Serial port to use 9600                <-- BPS rate 22:30:15 05-08-95   <-- File creation time 35                  <-- Time remaining (in minutes) 1                   <-- ANSI mode Ottawa, Canada      <-- Location
-
-This format would be defined in an OpenDoors configuration file as follows:
-
-CustomFileName DROPINFO.TXT CustomFileLine USERNAME CustomFileLine LOCALMODE CustomFileLine COMPORT CustomFileLine MODEMBPS CustomFileLine IGNORE CustomFileLine MINUTESLEFT CustomFileLine ANSI CustomFileLine CITY
-
-Notice that the first "CustomFileLine" keyword in the configuration file corresponds to the first line in our DROPINFO.TXT file, the second "CustomFileLine" to the second line, and so on. Also notice that the keyword "IGNORE" is used for the line that contains the file creation time, since there is no CustomFileLine keyword that allows you to read this information.
+```text
+CustomFileName DROPINFO.TXT
+CustomFileLine UserName
+CustomFileLine LocalMode
+CustomFileLine ComPort
+CustomFileLine ModemBPS
+CustomFileLine Ignore
+CustomFileLine MinutesLeft
+CustomFileLine ANSI
+CustomFileLine City
+```

@@ -3131,6 +3131,14 @@ void ODSessionScreenInitialize(INT nMinimumWidth, INT nMinimumHeight)
    if(od_control.baud == 0)
       return;
 
+#ifdef ODPLAT_DOS
+   /* Check before converting the reported dimensions to a signed INT. */
+   if(od_control.user_screenwidth > INT_MAX || od_control.user_screen_length > INT_MAX)
+   {
+      nSessionScreenError = ERR_LIMIT;
+      return;
+   }
+#endif
    nWidth = od_control.user_screenwidth;
    nHeight = od_control.user_screen_length;
    if(nWidth < nMinimumWidth)

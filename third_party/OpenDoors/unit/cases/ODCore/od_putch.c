@@ -122,7 +122,22 @@ static void remote_mode_updates_the_session_and_remote_connection(void)
    UT_ASSERT_EQ_UINT(1, ut_kernel_calls);
 }
 
+static void honors_preference(void)
+{
+   reset_character();
+   od_control.baud = 1;
+   bDoorDropMute = TRUE;
+   utt_od_putch('\a');
+   UT_ASSERT_EQ_UINT(0, ut_remote_calls);
+   utt_od_putch('x');
+   UT_ASSERT_EQ_UINT(1, ut_remote_calls);
+   bDoorDropMute = FALSE;
+   utt_od_putch('\a');
+   UT_ASSERT_EQ_UINT(2, ut_remote_calls);
+}
+
 static const UTTestCase ut_cases[] = {
+   {"DOORDROP preference", honors_preference},
    {"local character", local_mode_uses_the_platform_screen},
    {"remote character", remote_mode_updates_the_session_and_remote_connection},
    {"terminal session", terminal_session_is_rejected}

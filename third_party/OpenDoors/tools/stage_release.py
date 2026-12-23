@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Stage clean OpenDoors release trees from build and documentation output."""
+"""Stage OpenDoors sources, SDKs and offline documentation for release."""
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 from importlib.metadata import distribution
@@ -15,6 +16,42 @@ EXAMPLE_SOURCES = (
     "ex_vote.c", "ex_votio.c", "ex_votio.h",
 )
 PERSONALITY_SOURCES = ("ODStand.c", "ODPCB.c", "ODRA.c", "ODWCat.c")
+
+# Include the native CMake projects and their test inputs. The maintainer
+# verification scripts that exercise other language bindings need a full clone.
+NATIVE_PATHS = (
+    "VERSION", "LICENSE", "licenses", "README.md", "CHANGELOG.md",
+    "CMakeLists.txt", "cmake", "GNUmakefile", "build-msvc.ps1", "odoors.props",
+    "include", "src", "examples", "tests", "dos", "tools/turboc",
+    "third_party/trio", "third_party/st_console", "tools/local-display",
+    "tools/check_api_docs.py", "tools/check_public_contract.py",
+    "tools/check_public_symbols.py", "tools/wine-ctest",
+    "cpp/CMakeLists.txt", "cpp/README.md", "cpp/examples", "cpp/tests",
+    "cpp/contract.tsv", "cpp/tools/check_contract.py",
+)
+
+
+def source(args):
+    # Pin all reads to one commit, even in a checkout with local build output.
+    revision = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    base = subprocess.check_output(
+        ["git", "show", f"{revision}:VERSION"], cwd=ROOT, text=True).strip()
+    asset = args.asset_version if args.asset_version is not None else base
+    if (not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", base) or
+            not re.fullmatch(rf"{re.escape(base)}(?:-rc[1-9][0-9]*|-dry-run)?", asset)):
+        raise SystemExit(f"invalid source archive version {asset!r} for {base}")
+
+    destination = Path(args.destination).resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    name = f"OpenDoors-{asset}"
+    archive = destination / f"{name}-src.tar.gz"
+    # Git supplies the commit timestamp, tracked modes and a PAX commit ID.
+    subprocess.run([
+        "git", "-c", "tar.umask=0022", "archive", "--format=tar.gz",
+        f"--prefix={name}/", f"--output={archive}", revision, "--", *NATIVE_PATHS,
+    ], cwd=ROOT, check=True)
+    print(archive)
 
 
 def version():
@@ -59,6 +96,25 @@ def metadata(args):
         raise SystemExit(f"install prefix does not exist: {destination}")
     shutil.copy2(ROOT / "VERSION", destination / "VERSION")
     write_buildinfo(destination / "BUILDINFO.txt", args)
+
+
+def win32(args):
+    destination = Path(args.destination)
+    reset_directory(destination)
+    for directory in ("include", "lib", "examples", "licenses"):
+        (destination / directory).mkdir()
+    for header in ("OpenDoor.h", "ODStat.h"):
+        shutil.copy2(ROOT / "include" / header, destination / "include")
+    shutil.copy2(args.library, destination / "lib/ODWin32.lib")
+    shutil.copy2(args.resources, destination / "lib/ODRes.res")
+    shutil.copy2(ROOT / "examples/ex_hello.c", destination / "examples")
+    shutil.copy2(ROOT / "LICENSE", destination / "licenses/OpenDoors.txt")
+    shutil.copy2(ROOT / "VERSION", destination / "VERSION")
+    write_buildinfo(destination / "BUILDINFO.txt", args)
+    for name in ("README.TXT", "odoors.rsp"):
+        source = ROOT / "release/win32" / name
+        with (destination / name).open("w", encoding="ascii", newline="\r\n") as output:
+            output.write(source.read_text(encoding="ascii"))
 
 
 def dos(args):
@@ -147,6 +203,23 @@ def copy_distribution_license(name, destination):
     shutil.copy2(source, destination)
 
 
+def stage_examples(examples):
+    example_data = examples / "data"
+    personalities = examples / "personalities"
+    personalities.mkdir(parents=True)
+    example_data.mkdir()
+
+    for name in EXAMPLE_SOURCES:
+        shutil.copy2(ROOT / "examples" / name, examples / name)
+    shutil.copy2(ROOT / "src/ODCP437.h", examples)
+    for name in PERSONALITY_SOURCES:
+        shutil.copy2(ROOT / "src" / name, personalities / name)
+    for name in ("door.cfg", "DORINFO1.DEF"):
+        shutil.copy2(ROOT / "examples" / "data" / name, example_data / name)
+    shutil.copy2(ROOT / "release" / "examples" / "CMakeLists.txt", examples)
+    shutil.copy2(ROOT / "release" / "examples" / "README.md", examples)
+
+
 def companion(args):
     site = Path(args.site)
     if not (site / "index.html").is_file():
@@ -155,20 +228,7 @@ def companion(args):
     destination = Path(args.destination)
     reset_directory(destination)
     shutil.copytree(site, destination / "docs")
-    examples = destination / "examples"
-    example_data = examples / "data"
-    personalities = examples / "personalities"
-    personalities.mkdir(parents=True)
-    example_data.mkdir()
-
-    for name in EXAMPLE_SOURCES:
-        shutil.copy2(ROOT / "examples" / name, examples / name)
-    for name in PERSONALITY_SOURCES:
-        shutil.copy2(ROOT / "src" / name, personalities / name)
-    for name in ("door.cfg", "DORINFO1.DEF"):
-        shutil.copy2(ROOT / "examples" / "data" / name, example_data / name)
-    shutil.copy2(ROOT / "release" / "examples" / "CMakeLists.txt", examples)
-    shutil.copy2(ROOT / "release" / "examples" / "README.md", examples)
+    stage_examples(destination / "examples")
     shutil.copy2(ROOT / "LICENSE", destination / "LICENSE")
     shutil.copy2(ROOT / "README.md", destination / "README.md")
     shutil.copy2(ROOT / "CHANGELOG.md", destination / "CHANGELOG.md")
@@ -200,10 +260,22 @@ def main():
     parser = argparse.ArgumentParser()
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    source_parser = subparsers.add_parser("source")
+    source_parser.add_argument("--destination", required=True, help="output directory")
+    source_parser.add_argument("--asset-version", help="version with optional -rcN or -dry-run")
+    source_parser.set_defaults(function=source)
+
     metadata_parser = subparsers.add_parser("metadata")
     metadata_parser.add_argument("--prefix", required=True)
     add_metadata_arguments(metadata_parser)
     metadata_parser.set_defaults(function=metadata)
+
+    win32_parser = subparsers.add_parser("win32")
+    win32_parser.add_argument("--library", required=True)
+    win32_parser.add_argument("--resources", required=True)
+    win32_parser.add_argument("--destination", required=True)
+    add_metadata_arguments(win32_parser)
+    win32_parser.set_defaults(function=win32)
 
     dos_parser = subparsers.add_parser("dos")
     dos_parser.add_argument("--library", required=True)
@@ -220,6 +292,10 @@ def main():
     dos32_parser.add_argument("--destination", required=True)
     add_metadata_arguments(dos32_parser)
     dos32_parser.set_defaults(function=dos32)
+
+    examples_parser = subparsers.add_parser("examples")
+    examples_parser.add_argument("--destination", type=Path, required=True)
+    examples_parser.set_defaults(function=lambda args: stage_examples(args.destination))
 
     companion_parser = subparsers.add_parser("companion")
     companion_parser.add_argument("--site", required=True)

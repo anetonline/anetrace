@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #define UT_CUSTOM_MOCK_ODComOutbound
 #define UT_CUSTOM_MOCK_ODTimerElapsed
 #define UT_CUSTOM_MOCK_ODTimerStart
@@ -82,6 +83,7 @@ static void an_empty_queue_returns_immediately(void)
    ut_outbound_values[0] = 0;
    ut_outbound_count = 1;
    utt_ODWaitDrain(123);
+   UT_BUDGET(123);
    UT_ASSERT_EQ_UINT(1, ut_timer_starts);
    UT_ASSERT_EQ_UINT(123, ut_timer_duration);
    UT_ASSERT_EQ_UINT(0, ut_elapsed_calls);

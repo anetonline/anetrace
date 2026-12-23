@@ -135,61 +135,44 @@ static void splits_optional_argument_tail_and_reports_spawn_result(void)
 #endif
 
 #ifdef ODPLAT_NIX
-#define UT_CUSTOM_MOCK_sigemptyset
-#define UT_CUSTOM_MOCK_sigaddset
-#define UT_CUSTOM_MOCK_sigprocmask
+/* Only system() should run after the lifecycle check. In particular,
+ * leave signal-mask operations to the unexpected-call mocks. */
 #define UT_CUSTOM_MOCK_system
-static int ut_empty_result, ut_add_result;
-static int ut_mask_results[2];
+enum { MOCK_SYSTEM = 1 };
 static int ut_system_result, ut_system_error;
-static unsigned ut_empty_calls, ut_add_calls, ut_mask_calls, ut_system_calls;
-int utm_sigemptyset(sigset_t *set)
-{ (void)set; ++ut_empty_calls; return(ut_empty_result); }
-int utm_sigaddset(sigset_t *set, int signal_number)
-{ (void)set; UT_ASSERT_EQ_INT(SIGALRM, signal_number); ++ut_add_calls; return(ut_add_result); }
-int utm_sigprocmask(int operation, const sigset_t *set, sigset_t *old_set)
-{
-   unsigned call = ut_mask_calls++;
-   (void)set;
-   if(call == 0) { UT_ASSERT_EQ_INT(SIG_BLOCK, operation); UT_ASSERT_NOT_NULL(old_set); }
-   else { UT_ASSERT_EQ_INT(SIG_SETMASK, operation); UT_ASSERT_NULL(old_set); }
-   return(ut_mask_results[call]);
-}
+
 int utm_system(const char *command)
 {
-   UT_ASSERT(strcmp(command, "door arg") == 0); ++ut_system_calls;
-   errno = ut_system_error; return(ut_system_result);
+   ut_mock_called(MOCK_SYSTEM);
+   UT_ASSERT(strcmp(command, "door arg") == 0);
+   errno = ut_system_error;
+   return(ut_system_result);
 }
-static void reset_unix_spawn(void)
+
+static void launches_without_changing_the_signal_mask(void)
 {
-   ut_empty_result = ut_add_result = 0;
-   ut_mask_results[0] = ut_mask_results[1] = 0;
-   ut_system_result = 0; ut_system_error = 0;
-   ut_empty_calls = ut_add_calls = ut_mask_calls = ut_system_calls = 0;
-}
-static void reports_signal_mask_setup_failures(void)
-{
-   reset_unix_spawn(); ut_empty_result = -1;
-   UT_ASSERT(!utt_od_spawn("door arg"));
-   UT_ASSERT_EQ_UINT(1, ut_empty_calls); UT_ASSERT_EQ_UINT(0, ut_add_calls);
-   reset_unix_spawn(); ut_add_result = -1;
-   UT_ASSERT(!utt_od_spawn("door arg"));
-   UT_ASSERT_EQ_UINT(1, ut_add_calls); UT_ASSERT_EQ_UINT(0, ut_mask_calls);
-   reset_unix_spawn(); ut_mask_results[0] = -1;
-   UT_ASSERT(!utt_od_spawn("door arg"));
-   UT_ASSERT_EQ_UINT(1, ut_mask_calls); UT_ASSERT_EQ_UINT(0, ut_system_calls);
-}
-static void restores_mask_and_interprets_system_status(void)
-{
-   reset_unix_spawn(); ut_system_result = -1; ut_system_error = EACCES;
-   UT_ASSERT(!utt_od_spawn("door arg")); UT_ASSERT_EQ_INT(EACCES, errno);
-   reset_unix_spawn(); ut_mask_results[1] = -1;
-   UT_ASSERT(!utt_od_spawn("door arg")); UT_ASSERT_EQ_UINT(2, ut_mask_calls);
-   reset_unix_spawn(); ut_system_result = 127 << 8;
-   UT_ASSERT(!utt_od_spawn("door arg"));
-   reset_unix_spawn(); ut_system_result = 9;
+   ut_system_result = 0;
+   ut_system_error = 0;
    UT_ASSERT(utt_od_spawn("door arg"));
-   reset_unix_spawn(); ut_system_result = 3 << 8;
+   UT_ASSERT_EQ_UINT(1, ut_mock_count(MOCK_SYSTEM));
+}
+
+static void reports_system_failure(void)
+{
+   ut_system_result = -1;
+   ut_system_error = EACCES;
+   UT_ASSERT(!utt_od_spawn("door arg"));
+   UT_ASSERT_EQ_INT(EACCES, errno);
+}
+
+static void interprets_system_status(void)
+{
+   ut_system_error = 0;
+   ut_system_result = 127 << 8;
+   UT_ASSERT(!utt_od_spawn("door arg"));
+   ut_system_result = 9;
+   UT_ASSERT(utt_od_spawn("door arg"));
+   ut_system_result = 3 << 8;
    UT_ASSERT(utt_od_spawn("door arg"));
 }
 #endif
@@ -211,7 +194,8 @@ static const UTTestCase ut_cases[] = {
    {"allocation failure", reports_program_name_allocation_failure},
    {"argument splitting", splits_optional_argument_tail_and_reports_spawn_result}
 #else
-   {"signal-mask setup", reports_signal_mask_setup_failures},
-   {"system status", restores_mask_and_interprets_system_status}
+   {"preserve signal mask", launches_without_changing_the_signal_mask},
+   {"system failure", reports_system_failure},
+   {"system status", interprets_system_status}
 #endif
 };

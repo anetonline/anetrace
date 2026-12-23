@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #define UT_CUSTOM_MOCK_ODSyncAPIEntry
 #define UT_CUSTOM_MOCK_ODSyncAPIExit
 #define UT_CUSTOM_MOCK_od_init
@@ -165,6 +166,7 @@ void utm_ODScrnEnableScrolling(BOOL enabled)
 
 static void UT_APPLICATION_CALLBACK ut_personality(BYTE setting)
 {
+   UT_FLUSHED();
    ++ut_personality_calls;
    ut_personality_setting = setting;
 }

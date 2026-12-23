@@ -45,12 +45,20 @@ static void caches_application_state_only_when_the_queue_is_empty(void)
    UT_ASSERT(UIState.bUserKeyboardOn);
    UT_ASSERT_EQ_UINT(1, ut_notifications);
 
+   nKrnlFuncPending = KERNEL_FUNC_CHATTOGGLE;
+   UT_ASSERT(utt_ODKrnlRefreshUIState());
+   UT_ASSERT(UIState.bChatActive);
+   nKrnlFuncPending = 0;
+   od_control.od_chat_active = TRUE;
+   UT_ASSERT(utt_ODKrnlRefreshUIState());
+   UT_ASSERT(UIState.bChatActive);
+
    memset(&queued, 0, sizeof(queued));
    pPendingUIHead = pPendingUITail = &queued;
    od_control.user_timelimit = 99;
    UT_ASSERT(!utt_ODKrnlRefreshUIState());
    UT_ASSERT_EQ_INT(42, UIState.nTimeLimit);
-   UT_ASSERT_EQ_UINT(1, ut_notifications);
+   UT_ASSERT_EQ_UINT(3, ut_notifications);
    pPendingUIHead = pPendingUITail = NULL;
 }
 

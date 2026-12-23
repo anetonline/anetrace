@@ -515,6 +515,7 @@ abort_send:
                while(fgets(szODWorkString, OD_GLOBAL_WORK_STRING_SIZE-1, pfRemoteFile))
                {
                   od_disp(szODWorkString, strlen(szODWorkString), FALSE);
+                  ODCoreFlushOutput(OD_NO_TIMEOUT);
                }
 
                /* Return from od_send_file(). */
@@ -544,6 +545,7 @@ abort_send:
          /* entire line to the remote system (if any).                     */
          od_disp(szODWorkString,strlen(szODWorkString),FALSE);
       }
+      ODCoreFlushOutput(OD_NO_TIMEOUT);
    }
 
 end_transmission:
@@ -908,6 +910,7 @@ abort_send:
                while(fgets(szODWorkString, OD_GLOBAL_WORK_STRING_SIZE-1, pfRemoteFile))
                {
                   od_disp(szODWorkString, strlen(szODWorkString), FALSE);
+                  ODCoreFlushOutput(OD_NO_TIMEOUT);
                }
 
                /* Return from od_send_file(). */
@@ -937,6 +940,7 @@ abort_send:
          /* entire line to the remote system (if any).                     */
          od_disp(szODWorkString,strlen(szODWorkString),FALSE);
       }
+      ODCoreFlushOutput(OD_NO_TIMEOUT);
    }
 
 end_transmission:
@@ -1341,6 +1345,7 @@ static void ODEmulateFromBuffer(const char *pszBuffer, BOOL bRemoteEcho,
          if(nCharsThisTick++ >= nCharsPerTick)
          {
             /* Wait for timer to elapse. */
+            ODCoreFlushOutput(OD_NO_TIMEOUT);
             ODTimerWaitForElapse(&ModemSimTimer);
 
             /* Restart tick timer. */

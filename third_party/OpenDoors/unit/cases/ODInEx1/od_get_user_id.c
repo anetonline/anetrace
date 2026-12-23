@@ -11,16 +11,20 @@ static void reset_user_id(void)
 {
    memset(&od_control, 0, sizeof(od_control));
    ut_calls_allowed = TRUE;
-   pszBBSDevUserID = NULL;
+   pszLauncherUserID = NULL;
 }
 
 static void returns_bbsdev_key(void)
 {
    reset_user_id();
    od_control.od_info_type = BBSDEVDRP;
-   pszBBSDevUserID = (char *)"opaque:key/42";
+   pszLauncherUserID = (char *)"opaque:key/42";
    UT_ASSERT(strcmp("opaque:key/42", utt_od_get_user_id()) == 0);
-   pszBBSDevUserID = NULL;
+   od_control.od_info_type = DOORDROPINI;
+   pszLauncherUserID = (char *)"Key-9.abc";
+   strcpy(od_control.user_name, "Real Name");
+   UT_ASSERT(strcmp("Key-9.abc", utt_od_get_user_id()) == 0);
+   pszLauncherUserID = NULL;
    UT_ASSERT(strcmp("", utt_od_get_user_id()) == 0);
 }
 

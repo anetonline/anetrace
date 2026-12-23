@@ -6,6 +6,7 @@
 #define UT_CUSTOM_MOCK_free
 #define UT_CUSTOM_MOCK_MessageBeep
 #define UT_CUSTOM_MOCK_ODPlatGetWindowsSubsystem
+#define UT_CUSTOM_MOCK_ODKrnlAdjustedTime
 
 static unsigned ut_locks;
 static unsigned ut_unlocks;
@@ -14,6 +15,16 @@ static unsigned ut_allocations;
 static BOOL ut_fail_allocation;
 static tODUIChange ut_changes[8];
 static tODWindowsSubsystem ut_subsystem;
+
+static INT utm_ODKrnlAdjustedTime(INT balance, INT minutes)
+{
+   ut_mock_called(1);
+   UT_ASSERT_EQ_INT(UIState.nTimeLimit, balance);
+   if(minutes == 7) return 7;
+   UT_ASSERT_EQ_INT(OD_TIMELIMIT_MAX, balance);
+   UT_ASSERT(minutes == 1 || minutes == -5);
+   return minutes == 1 ? OD_TIMELIMIT_MAX : 32762;
+}
 
 tODWindowsSubsystem utm_ODPlatGetWindowsSubsystem(void)
 {
@@ -107,6 +118,23 @@ static void queues_ordered_changes_and_updates_the_cache(void)
    pPendingUIHead = pPendingUITail = NULL;
 }
 
+static void previews_adjustments_to_large_balances(void)
+{
+   ut_subsystem = kODWindowsSubsystemGUI;
+   eODLifecycleState = kODLifecycleActive;
+   pPendingUIHead = pPendingUITail = NULL;
+   ut_allocations = 0;
+   ut_fail_allocation = FALSE;
+   UIState.nTimeLimit = OD_TIMELIMIT_MAX;
+   UT_ASSERT(utt_ODKrnlQueueUIChange(kODUIChangeTime, 1, 0));
+   UT_ASSERT_EQ_INT(OD_TIMELIMIT_MAX, UIState.nTimeLimit);
+   UT_ASSERT(utt_ODKrnlQueueUIChange(kODUIChangeTime, -5, 0));
+   UT_ASSERT_EQ_INT(32762, UIState.nTimeLimit);
+   UT_ASSERT_EQ_UINT(2, ut_mock_count(1));
+   UT_ASSERT_EQ_INT(-5, pPendingUITail->nValue);
+   pPendingUIHead = pPendingUITail = NULL;
+}
+
 static void rejects_console_mode_changes_without_synchronization(void)
 {
    memset(&UIState, 0, sizeof(UIState));
@@ -125,6 +153,7 @@ static void rejects_console_mode_changes_without_synchronization(void)
 
 static const UTTestCase ut_cases[] = {
    {"ordered FIFO", queues_ordered_changes_and_updates_the_cache},
+   {"large time preview", previews_adjustments_to_large_balances},
    {"console rejection", rejects_console_mode_changes_without_synchronization}
 };
 #else

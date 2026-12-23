@@ -34,6 +34,31 @@ void utm_free(void *memory)
 }
 #endif
 
+#ifdef ODPLAT_NIX
+#define UT_CUSTOM_MOCK_ODKrnlRestoreHangup
+static int ut_result;
+static unsigned ut_restore_calls;
+int utm_ODKrnlRestoreHangup(void)
+{
+   ++ut_restore_calls;
+   return ut_result;
+}
+static void restores_hangup_on_shutdown(void)
+{
+   ut_restore_calls = 0;
+   ut_result = -1;
+   od_control.od_error = ERR_NONE;
+   utt_ODKrnlShutdown();
+   UT_ASSERT_EQ_UINT(1, ut_restore_calls);
+   UT_ASSERT_EQ_INT(ERR_GENERALFAILURE, od_control.od_error);
+   ut_result = 0;
+   od_control.od_error = ERR_NONE;
+   utt_ODKrnlShutdown();
+   UT_ASSERT_EQ_UINT(2, ut_restore_calls);
+   UT_ASSERT_EQ_INT(ERR_NONE, od_control.od_error);
+}
+#endif
+
 static void owns_no_resources_that_require_shutdown(void)
 {
 #ifdef ODPLAT_WIN32
@@ -69,6 +94,9 @@ static void releases_the_queue_and_mutex(void)
 #endif
 
 static const UTTestCase ut_cases[] = {
+#ifdef ODPLAT_NIX
+   {"restore hangup", restores_hangup_on_shutdown},
+#endif
    {"no resources", owns_no_resources_that_require_shutdown}
 #ifdef ODPLAT_WIN32
    ,{"queue and mutex", releases_the_queue_and_mutex}

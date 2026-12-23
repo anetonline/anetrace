@@ -1,6 +1,6 @@
 # `ODScrnSetAttribute()`
 
-Selects the DOS local-screen text attribute.
+Selects the local console text attribute.
 
 ## Synopsis
 

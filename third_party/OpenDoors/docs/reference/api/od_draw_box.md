@@ -58,7 +58,7 @@ AVATAR is enabled.
 ```c
 od_set_color(L_WHITE, D_BLUE);
 if(!od_draw_box(10, 5, 70, 13))
-    od_exit(10);
+    od_exit(10, FALSE);
 ```
 
 ## See also

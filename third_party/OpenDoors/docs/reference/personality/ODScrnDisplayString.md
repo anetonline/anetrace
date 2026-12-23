@@ -1,6 +1,6 @@
 # `ODScrnDisplayString()`
 
-Writes a null-terminated string to the DOS local screen.
+Writes a null-terminated string to the local console screen.
 
 ## Synopsis
 

@@ -9,9 +9,9 @@ selection logic themselves.
 
 ### `OD_VERSION`
 
-`OD_VERSION` is the hexadecimal API version encoded as one hexadecimal digit
-for the major version followed by two digits for the minor version. The current
-value is `0x630`, representing OpenDoors 6.30.
+`OD_VERSION` uses one hexadecimal digit each for the major, minor and
+patch numbers. The current value is `0x640`, representing OpenDoors 6.40
+(release 6.4.0).
 
 Use this macro for conditional source compatibility with the installed header:
 
@@ -144,14 +144,17 @@ non-Windows consumer builds it expands to no annotation.
 
 ### `ODCALL`
 
-`ODCALL` is the calling convention for non-variadic public functions. It is
+`ODCALL` is the calling convention for ordinary fixed-argument API calls. It is
 `WINAPI` on Windows. On DOS32 it selects `__watcall` by default and `__cdecl`
 for a library built with Open Watcom's `-3s` convention. Other targets use the
 compiler default represented by an empty macro.
 
-An application callback whose field declaration includes the OpenDoors
-callback convention must match it exactly. A mismatch may compile and still
-corrupt arguments or the stack when invoked.
+### `ODCALLBACK`
+
+Use `ODCALLBACK` on door callbacks. Built-in component initializers and
+personality functions use this convention too. It selects `__cdecl` on
+Windows and [`ODCALL`](#odcall) elsewhere. Keep the far pointer required
+by segmented DOS when supplying a component or personality.
 
 ### `ODVCALL`
 
@@ -241,10 +244,10 @@ described by the spawn function and
 ### `P_NOWAIT`
 
 `P_NOWAIT` requests asynchronous process creation on targets which support it.
-[`od_spawnvpe()`](../api/od_spawnvpe.md) returns `-1` when the asynchronous
-child cannot be launched; any other value reports a successful launch. The
-successful value is platform dependent and is not a portable process
-identifier. Passing this value on DOS, which supports only `P_WAIT`, returns
+On Windows and Unix, [`od_spawnvpe()`](../api/od_spawnvpe.md) returns zero
+when the child starts and `-1` on failure. OpenDoors releases the Windows
+process handle before returning. Passing this value on DOS, which supports
+only `P_WAIT`, returns
 `-1` and sets [`od_control.od_error`](../control/runtime.md#od_error) to
 `ERR_PARAMETER`.
 

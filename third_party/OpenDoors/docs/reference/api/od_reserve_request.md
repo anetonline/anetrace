@@ -21,8 +21,11 @@ to rewrite its ticket or move to the back of the queue.
 ## Return value
 
 The function returns [`TRUE`](../constants/general.md#true) when the request is
-queued. It returns [`FALSE`](../constants/general.md#false) for an invalid name,
-an existing request, an unconfigured registry, or a synchronization failure.
+queued. An invalid name, an existing request or an unconfigured registry
+returns [`FALSE`](../constants/general.md#false) and sets
+[`ERR_PARAMETER`](../constants/errors.md#err_parameter). An inactive or
+detached registry returns [`FALSE`](../constants/general.md#false) with
+[`ERR_GENERALFAILURE`](../constants/errors.md#err_generalfailure).
 A successful request must eventually be completed or cancelled with
 [`od_reserve_end()`](od_reserve_end.md).
 

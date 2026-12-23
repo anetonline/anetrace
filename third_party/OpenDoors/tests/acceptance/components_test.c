@@ -7,11 +7,11 @@
 static int custom_calls;
 static int personality_initialize_calls;
 
-static void ConfigComplete(void)
+static void ODCALLBACK ConfigComplete(void)
 {
 }
 
-static void CustomConfig(char *keyword, char *options)
+static void ODCALLBACK CustomConfig(char *keyword, char *options)
 {
    if(strcmp(keyword, "ACCEPTANCEOPTION") == 0 &&
       strcmp(options, "recognized value") == 0)
@@ -20,7 +20,7 @@ static void CustomConfig(char *keyword, char *options)
 
 static OD_PERSONALITY_PROC TestPersonality;
 
-static void TestPersonality(BYTE operation)
+static void ODCALLBACK TestPersonality(BYTE operation)
 {
    if(operation == PEROP_INITIALIZE)
       ++personality_initialize_calls;

@@ -96,14 +96,13 @@ virtual or local screen attribute.
 ### `od_current_statusline`
 
 ```c
-BOOL od_control.od_current_statusline;
+BYTE od_control.od_current_statusline;
 ```
 
 On text-mode targets, this report contains the setting most recently applied
 by [`od_set_statusline()`](../api/od_set_statusline.md): 0 through 7 for a
 personality status line or [`STATUS_NONE`](../constants/display.md#status_none)
-to remove it. The declared type is [`BOOL`](../types.md#bool) for historical ABI compatibility,
-but the stored value is not limited to true and false.
+to remove it. The [`BYTE`](../types.md#byte) member holds the selected index.
 
 Static initialization supplies zero. Normal initialization activates the
 personality's initial status line and updates the member when the text-mode
@@ -183,8 +182,9 @@ must therefore be made after initialization.
 
 The warning is used only while the inactivity limit is nonzero and
 [`od_control.od_disable_inactivity`](customization.md#od_disable_inactivity) is
-false. OpenDoors emits it at most once between input events; new input resets
-the warning state. The field is read dynamically by
+false. OpenDoors emits the warning once per inactivity interval.
+New input or a successful [`od_reset_inactivity()`](../api/od_reset_inactivity.md)
+rearms the warning. The field is read dynamically by
 [`od_kernel()`](../api/od_kernel.md), so a runtime change affects the next time
 check.
 

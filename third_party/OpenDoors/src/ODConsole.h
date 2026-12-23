@@ -13,7 +13,8 @@ void ODConsoleSetSize(INT nWidth, INT nHeight, INT *pnActualWidth,
    INT *pnActualHeight);
 BOOL ODConsoleWrite(const BYTE *pCells, INT nWidth, INT nHeight,
    INT nCursorColumn, INT nCursorRow, BOOL bCursorOn);
-BOOL ODConsoleReadKey(WORD *pwKey, BYTE *pbtShiftStatus);
+/* Return 1 for a key, 0 for no input, or -1 for a text window close. */
+int ODConsoleReadKey(WORD *pwKey, BYTE *pbtShiftStatus);
 #endif
 
 #endif

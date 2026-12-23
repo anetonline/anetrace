@@ -28,6 +28,7 @@ static unsigned ut_arrow_starts;
 static unsigned ut_arrow_ends;
 static INT ut_window_width;
 static INT ut_window_height;
+static WORD ut_input_flags;
 static char ut_invalid_character;
 static INT ut_invalid_position;
 static char ut_convert_character;
@@ -59,16 +60,22 @@ void utm_ODEditGetWindowSize(INT *width, INT *height)
    *height = ut_window_height;
 }
 
-BOOL utm_ODEditIsCharValidForPos(char entered, INT position)
+BOOL utm_ODEditIsCharValidForPos(char entered, INT position, WORD flags)
 {
+   UT_ASSERT(position < nCurrentStringLength);
+   UT_ASSERT_EQ_UINT(ut_input_flags,
+      flags & (EDIT_FLAG_CP437 | EDIT_FLAG_UNRESTRICTED));
    if(entered == ut_invalid_character &&
       (ut_invalid_position < 0 || position == ut_invalid_position))
       return FALSE;
    return TRUE;
 }
 
-char utm_ODEditAsCharForPos(char entered, INT position)
+char utm_ODEditAsCharForPos(char entered, INT position, WORD flags)
 {
+   UT_ASSERT(position < nCurrentStringLength);
+   UT_ASSERT_EQ_UINT(ut_input_flags,
+      flags & (EDIT_FLAG_CP437 | EDIT_FLAG_UNRESTRICTED));
    if(entered == ut_convert_character &&
       (ut_convert_position < 0 || position == ut_convert_position))
       return ut_converted_character;
@@ -147,6 +154,7 @@ static void reset_editor(void)
    ut_arrow_ends = 0;
    ut_window_width = 80;
    ut_window_height = 25;
+   ut_input_flags = 0;
    ut_invalid_character = '\0';
    ut_invalid_position = -1;
    ut_convert_character = '\0';
@@ -894,7 +902,34 @@ static void strict_and_permanent_modes_disable_insert_and_delete(void)
          EDIT_FLAG_NO_REDRAW));
 }
 
+static void passes_input_flags(void)
+{
+   char input[81] = "";
+   char mask[81];
+   unsigned i;
+   reset_editor();
+   ut_input_flags = EDIT_FLAG_CP437;
+   queue_character((char)0x82);
+   queue_extended(OD_KEY_LEFT);
+   queue_character(13);
+   UT_ASSERT_EQ_INT(EDIT_RETURN_ACCEPT,
+      utt_od_edit_str(input, "A", 1, 1, 1, 2, '.', ut_input_flags));
+   UT_ASSERT_EQ_UINT(0x82, (BYTE)input[0]);
+
+   reset_editor();
+   ut_window_width = 100;
+   ut_input_flags = EDIT_FLAG_UNRESTRICTED;
+   for(i = 0; i < 80; ++i) input[i] = mask[i] = '#';
+   input[80] = mask[80] = '\0';
+   queue_character('x');
+   queue_character(13);
+   UT_ASSERT_EQ_INT(EDIT_RETURN_ACCEPT, utt_od_edit_str(input, mask,
+      1, 1, 1, 2, '.', ut_input_flags | EDIT_FLAG_EDIT_STRING));
+   UT_ASSERT_EQ_INT(0, strcmp(input, mask));
+}
+
 static const UTTestCase ut_cases[] = {
+   {"field input flags", passes_input_flags},
    {"input failure", input_failure_cancels_without_redraw},
    {"invalid parameters", rejects_invalid_parameters_after_initializing},
    {"invalid formats", rejects_empty_and_oversized_formats},

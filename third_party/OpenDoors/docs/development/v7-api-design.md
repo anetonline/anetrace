@@ -316,6 +316,7 @@ od_on_time_warning(func)      -- receives minutes_left
 od_on_no_drop_file(func)      -- custom drop file or local prompting
 od_on_session_loaded(func)    -- validate/amend state after drop-file loading
 od_on_statusline(func)        -- custom status line renderer
+od_on_sysop_key(key, func)    -- local sysop hotkey handler
 od_on_chat_start(func)
 od_on_chat_end(func)
 ```
@@ -348,6 +349,10 @@ not automatically shut down; the application may save its state and then call
 
 `od_on_statusline` is a single live callback slot. Registering `NULL` restores
 the built-in status-line renderer.
+
+`od_on_sysop_key` has one live callback slot per key. Registering a new
+handler replaces the previous binding for that key. Passing `NULL` removes
+the binding. Changing the status-line renderer leaves all bindings intact.
 
 `od_on_chat_start` is a single live callback slot.
 `od_on_chat_end` follows the same rule independently; the two chat hooks do not
@@ -698,6 +703,24 @@ user name, time remaining, baud rate, and node number. A custom
 in which case local presentation offsets the remote screen downward. The
 default works without setup.
 
+## Sysop Hotkeys
+
+V7 separates the two jobs of a [V6 personality](../guides/personalities.md).
+A door can bind sysop keys while keeping the built-in status line, or supply
+a custom renderer without taking over any keys.
+
+The proposed `od_on_sysop_key(int32_t key, func)` binding matches a decoded
+local `OD_INPUT_KEY` event by its
+[`OD_KEY_*`](../reference/constants/input.md#extended-key-codes) code.
+OpenDoors calls the handler
+synchronously with the key code and consumes the event before it reaches the
+door's input queue. Unbound keys follow normal input processing. Remote input
+never triggers a sysop handler, even when the caller presses the same key.
+
+For example, a door can keep its own current status page. A local function
+key handler changes the page and calls `od_statusline_update()`. The renderer
+then draws the selected page in the same local row.
+
 ## Optional Modules
 
 Linked only if used:
@@ -852,8 +875,11 @@ of which path is active.
 - RA/QBBS control code parsing (`^F` / `^K` sequences)
 - Avatar terminal emulation
 - FILES.BBS listing ([`od_list_files`](../reference/api/od_list_files.md))
-- BBS-specific status-display personalities (PCBoard, Remote Access, WildCat);
-  the standard local status display is retained
+- The V6 multiple personality system, including named registration and
+  selection, [`PEROP_*`](../reference/constants/components.md#personality-procedure-operations)
+  dispatch, and the PCBoard, Remote Access and Wildcat
+  presets. The standard [status line](#status-line) and
+  [sysop hotkeys](#sysop-hotkeys) are independent facilities in V7.
 - Registration key system
   ([`od_reg_key`](../reference/control/customization.md#od_reg_key),
   [`od_reg_name`](../reference/control/customization.md#od_reg_name))

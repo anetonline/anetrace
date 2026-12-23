@@ -38,14 +38,17 @@ until the evidence has been overwritten.
 ## Read `od_error` at the point of failure
 
 Most API failures set [`od_control.od_error`](../reference/control/runtime.md#od_error)
-to an [`ERR_*`](../reference/constants/errors.md) value. Read it immediately:
-a later successful or unsuccessful call may replace the diagnostic.
+to an [`ERR_*`](../reference/constants/errors.md) value. Read it immediately.
+A later call may replace the diagnostic. Include `<stdio.h>` to format the
+message before passing it to [`od_log_write()`](../reference/api/od_log_write.md).
 
 ```c
 if (!od_send_file("welcome.ans")) {
+    char message[80];
     int open_doors_error = od_control.od_error;
-    od_log_write("welcome display failed: OpenDoors error %d",
-                 open_doors_error);
+    sprintf(message, "welcome display failed (OpenDoors error %d)",
+            open_doors_error);
+    od_log_write(message);
 }
 ```
 
@@ -216,15 +219,19 @@ intentionally wants to override OpenDoors' terminal handling and caller policy.
 
 ## Input, menus, and editors behave unexpectedly
 
-[`od_get_key()`](../reference/api/od_get_key.md) returns a logical key value;
-extended keys are represented by the [`OD_KEY_*`](../reference/constants/input.md#function-keys) definitions rather than a
-portable single-byte character. Compare against those constants and do not
-truncate the result into `char` before checking it.
+[`od_get_key()`](../reference/api/od_get_key.md) returns one byte and skips
+line feeds. A zero byte can be a DOS extended-key prefix, actual input or the
+result of polling an empty queue.
 
-[`od_get_input()`](../reference/api/od_get_input.md) distinguishes character,
-special-key, mouse, timeout, and other event results. Initialize the event
-structure as documented, inspect its returned event type, and only read the
-union member associated with that type.
+Use [`od_get_input()`](../reference/api/od_get_input.md) for translated keys.
+Check the return value first. A timeout returns
+[`FALSE`](../reference/constants/general.md#false). On success, inspect
+[`EventType`](../reference/types.md#eventtype) in the returned structure.
+For [`EVENT_EXTENDED_KEY`](../reference/constants/input.md#event_extended_key),
+compare the unsigned value of [`chKeyPress`](../reference/types.md#chkeypress)
+with the [`OD_KEY_*`](../reference/constants/input.md#extended-key-codes)
+constants. Character events carry a byte or a Unicode code point, depending
+on the input flags.
 
 For popup menus, keep selection indexes, hotkeys, and the [`MENU_*`](../reference/constants/display.md#popup-menu-flags) behavior
 flags distinct. [`MENU_ALLOW_CANCEL`](../reference/constants/display.md#menu_allow_cancel) changes whether cancellation is accepted;
@@ -305,9 +312,10 @@ transaction, and restore through the application's defined recovery procedure.
 ## Internal diagnostics and reporting a defect
 
 [`od_control.od_internal_debug`](../reference/control/customization.md#od_internal_debug)
-enables additional implementation diagnostics where the platform supports
-them. Diagnostic output can contain paths, drop-file values, caller details,
-and bytes from a session; review it before publishing.
+enables shutdown message boxes in Windows builds compiled with
+`OD_DIAGNOSTICS`. It has no effect in ordinary distributed builds.
+Review any diagnostic output for private caller and session data before
+publishing it.
 
 A useful defect report includes the reproducible case, exact build identity,
 expected and observed results, OpenDoors error value, relevant log excerpt, and

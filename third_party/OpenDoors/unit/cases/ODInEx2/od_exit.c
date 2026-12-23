@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #define UT_CUSTOM_MOCK_ODComCarrier
 #define UT_CUSTOM_MOCK_ODComClose
 #define UT_CUSTOM_MOCK_ODComFree
@@ -55,6 +56,9 @@
 static BOOL ut_drop_open;
 static BOOL ut_elapsed_valid;
 static BOOL ut_carrier;
+static unsigned ut_port_closes;
+static unsigned ut_port_frees;
+static unsigned ut_dtr_calls;
 static BOOL ut_primitive_write;
 static DWORD ut_elapsed_minutes;
 static time_t ut_now;
@@ -137,7 +141,12 @@ void *utm_ODScrnShowMessage(char *text, int flags) { (void)text; (void)flags; re
 void utm_ODScrnRemoveMessage(void *window) { (void)window; }
 void utm_ODDirChangeCurrent(char *path) { (void)path; }
 tODResult utm_ODMakeFilename(char *out, const char *path, const char *name, INT maximum)
-{ (void)out; (void)path; (void)name; (void)maximum; return(kODRCSuccess); }
+{
+   (void)out; (void)path; (void)maximum;
+   /* Match the exact name used by ODInitReadExitInfo. */
+   UT_ASSERT(strcmp(name, "exitinfo.bbs") == 0);
+   return(kODRCSuccess);
+}
 BOOL ODCALL utm_ODDropFileOpen(tODDropFileWriter *writer, const char *path, const char *mode)
 { (void)path; (void)mode; writer->pFile = (FILE *)&ut_now; return(ut_drop_open); }
 BOOL ODCALL utm_ODDropFileClose(tODDropFileWriter *writer) { (void)writer; return(TRUE); }
@@ -150,12 +159,14 @@ INT utm_ODWriteExitInfoPrimitive(FILE *file, INT count)
 { (void)file; (void)count; return(ut_primitive_write); }
 void utm_ODProcessExit(INT code) { (void)code; ++ut_process_exit_calls; }
 void utm_ODReserveSessionShutdown(void) { ++ut_reserve_shutdown_calls; }
-void utm_ODWaitDrain(tODMilliSec maximum) { (void)maximum; }
+void utm_ODWaitDrain(tODMilliSec maximum) { (void)maximum; UT_ASSERT(hSerialPort != NULL); }
 tODResult utm_ODComCarrier(tPortHandle port, BOOL *carrier)
 { (void)port; *carrier = ut_carrier; ut_carrier = FALSE; return(kODRCSuccess); }
-tODResult utm_ODComSetDTR(tPortHandle port, BOOL high) { (void)port; (void)high; return(kODRCSuccess); }
-tODResult utm_ODComClose(tPortHandle port) { (void)port; return(kODRCSuccess); }
-tODResult utm_ODComFree(tPortHandle port) { (void)port; return(kODRCSuccess); }
+tODResult utm_ODComSetDTR(tPortHandle port, BOOL high) { UT_ASSERT(port != NULL); (void)high; ++ut_dtr_calls; return(kODRCSuccess); }
+tODResult utm_ODComClose(tPortHandle port)
+{ UT_ASSERT(port != NULL); ++ut_port_closes; return(kODRCSuccess); }
+tODResult utm_ODComFree(tPortHandle port)
+{ UT_ASSERT(port != NULL); ++ut_port_frees; return(kODRCSuccess); }
 void utm_ODInQueueFree(tODInQueueHandle queue) { (void)queue; }
 void utm_ODKrnlShutdown(void) {}
 void utm_ODSessionScreenShutdown(void) {}
@@ -185,7 +196,7 @@ void utm_ODThreadSleep(tODMilliSec milliseconds) { (void)milliseconds; }
 void utm_ODFrameShutdown(tODThreadHandle *thread) { (void)thread; }
 BOOL utm_ODFrameRequestShutdown(tODThreadHandle thread)
 { (void)thread; ++ut_frame_request_calls; return(TRUE); }
-void utm_ODInExDisableDTR(void) {}
+void utm_ODInExDisableDTR(void) { UT_ASSERT(hSerialPort != NULL); }
 tODWindowsSubsystem utm_ODPlatGetWindowsSubsystem(void)
 { return(ut_subsystem); }
 void utm_ODScrnPublish(void) { ++ut_console_publish_calls; }
@@ -200,6 +211,7 @@ static void ODCALL ut_before_exit(void)
 static void ut_before_exit(void)
 #endif
 {
+   UT_FLUSHED();
    ++ut_before_exit_calls;
    utt_od_exit(99, TRUE);
 }
@@ -212,13 +224,16 @@ static BOOL ODCALL ut_log_close(INT errorlevel)
 static void reset_exit(void)
 {
    unsigned index;
+   bLauncherSession = bLauncherDeadlineSet = FALSE;
    memset(&od_control, 0, sizeof(od_control)); bODInitialized = TRUE;
    eODLifecycleState = kODLifecycleActive;
    bODExitPrologueComplete = FALSE;
    bODExitRequestedDuringInitialization = FALSE;
    bODPendingExitNoExit = FALSE;
+   hSerialPort = NULL;
+   ut_port_closes = ut_port_frees = ut_dtr_calls = 0;
    bPreOrExit = FALSE; szOriginalDir = NULL; dwFileBPS = 0;
-   pszBBSDevStorage = NULL; pszBBSDevUserID = NULL;
+   pszLauncherStorage = NULL; pszLauncherUserID = NULL;
    nInitialRemaining = 30; nStartupUnixTime = 0;
    memset(&ut_ra2_record, 0, sizeof(ut_ra2_record));
    memset(&ut_exitinfo_record, 0, sizeof(ut_exitinfo_record));
@@ -323,20 +338,34 @@ static void resets_exit_state_without_terminating_process(void)
 {
    char bbsdev_storage;
    reset_exit();
-   pszBBSDevStorage = &bbsdev_storage;
-   pszBBSDevUserID = &bbsdev_storage;
+   pszLauncherStorage = &bbsdev_storage;
+   pszLauncherUserID = &bbsdev_storage;
    utt_od_exit(7, FALSE);
    UT_ASSERT_EQ_INT(FALSE, bODInitialized);
    UT_ASSERT_EQ_UINT(1, ut_api_entry_calls);
    UT_ASSERT_EQ_UINT(1, ut_api_exit_calls);
    UT_ASSERT_EQ_UINT(0, ut_process_exit_calls);
    UT_ASSERT_EQ_UINT(1, ut_reserve_shutdown_calls);
-   UT_ASSERT_NULL(pszBBSDevStorage);
-   UT_ASSERT_NULL(pszBBSDevUserID);
+   UT_ASSERT_NULL(pszLauncherStorage);
+   UT_ASSERT_NULL(pszLauncherUserID);
 }
 
 static void covers_entry_hooks_time_and_process_exit(void)
 {
+   reset_exit();
+   bLauncherSession = TRUE;
+   nInitialRemaining = od_control.user_timelimit = 32767;
+   ut_elapsed_valid = TRUE; ut_elapsed_minutes = 4;
+   utt_od_exit(7, FALSE);
+   UT_ASSERT_EQ_INT(0, od_control.user_time_used);
+
+   reset_exit();
+   bLauncherSession = bLauncherDeadlineSet = TRUE;
+   od_control.user_timelimit = 24;
+   ut_elapsed_valid = TRUE; ut_elapsed_minutes = 4;
+   utt_od_exit(7, FALSE);
+   UT_ASSERT_EQ_INT(2, od_control.user_time_used);
+
    reset_exit(); bODInitialized = FALSE; od_control.od_noexit = FALSE;
    bPreOrExit = TRUE; od_control.od_before_exit = ut_before_exit;
    od_control.od_maxtime_deduction = 3; od_control.user_timelimit = 20;
@@ -366,13 +395,64 @@ static void run_extended(BYTE type, BOOL term)
    od_control.od_info_type = type; od_control.od_noexit = TRUE;
    od_control.user_sex = 'M'; od_control.user_menustackpointer = 1;
    od_control.user_rip = TRUE; ut_drop_open = TRUE;
+   od_control.user_flags[3] = 117;
+   od_control.user_net_credit = 0x12345678UL;
+   od_control.user_pending = 0x12344321UL;
+   od_control.user_messages = 67;
+   od_control.user_numcalls = 0x12345678UL;
+   od_control.user_uploads = 71;
+   od_control.user_downloads = 72;
+   od_control.user_upk = 73;
+   od_control.user_downk = 74;
+   od_control.user_todayk = 75;
+   od_control.user_time_used = 76;
+   od_control.user_screen_length = 32;
+   od_control.user_screenwidth = 300;
+   od_control.user_last_pwdchange = 6;
+   od_control.user_msg_area = 1234;
+   od_control.user_file_area = 2345;
+   od_control.user_protocol = 'Z';
+   od_control.user_file_group = 3456;
+   od_control.user_last_birthday_check = 24;
+   od_control.user_xi_record = 0x12345678UL;
+   od_control.user_msg_group = 4567;
+   od_control.user_timelimit = 54;
+   od_control.user_loginsec = 123456L;
    utt_od_exit(7, term);
    UT_ASSERT_NULL(pRA2ExitInfoRecord); UT_ASSERT_NULL(pExitInfoRecord);
    UT_ASSERT_NULL(pExtendedExitInfo);
    if(type == RA2EXITINFO)
+   {
+      UT_ASSERT(ut_ra2_record.flags[3] == 117);
+      UT_ASSERT(ut_ra2_record.credit == 0x12345678UL);
+      UT_ASSERT(ut_ra2_record.pending == 0x12344321UL);
+      UT_ASSERT(ut_ra2_record.posted == 67);
+      UT_ASSERT(ut_ra2_record.nocalls == 0x12345678UL);
+      UT_ASSERT(ut_ra2_record.ups == 71);
+      UT_ASSERT(ut_ra2_record.downs == 72);
+      UT_ASSERT(ut_ra2_record.upk == 73);
+      UT_ASSERT(ut_ra2_record.downk == 74);
+      UT_ASSERT(ut_ra2_record.todayk == 75);
+      UT_ASSERT(ut_ra2_record.elapsed == 76);
+      UT_ASSERT(ut_ra2_record.screenlen == 32);
+      UT_ASSERT_EQ_UINT(255, ut_ra2_record.screenwidth);
+      UT_ASSERT(ut_ra2_record.lastpwdchange == 6);
+      UT_ASSERT(ut_ra2_record.msgarea == 1234);
+      UT_ASSERT(ut_ra2_record.filearea == 2345);
+      UT_ASSERT(ut_ra2_record.default_protocol == 'Z');
+      UT_ASSERT(ut_ra2_record.file_group == 3456);
+      UT_ASSERT(ut_ra2_record.last_dob_check == 24);
+      UT_ASSERT(ut_ra2_record.xirecord == 0x12345678UL);
+      UT_ASSERT(ut_ra2_record.msg_group == 4567);
+      UT_ASSERT(ut_ra2_record.timelimit == 54);
+      UT_ASSERT(ut_ra2_record.loginsec == 123456L);
       UT_ASSERT_EQ_UINT(1, ut_ra2_endian_calls);
+   }
    else if(type == RA1EXITINFO)
+   {
+      UT_ASSERT_EQ_UINT(255, ut_extended_record.screenwidth);
       UT_ASSERT_EQ_UINT(1, ut_extended_endian_calls);
+   }
 }
 
 static void covers_binary_drop_file_formats(void)
@@ -456,13 +536,47 @@ static void covers_text_drop_file_formats(void)
    utt_od_exit(7, FALSE);
 }
 
+static void closes_only_allocated_ports(void)
+{
+   /* A local BBSDEV session can restore nonzero drop-file baud at exit. */
+   reset_exit(); bLauncherSession = TRUE; dwFileBPS = 1;
+   utt_od_exit(7, FALSE);
+   UT_ASSERT_EQ_UINT(0, ut_port_closes);
+   UT_ASSERT_EQ_UINT(0, ut_port_frees);
+   reset_exit(); bLauncherSession = TRUE; dwFileBPS = 1;
+   utt_od_exit(7, TRUE);
+   UT_ASSERT_EQ_UINT(0, ut_dtr_calls);
+
+   /* A restored zero baud skips the DTR drain. Still flush before close. */
+   reset_exit(); hSerialPort = &ut_carrier;
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+   ut_output_flushes = 0;
+#endif
+   utt_od_exit(7, TRUE);
+   UT_FLUSHES(1);
+   UT_BUDGET(10000);
+   UT_ASSERT_EQ_UINT(1, ut_port_closes);
+   UT_ASSERT_EQ_UINT(1, ut_port_frees);
+   UT_ASSERT_EQ_UINT(0, ut_dtr_calls);
+   reset_exit(); hSerialPort = &ut_carrier;
+   utt_od_exit(7, FALSE);
+   UT_ASSERT_EQ_UINT(1, ut_port_closes);
+   UT_ASSERT_EQ_UINT(1, ut_port_frees);
+}
+
 static void covers_disconnect_and_screen_cleanup(void)
 {
    reset_exit(); od_control.od_noexit = TRUE; dwFileBPS = 9600;
+   hSerialPort = &ut_carrier;
    ut_carrier = TRUE; od_control.od_hanging_up = "HANG"; utt_od_exit(7, TRUE);
+   UT_ASSERT_EQ_UINT(2, ut_dtr_calls);
+   UT_ASSERT_EQ_UINT(1, ut_port_closes);
+   UT_ASSERT_EQ_UINT(1, ut_port_frees);
    reset_exit(); od_control.od_noexit = TRUE; dwFileBPS = 9600;
+   hSerialPort = &ut_carrier;
    ut_carrier = TRUE; ut_time_step = 10; utt_od_exit(7, TRUE);
    reset_exit(); od_control.od_noexit = TRUE; dwFileBPS = 9600;
+   hSerialPort = &ut_carrier;
    od_control.od_clear_on_exit = TRUE;
 #ifdef ODPLAT_WIN32
    ut_subsystem = kODWindowsSubsystemConsole;
@@ -487,5 +601,6 @@ static const UTTestCase ut_cases[] = {
    {"entry hooks time and process exit", covers_entry_hooks_time_and_process_exit},
    {"binary drop files", covers_binary_drop_file_formats},
    {"text drop files", covers_text_drop_file_formats},
+   {"port lifetime independent of baud", closes_only_allocated_ports},
    {"disconnect and screen cleanup", covers_disconnect_and_screen_cleanup}
 };

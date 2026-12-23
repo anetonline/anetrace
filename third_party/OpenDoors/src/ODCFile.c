@@ -85,15 +85,10 @@ static BOOL ODCfgIsTrue(char *pszConfigText);
  *
  *     Return: void
  */
-ODAPIDEF void ODCALL ODConfigInit(void)
+ODAPIDEF void ODCALLBACK ODConfigInit(void)
 {
-#ifdef ODPLAT_DOS32
-   void (ODCALL *custom_line_function)(char *keyword, char *options)
+   void (ODCALLBACK *custom_line_function)(char *keyword, char *options)
       = od_control.config_function;
-#else
-   void (*custom_line_function)(char *keyword, char *options)
-      = od_control.config_function;
-#endif
    char *pchConfigText;
    size_t nOptionLength;
    WORD wCurrent;
@@ -447,12 +442,16 @@ ODAPIDEF void ODCALL ODConfigInit(void)
                                        break;
 
                                     case 7:
-                                       strcat(od_control.user_name, " ");
-                                       ODStringToName(szTempString);
-                                       strncat(od_control.user_name,
-                                          szTempString,
-                                          35 - strlen(od_control.user_name));
-                                       od_control.user_name[35] = '\0';
+                                       if(strlen(od_control.user_name)
+                                          < sizeof(od_control.user_name) - 1)
+                                       {
+                                          strcat(od_control.user_name, " ");
+                                          ODStringToName(szTempString);
+                                          strncat(od_control.user_name,
+                                             szTempString,
+                                             sizeof(od_control.user_name) - 1
+                                             - strlen(od_control.user_name));
+                                       }
                                        break;
 
                                     case 8:
@@ -562,12 +561,16 @@ ODAPIDEF void ODCALL ODConfigInit(void)
                                        break;
 
                                     case 22:
-                                       strcat(od_control.sysop_name, " ");
-                                       ODStringToName(szTempString);
-                                       strncat(od_control.sysop_name,
-                                          szTempString,
-                                          39 - strlen(od_control.system_name));
-                                       od_control.sysop_name[39] = '\0';
+                                       if(strlen(od_control.sysop_name)
+                                          < sizeof(od_control.sysop_name) - 1)
+                                       {
+                                          strcat(od_control.sysop_name, " ");
+                                          ODStringToName(szTempString);
+                                          strncat(od_control.sysop_name,
+                                             szTempString,
+                                             sizeof(od_control.sysop_name) - 1
+                                             - strlen(od_control.sysop_name));
+                                       }
                                        break;
 
                                     case 23:
@@ -784,6 +787,8 @@ ODAPIDEF void ODCALL ODConfigInit(void)
 
    if(bInactivitySet && nInactivity != 0)
    {
+      if(wDoorDropIdle != 0 && wDoorDropIdle < nInactivity)
+         nInactivity = wDoorDropIdle;
       od_control.od_inactivity = nInactivity;
    }
 

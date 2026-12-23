@@ -30,6 +30,7 @@ static tMenuItem ut_menu_storage[MAX_MENU_ITEMS];
 static unsigned char ut_window_storage[5000];
 static UTPopupAction ut_actions[UT_MAX_CHECKS];
 static unsigned ut_check_calls;
+static unsigned ut_pending_check;
 static BOOL ut_check_wait[UT_MAX_CHECKS];
 static unsigned ut_display_calls;
 static BOOL ut_display_highlight[32];
@@ -50,6 +51,7 @@ static unsigned ut_arrow_starts;
 static unsigned ut_arrow_ends;
 static unsigned ut_drain_calls;
 static BOOL ut_end_session_during_drain;
+static BOOL ut_pending_during_drain;
 static unsigned ut_cursor_calls;
 static unsigned ut_attrib_calls;
 static unsigned ut_putch_calls;
@@ -123,6 +125,8 @@ void utm_ODPopupCheckForKey(BOOL wait)
    UT_ASSERT(ut_check_calls < UT_MAX_CHECKS);
    ut_check_wait[ut_check_calls] = wait;
    action = &ut_actions[ut_check_calls++];
+   if(ut_check_calls == ut_pending_check)
+      eODLifecycleState = kODLifecycleExitPending;
    if(action->command != UT_LEAVE_VALUE)
       nCommand = action->command;
    if(action->correct_item != UT_LEAVE_VALUE)
@@ -154,6 +158,8 @@ void utm_ODWaitDrain(tODMilliSec milliseconds)
    ++ut_drain_calls;
    if(ut_end_session_during_drain)
       bODInitialized = FALSE;
+   if(ut_pending_during_drain)
+      eODLifecycleState = kODLifecycleExitPending;
 }
 
 void ODCALL utm_od_set_cursor(INT row, INT column)
@@ -218,6 +224,8 @@ static void reset_popup(void)
    bODInitialized = TRUE;
    ut_gettext_result = TRUE;
    ut_check_calls = 0;
+   ut_pending_check = 0;
+   eODLifecycleState = kODLifecycleActive;
    ut_display_calls = 0;
    ut_malloc_calls = 0;
    ut_malloc_fail_call = 0;
@@ -231,6 +239,7 @@ static void reset_popup(void)
    ut_arrow_ends = 0;
    ut_drain_calls = 0;
    ut_end_session_during_drain = FALSE;
+   ut_pending_during_drain = FALSE;
    ut_cursor_calls = 0;
    ut_attrib_calls = 0;
    ut_putch_calls = 0;
@@ -524,7 +533,43 @@ static void cleans_up_when_the_session_ends_at_each_wait_boundary(void)
    UT_ASSERT_EQ_UINT(2, ut_free_calls);
 }
 
+static void cancels_a_pending_exit_without_another_read(void)
+{
+   unsigned check;
+   for(check = 1; check <= 3; ++check)
+   {
+      reset_popup();
+      ut_pending_check = check;
+      command_on_check(check + 1, 1);
+      UT_ASSERT_EQ_INT(POPUP_ESCAPE,
+         utt_od_popup_menu(NULL, "One", 1, 1, 0, MENU_KEEP));
+      UT_ASSERT_EQ_UINT(check, ut_check_calls);
+      UT_ASSERT_EQ_UINT(2, ut_free_calls);
+      UT_ASSERT_EQ_UINT(ut_arrow_starts, ut_arrow_ends);
+      UT_ASSERT_EQ_UINT(1, ut_exits);
+   }
+
+   reset_popup();
+   ut_actions[2].correct_item = 1;
+   ut_pending_during_drain = TRUE;
+   command_on_check(5, 2);
+   UT_ASSERT_EQ_INT(POPUP_ESCAPE,
+      utt_od_popup_menu(NULL, "One|Two", 1, 1, 0, 0));
+   UT_ASSERT_EQ_UINT(4, ut_check_calls);
+   UT_ASSERT_EQ_UINT(2, ut_free_calls);
+
+   reset_popup();
+   ut_actions[2].correct_item = 1;
+   ut_pending_check = 5;
+   command_on_check(6, 2);
+   UT_ASSERT_EQ_INT(POPUP_ESCAPE,
+      utt_od_popup_menu(NULL, "One|Two", 1, 1, 0, 0));
+   UT_ASSERT_EQ_UINT(5, ut_check_calls);
+   UT_ASSERT_EQ_UINT(2, ut_free_calls);
+}
+
 static const UTTestCase ut_cases[] = {
+   {"pending exit", cancels_a_pending_exit_without_another_read},
    {"level validation", rejects_both_out_of_range_levels_and_defaults_box_sides},
    {"early parameter failures", rejects_null_text_and_menu_allocation_failure},
    {"menu and graphics validation", rejects_an_empty_menu_and_lack_of_graphics},

@@ -1,6 +1,6 @@
 # `ODScrnPutText()`
 
-Copies a cell buffer into a rectangle on the DOS local screen.
+Copies a cell buffer into a rectangle on the local console screen.
 
 ## Synopsis
 

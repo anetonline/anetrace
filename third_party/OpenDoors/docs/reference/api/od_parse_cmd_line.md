@@ -117,7 +117,7 @@ Aliases in the same row have identical behavior.
 | `-IRQ` | decimal number | Stores the result of `atoi()` in [`od_control.od_com_irq`](../control/connection.md#od_com_irq). |
 | `-NOFOSSIL` | none | Sets [`od_control.od_no_fossil`](../control/connection.md#od_no_fossil) to [`TRUE`](../constants/general.md#true). |
 | `-NOFIFO` | none | Sets [`od_control.od_com_no_fifo`](../control/connection.md#od_com_no_fifo) to [`TRUE`](../constants/general.md#true). |
-| `-D`, `-DROPFILE` | path | Copies the path to [`od_control.info_path`](../control/connection.md#info_path), truncated to fit that field. The value may name a directory or a particular door-information file. |
+| `-D`, `-DROPFILE` | path | Copies the path to [`od_control.info_path`](../control/connection.md#info_path), truncated to fit that field. Long [DOORDROP.INI](../control/connection.md#doordropini-sessions) paths are kept separately in full. The value may name a directory or a particular door-information file. |
 | `-USERNAME` | one or more words | Stores the words in [`od_control.user_name`](../control/caller.md#user_name), retaining at most 35 bytes plus the terminating nul. |
 | `-TIMELEFT` | decimal number | Stores the result of `atoi()` in [`od_control.user_timelimit`](../control/caller.md#user_timelimit). |
 | `-SECURITY` | decimal number | Stores the result of `atoi()` in [`od_control.user_security`](../control/caller.md#user_security). |
@@ -126,12 +126,18 @@ Aliases in the same row have identical behavior.
 | `-BBSNAME` | one or more words | Stores the words in [`od_control.system_name`](../control/caller.md#system_name), retaining at most 39 bytes plus the terminating nul. |
 | `-HANDLE` | decimal number | On Windows and Unix-like systems, supplies an existing native communications handle in [`od_control.od_open_handle`](../control/connection.md#od_open_handle). |
 | `-SOCKET` | decimal number | On Windows and Unix-like systems, supplies an existing connected socket in [`od_control.od_open_handle`](../control/connection.md#od_open_handle) and sets [`od_control.od_use_socket`](../control/connection.md#od_use_socket) to [`TRUE`](../constants/general.md#true). There is no `-S` alias. |
+| `-TELNETBINARY` | `NONE`, `RX`, `TX`, or `BOTH` | On Windows and Unix-like systems, sets the [inherited Telnet BINARY fallback](../../guides/terminal-screen.md#telnet-connections). A valid STATUS reply takes precedence. |
 | `-SILENT` | none | Sets [`od_control.od_silent_mode`](../control/runtime.md#od_silent_mode) to [`TRUE`](../constants/general.md#true). |
 | `-CP437UTF8` | none | Sets [`od_control.od_cp437_to_utf8_out`](../control/connection.md#od_cp437_to_utf8_out) to [`TRUE`](../constants/general.md#true). |
 | `-PERSONALITY` | none in this parser | Recognized but deliberately ignored, allowing application code such as the diagnostic example to process it separately. This parser does not consume a following personality name. |
 
-The `-SOCKET` spelling is the only socket option. In particular, `-S` is an
-unknown application option, not an abbreviation for `-SOCKET` or `-SILENT`.
+Use `-SOCKET` for a plain socket. OpenDoors treats `-S` as an unknown
+application option. `-TELNETBINARY` leaves the choice of transport unchanged.
+Values are case-insensitive. An invalid value sets
+[`ERR_PARAMETER`](../constants/errors.md#err_parameter) and leaves any
+previous fallback in effect. The last valid option or successful
+[`od_set_telnet_binary_fallback()`](od_set_telnet_binary_fallback.md)
+call determines the explicit fallback.
 
 ### Multi-word values
 
@@ -215,13 +221,18 @@ unknown option, it and any otherwise unclaimed plain arguments are ignored.
 Recognized OpenDoors options are not passed to these callbacks. `-PERSONALITY`
 is also not passed to them because the parser recognizes and ignores it.
 
-Install callbacks before calling [`od_parse_cmd_line()`](od_parse_cmd_line.md):
+Install callbacks before calling [`od_parse_cmd_line()`](od_parse_cmd_line.md).
+This console example accepts the uppercase spellings `-FAST` and `/FAST`.
+On Windows, build it with `OD_WINDOWS_CONSOLE` defined.
 
 ```c
-static BOOL ODCALL
+#include <string.h>
+#include "OpenDoor.h"
+
+static BOOL ODCALLBACK
 handle_flag(const char *option)
 {
-    if (stricmp(option, "-FAST") == 0 || stricmp(option, "/FAST") == 0) {
+    if (strcmp(option, "-FAST") == 0 || strcmp(option, "/FAST") == 0) {
         /* Enable the application's fast mode. */
         return TRUE;
     }
@@ -235,6 +246,8 @@ main(int argc, char **argv)
     od_parse_cmd_line(argc, argv);
     od_init();
     /* ... */
+    od_exit(0, FALSE);
+    return 0;
 }
 ```
 

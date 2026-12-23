@@ -63,7 +63,9 @@ is equivalent to:
 
 The "bright" keyword indicates that the foreground color should be displayed in high intensity, and the "flashing" keyword indicates that the text should be flashing. If no background is specified, the background color defaults to black. If no foreground or background colors are specified, the color defaults to white on black.
 
-The [`od_printf()`](od_printf.md) function will automatically determine whether the user has ANSI, AVATAR or RIP graphics enabled, and will send the appropriate color codes to change the color of displayed text. If the user does not have either ANSI or AVATAR graphics modes turned on, then the [`od_printf()`](od_printf.md) function will not send any color codes. Thus, a door program using color codes would work just as well when ANSI/AVATAR/RIP graphics are not available, except that all text will appear in the same color.
+Color codes use [`od_set_attrib()`](od_set_attrib.md). OpenDoors sends
+attribute changes when ANSI or AVATAR is enabled. Otherwise the text
+appears without the requested color changes.
 
 You may prefer to set colors by using the [`od_set_color()`](od_set_color.md) or [`od_set_attrib()`](od_set_attrib.md) functions, instead of using these cryptic color codes imbedded in [`od_printf()`](od_printf.md) functions. In some cases, however, it will be much more advantageous to place the color codes within your [`od_printf()`](od_printf.md) strings. As a case in point, consider the single [`od_printf()`](od_printf.md) statement in the example, above. To accomplish the same result using the [`od_disp_str()`](od_disp_str.md) and [`od_set_color()`](od_set_color.md) functions, you would have to use the following SIX function calls:
 
@@ -155,18 +157,18 @@ int main(int argc, char *argv[])
       od_control.user_homephone);
    od_printf("`red`LAST CALL :        `blue`%s\n\r",
       od_control.user_lastdate);
-   od_printf("`red`NUMBER OF CALLS :  `blue`%u\n\r",
-      od_control.user_numcalls);
-   od_printf("`red`NUMBER OF PAGES :  `blue`%u\n\r",
+   od_printf("`red`NUMBER OF CALLS :  `blue`%lu\n\r",
+      (unsigned long)od_control.user_numcalls);
+   od_printf("`red`NUMBER OF PAGES :  `blue`%d\n\r",
       od_control.user_numpages);
    od_printf("`red`REMAINING TIME :   `blue`%d\n\r",
       od_control.user_timelimit);
-   od_printf("`red`# OF DOWNLOADS :   `blue`%u\n\r",
-      od_control.user_downloads);
-   od_printf("`red`# OF UPLOADS :     `blue`%u\n\r",
-      od_control.user_uploads);
-   od_printf("`red`KBYTES DL TODAY :  `blue`%u\n\r",
-      od_control.user_todayk);
+   od_printf("`red`# OF DOWNLOADS :   `blue`%lu\n\r",
+      (unsigned long)od_control.user_downloads);
+   od_printf("`red`# OF UPLOADS :     `blue`%lu\n\r",
+      (unsigned long)od_control.user_uploads);
+   od_printf("`red`KBYTES DL TODAY :  `blue`%lu\n\r",
+      (unsigned long)od_control.user_todayk);
 
    od_printf("`bright green on green`"
       "Press [Enter] to return to BBS...\n\r");
@@ -174,6 +176,7 @@ int main(int argc, char *argv[])
       ;
 
    od_exit(20, FALSE);
+   return 20;
 }
 ```
 

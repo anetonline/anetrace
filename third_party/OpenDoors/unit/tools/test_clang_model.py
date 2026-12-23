@@ -200,6 +200,14 @@ class ClangModelTests(unittest.TestCase):
         self.assertEqual(declaration(item),
                          "void sample(int (*callback)(char))")
 
+    def test_callback_is_distinct_from_api_calling_convention(self):
+        source = "void ODCALLBACK sample(void)"
+        item = callable_from({"id": "1", "name": "sample",
+                              "type": {"qualType": "void (void)"},
+                              "range": {"begin": {"offset": 0},
+                                        "end": {"offset": len(source) - 1}}}, source)
+        self.assertEqual(item.calling_macro, "ODCALLBACK")
+
     def test_preserves_function_calling_convention_from_qualified_type(self):
         node = {
             "id": "1",

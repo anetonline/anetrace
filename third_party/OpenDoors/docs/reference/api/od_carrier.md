@@ -27,12 +27,25 @@ taking responsibility for connection-loss handling.
 
 For a serial or FOSSIL connection, the result represents the carrier-detect
 signal. For a socket it represents whether the peer still appears connected;
-for Door32 it reflects the offline event; and for standard input/output it
-reflects the implementation's hangup indication. Consequently, “carrier” in
+for Door32 it reflects the offline event. On Unix, standard I/O reports loss
+of carrier on a [reported hangup](od_notify_hangup.md), a pending `SIGHUP`
+under the default policy, or a read that detects end of stream. A zero
+read from a terminal without a hangup can be temporary. Consequently, “carrier” in
 this interface means the current communications method's connection state,
 not necessarily a physical modem signal.
 
-Local mode has no remote connection. In that mode the function returns
+By default on Unix, OpenDoors blocks `SIGHUP` on the thread that initializes the
+session. If the host previously left it unblocked, the first hangup signal that standard I/O
+uses to report carrier loss is consumed. Later checks keep reporting the
+disconnect without consuming another signal. If the host already blocked
+`SIGHUP`, the signal remains pending for the host.
+
+With [`DIS_SIGHUP`](../constants/session.md#dis_sighup) set at startup,
+OpenDoors skips signal handling. See [threaded Unix applications](od_notify_hangup.md#threaded-applications)
+for how to forward a hangup.
+
+When the baud rate is zero the session has no remote connection.
+In that case the function returns
 [`FALSE`](../constants/general.md#false) and places [`ERR_NOREMOTE`](../constants/errors.md#err_noremote) in
 [`od_control.od_error`](../control/runtime.md#od_error).
 
@@ -46,6 +59,15 @@ application which must distinguish the two cases should set
 [`ERR_NONE`](../constants/errors.md#err_none) before calling
 [`od_carrier()`](od_carrier.md), then inspect it if the function returns
 [`FALSE`](../constants/general.md#false).
+
+When a remote Unix stream ends, the kernel lets the application read queued input
+before automatic carrier-loss shutdown. With
+[`DIS_CARRIERDETECT`](../constants/session.md#dis_carrierdetect) set, the
+session stays open and input calls return immediately once the queue is
+empty. Check `od_carrier()` before retrying an empty read. In a forced local
+session that uses standard I/O, end of input ends the wait and leaves the
+session open for output. A forced-local session with a nonzero baud rate
+still checks standard I/O carrier and can shut down on a hangup.
 
 ## Example
 

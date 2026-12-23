@@ -16,7 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 tools/check_version.py
+      - run: python3 -B tools/test_version.py
       - run: PYTHONDONTWRITEBYTECODE=1 python3 tools/check_public_contract.py
+      - run: python3 -B tools/test_source_release.py
+      - run: python3 -B tools/test_release_assets.py
+      - run: python3 -B tools/test_display_tests.py
 
   turbo-c:
     name: Turbo C DOS
@@ -36,11 +40,42 @@ jobs:
 
       - name: Build
         shell: pwsh
+        # Keep Release optimizations and embed symbols in static library
+        # objects so the installed-package tests can link complete PDBs too.
+        env: &msvc-symbols
+          CL: ${{ matrix.configuration != 'Debug' && '/Z7' || '' }}
+          _LINK_: ${{ matrix.configuration != 'Debug' && '/DEBUG:FULL /INCREMENTAL:NO /OPT:REF /OPT:ICF' || '' }}
         run: >-
           .\build-msvc.ps1
           -Architecture '${{ matrix.architecture }}'
           -Configuration '${{ matrix.configuration }}'
           -WarningsAsErrors
+
+      - &enable-msvc-dumps
+        name: Enable MSVC test minidumps
+        shell: pwsh
+        run: |
+          $tests = Get-ChildItem build -Recurse -File -Filter 'opendoors_*.exe' |
+            Where-Object { $_.Name -match '^opendoors_(acceptance_.*|.*_smoke)\.exe$' }
+          $chat = $tests | Where-Object Name -eq 'opendoors_acceptance_windows_chat.exe'
+          if (-not $chat -or -not (Test-Path -LiteralPath ($chat.FullName -replace '\.exe$', '.pdb'))) {
+            throw 'Missing Windows chat executable or matching PDB.'
+          }
+
+          # The installed suite reuses the same image names. Limit WER to
+          # test processes and cover both registry views on the x64 runner.
+          $folder = New-Item -ItemType Directory -Path 'build/msvc-dumps' -Force
+          $root = 'SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+          foreach ($view in 'Registry32', 'Registry64') {
+            $hive = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', $view)
+            foreach ($image in ($tests.Name + 'opendoors_package_consumer.exe')) {
+              $key = $hive.CreateSubKey("$root\$image")
+              $key.SetValue('DumpFolder', $folder.FullName, 'ExpandString')
+              $key.SetValue('DumpType', 1, 'DWord')
+              $key.Close()
+            }
+            $hive.Close()
+          }
 
       - name: Run smoke integration tests
         shell: pwsh
@@ -51,13 +86,53 @@ jobs:
           -R '^(shared_link_smoke|static_link_smoke|acceptance\.)'
           --output-on-failure
 
+      - &msvc-crash-events
+        name: Report MSVC test crash events
+        if: failure()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'build/msvc-dumps')) { return }
+          $start = (Get-Item 'build/msvc-dumps').CreationTime
+          # Application Error can report the faulting module and offset even
+          # when Windows does not produce a dump. Allow time for event delivery.
+          for ($attempt = 0; $attempt -lt 5; ++$attempt) {
+            $events = Get-WinEvent -FilterHashtable @{
+              LogName = 'Application'
+              Id = 1000
+              StartTime = $start
+            } -ErrorAction SilentlyContinue |
+              Where-Object { $_.Message -match 'opendoors_.*\.exe' }
+            if ($events) {
+              $events | Format-List TimeCreated, Message
+              break
+            }
+            Start-Sleep -Seconds 1
+          }
+
+      - &upload-msvc-dumps
+        name: Upload MSVC crash dumps and symbols
+        if: failure() && hashFiles('build/msvc-dumps/*.dmp') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: msvc-crash-${{ matrix.variant || matrix.architecture }}-${{ matrix.configuration || 'Release' }}-${{ github.run_attempt }}
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            build/msvc-dumps/*.dmp
+            build/**/opendoors_*.exe
+            build/**/opendoors_*.pdb
+            build/**/ODoors*.dll
+            build/**/ODoors*.pdb
+            build/**/Testing/Temporary/LastTest.log
+
       - name: Inspect DLL architecture and exports
         shell: pwsh
         run: |
           $architecture = '${{ matrix.architecture }}'
           $configuration = '${{ matrix.configuration }}'
           $buildDirectory = Join-Path $PWD "build\msvc\$architecture"
-          $dll = Join-Path $buildDirectory "bin\$configuration\ODoors63.dll"
+          $version = [version]((Get-Content VERSION -Raw).Trim())
+          $dll = Join-Path $buildDirectory "bin\$configuration\ODoors$($version.Major)$($version.Minor).dll"
           $libraryDirectory = Join-Path $buildDirectory "lib\$configuration"
 
           foreach ($path in @(
@@ -101,7 +176,7 @@ jobs:
               '8664 machine \(x64\)'
           }
           if ($headers -notmatch $machinePattern) {
-              throw "ODoors63.dll does not contain the expected $architecture machine header."
+              throw "$dll does not contain the expected $architecture machine header."
           }
 
           $exports = & $dumpbin.FullName /exports $dll 2>&1 | Out-String
@@ -116,7 +191,7 @@ jobs:
               'od_save_screen_ex',
               'od_restore_screen_ex')) {
               if ($exports -notmatch "\b$symbol\b") {
-                  throw "ODoors63.dll does not export $symbol."
+                  throw "$dll does not export $symbol."
               }
           }
 
@@ -141,14 +216,9 @@ jobs:
       - uses: actions/checkout@v7
 
       - id: msys2
-        uses: msys2/setup-msys2@v2
+        uses: ./.github/actions/setup-mingw
         with:
           msystem: ${{ matrix.msystem }}
-          update: true
-          pacboy: >-
-            cmake:p
-            ninja:p
-            toolchain:p
 
       - name: Enable UCRT crash dumps
         if: matrix.msystem == 'UCRT64'
@@ -193,6 +263,8 @@ jobs:
             -B build/mingw \
             -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON \
+            -DPython3_EXECUTABLE="$MINGW_PYTHON" \
             -DOPENDOORS_WARNINGS_AS_ERRORS=ON
 
       - name: Build
@@ -210,7 +282,7 @@ jobs:
           $toolDirectory = Split-Path -Parent $ctest
           $env:PATH = "$toolDirectory;$env:PATH"
           if ('${{ matrix.msystem }}' -ne 'UCRT64') {
-            & $ctest --test-dir build\mingw `
+            & $ctest --test-dir build\mingw --no-tests=error `
               -R '^(shared_link_smoke|static_link_smoke|acceptance\.)' `
               --output-on-failure
             exit $LASTEXITCODE
@@ -245,7 +317,7 @@ jobs:
               Pop-Location
             }
 
-            & $ctest --test-dir build\mingw `
+            & $ctest --test-dir build\mingw --no-tests=error `
               -R '^(shared_link_smoke|static_link_smoke|acceptance\.)' `
               --output-on-failure `
               -E '^acceptance\.spawn$'
@@ -352,10 +424,12 @@ jobs:
         shell: msys2 {0}
         run: |
           cmake --install build/mingw --prefix "$PWD/build/mingw-install"
-          test -s build/mingw-install/bin/ODoors63.dll
+          abi=$(cut -d. -f1,2 VERSION | tr -d '.\r\n')
+          dll="build/mingw-install/bin/ODoors$abi.dll"
+          test -s "$dll"
           test -s build/mingw-install/lib/libODoorW.dll.a
           test -s build/mingw-install/lib/libODoors-static.a
-          objdump -p build/mingw-install/bin/ODoors63.dll > build/mingw-objdump.txt
+          objdump -p "$dll" > build/mingw-objdump.txt
           grep -q 'od_init' build/mingw-objdump.txt
           grep -q 'od_control' build/mingw-objdump.txt
           if grep -Eiq 'DLL Name: (msys-2\.0|libgcc|libstdc\+\+|libwinpthread).*\.dll' \
@@ -455,9 +529,9 @@ jobs:
       - name: Verify installed public headers
         run: |
           diff -u \
-            <(printf '%s\n' ODStat.h OpenDoor.h) \
+            <(printf '%s\n' ODStat.h OpenDoor.h opendoors.hpp) \
             <(find '${{ runner.temp }}/opendoors-install/include' \
-              -maxdepth 1 -type f -printf '%f\n' | sort)
+              -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort)
 
       - name: Build installed-package consumer
         run: |
@@ -521,10 +595,16 @@ jobs:
           -DOPENDOORS_WARNINGS_AS_ERRORS=ON
           -DCMAKE_MSVC_RUNTIME_LIBRARY=${{ matrix.runtime }}
 
-      - name: Build and smoke-test selected variant
+      - name: Build selected variant
+        shell: pwsh
+        env: *msvc-symbols
+        run: cmake --build build/package --config Release --parallel
+
+      - *enable-msvc-dumps
+
+      - name: Smoke-test selected variant
         shell: pwsh
         run: |
-          cmake --build build/package --config Release --parallel
           ctest --test-dir build/package -C Release `
             -R '^(shared_link_smoke|static_link_smoke|acceptance\.)' `
             --output-on-failure
@@ -544,13 +624,14 @@ jobs:
             "$env:RUNNER_TEMP/opendoors-install/include" |
             Sort-Object Name |
             ForEach-Object Name
-          $expected = @('ODStat.h', 'OpenDoor.h')
+          $expected = @('ODStat.h', 'OpenDoor.h', 'opendoors.hpp')
           if (Compare-Object $expected $headers) {
               throw "Unexpected installed headers: $($headers -join ', ')"
           }
 
       - name: Build installed-package consumer
         shell: pwsh
+        env: *msvc-symbols
         run: |
           $runtime = if ('${{ matrix.variant }}' -eq 'StaticMT') {
               'MultiThreaded'
@@ -570,6 +651,7 @@ jobs:
 
       - name: Run installed-package acceptance suite
         shell: pwsh
+        env: *msvc-symbols
         run: |
           $runtime = if ('${{ matrix.variant }}' -eq 'StaticMT') {
               'MultiThreaded'
@@ -586,6 +668,33 @@ jobs:
           cmake --build build/acceptance --config Release --parallel
           $env:PATH = "$env:RUNNER_TEMP\opendoors-install\bin;$env:PATH"
           ctest --test-dir build/acceptance -C Release --output-on-failure
+
+      - *msvc-crash-events
+      - *upload-msvc-dumps
+
+      - name: Link staged StaticMT examples with matching MSVC runtimes
+        if: matrix.variant == 'StaticMT'
+        shell: pwsh
+        run: |
+          python tools/stage_release.py examples --destination build/staged-examples
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($config in @('Release', 'Debug')) {
+              $sdk = "$env:RUNNER_TEMP/opendoors-install"
+              if ($config -eq 'Debug') {
+                  $sdk += '-debug'
+                  cmake --build build/package --config Debug --parallel
+                  if ($LASTEXITCODE) { exit $LASTEXITCODE }
+                  cmake --install build/package --config Debug --prefix $sdk
+                  if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              }
+              # Let the companion select its own CRT. Fail on linker warnings.
+              cmake -S build/staged-examples -B "build/examples-$config" -A x64 `
+                "-DCMAKE_PREFIX_PATH=$sdk" -DOPENDOORS_EXAMPLE_VARIANT=StaticMT `
+                -DCMAKE_EXE_LINKER_FLAGS=/WX
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              cmake --build "build/examples-$config" --config $config --parallel
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
 
   dos:
     name: DOS Open Watcom 16-bit

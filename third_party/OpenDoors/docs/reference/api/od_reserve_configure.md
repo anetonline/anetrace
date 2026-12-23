@@ -30,7 +30,10 @@ usable but uncontended for a non-shared, single-node installation.
 
 The function returns [`TRUE`](../constants/general.md#true) after copying a
 nonempty path. It returns [`FALSE`](../constants/general.md#false) after
-initialization, for an empty or null path, or when memory cannot be allocated.
+initialization or for an empty or null path and sets
+[`ERR_PARAMETER`](../constants/errors.md#err_parameter). If it cannot allocate
+the copy, it returns [`FALSE`](../constants/general.md#false) and sets
+[`ERR_MEMORY`](../constants/errors.md#err_memory).
 
 ## See also
 

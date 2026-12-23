@@ -83,6 +83,10 @@ int PASCAL utm_select(int count, fd_set FAR *read_set,
 int PASCAL utm_recv(SOCKET socket_handle, char FAR *buffer, int size,
    int flags)
 #else
+static int ut_errno;
+#define UT_ERRNO_STORAGE ut_errno
+#include "../unix_errno_mock.h"
+
 #define UT_CUSTOM_MOCK_poll
 static int ut_poll_result;
 static short ut_poll_events;
@@ -110,22 +114,15 @@ ssize_t utm_recv(int socket_handle, void *buffer, size_t size, int flags)
 #endif
 
 #ifdef INCLUDE_STDIO_COM
-#define UT_CUSTOM_MOCK_sigpending
-#define UT_CUSTOM_MOCK_sigismember
+#define UT_CUSTOM_MOCK_ODKrnlHangupPending
+static unsigned ut_hangup_checks;
 static int ut_hangup_pending;
-
-int utm_sigpending(sigset_t *set)
+BOOL utm_ODKrnlHangupPending(void)
 {
-   UT_ASSERT_NOT_NULL(set);
-   return(0);
+   ++ut_hangup_checks;
+   return ut_hangup_pending;
 }
 
-int utm_sigismember(const sigset_t *set, int signal_number)
-{
-   UT_ASSERT_NOT_NULL(set);
-   UT_ASSERT_EQ_INT(SIGHUP, signal_number);
-   return(ut_hangup_pending);
-}
 #endif
 
 static tPortInfo ut_port;
@@ -270,6 +267,11 @@ static void reports_socket_carrier_state(void)
       utt_ODComCarrier(ODPTR2HANDLE(&ut_port, tPortInfo), &carrier));
    UT_ASSERT_EQ_INT(TRUE, carrier);
    ut_poll_result = -1;
+   errno = EINTR;
+   UT_ASSERT_EQ_INT(kODRCSuccess,
+      utt_ODComCarrier(ODPTR2HANDLE(&ut_port, tPortInfo), &carrier));
+   UT_ASSERT_EQ_INT(TRUE, carrier);
+   errno = EBADF;
    UT_ASSERT_EQ_INT(kODRCSuccess,
       utt_ODComCarrier(ODPTR2HANDLE(&ut_port, tPortInfo), &carrier));
    UT_ASSERT_EQ_INT(FALSE, carrier);
@@ -279,6 +281,19 @@ static void reports_socket_carrier_state(void)
       utt_ODComCarrier(ODPTR2HANDLE(&ut_port, tPortInfo), &carrier));
    UT_ASSERT_EQ_INT(FALSE, carrier);
    ut_poll_events = POLLIN;
+   ut_recv_result = -1;
+   errno = EINTR;
+   UT_ASSERT_EQ_INT(kODRCSuccess,
+      utt_ODComCarrier(ODPTR2HANDLE(&ut_port, tPortInfo), &carrier));
+   UT_ASSERT_EQ_INT(TRUE, carrier);
+   errno = EAGAIN;
+   UT_ASSERT_EQ_INT(kODRCSuccess,
+      utt_ODComCarrier(ODPTR2HANDLE(&ut_port, tPortInfo), &carrier));
+   UT_ASSERT_EQ_INT(TRUE, carrier);
+   errno = ECONNRESET;
+   UT_ASSERT_EQ_INT(kODRCSuccess,
+      utt_ODComCarrier(ODPTR2HANDLE(&ut_port, tPortInfo), &carrier));
+   UT_ASSERT_EQ_INT(FALSE, carrier);
    ut_recv_result = 1;
    UT_ASSERT_EQ_INT(kODRCSuccess,
       utt_ODComCarrier(ODPTR2HANDLE(&ut_port, tPortInfo), &carrier));
@@ -288,6 +303,16 @@ static void reports_socket_carrier_state(void)
       utt_ODComCarrier(ODPTR2HANDLE(&ut_port, tPortInfo), &carrier));
    UT_ASSERT_EQ_INT(FALSE, carrier);
 #endif
+   ut_port.socket = (SOCKET)-1;
+#ifdef ODPLAT_WIN32
+   ut_select_result = 0;
+#else
+   ut_poll_result = 0;
+#endif
+   carrier = TRUE;
+   UT_ASSERT_EQ_INT(kODRCSuccess,
+      utt_ODComCarrier(ODPTR2HANDLE(&ut_port, tPortInfo), &carrier));
+   UT_ASSERT_EQ_INT(FALSE, carrier);
 }
 #endif
 
@@ -297,6 +322,7 @@ static void reports_stdio_hangup_state(void)
    BOOL carrier;
    reset_carrier();
    ut_port.Method = kComMethodStdIO;
+   ut_hangup_checks = 0;
    ut_hangup_pending = 0;
    UT_ASSERT_EQ_INT(kODRCSuccess,
       utt_ODComCarrier(ODPTR2HANDLE(&ut_port, tPortInfo), &carrier));
@@ -305,6 +331,12 @@ static void reports_stdio_hangup_state(void)
    UT_ASSERT_EQ_INT(kODRCSuccess,
       utt_ODComCarrier(ODPTR2HANDLE(&ut_port, tPortInfo), &carrier));
    UT_ASSERT_EQ_INT(FALSE, carrier);
+   ut_hangup_pending = 0;
+   ut_port.bStdioEOF = TRUE;
+   UT_ASSERT_EQ_INT(kODRCSuccess,
+      utt_ODComCarrier(ODPTR2HANDLE(&ut_port, tPortInfo), &carrier));
+   UT_ASSERT_EQ_INT(FALSE, carrier);
+   UT_ASSERT_EQ_UINT(2, ut_hangup_checks);
 }
 #endif
 

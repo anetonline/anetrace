@@ -1,3 +1,4 @@
+#include "../output_mock.h"
 #define UT_CUSTOM_MOCK_ODSizeAdd
 #define UT_CUSTOM_MOCK_ODEditBufferFormatAndIndex
 static BOOL ut_size_add_result;
@@ -34,6 +35,7 @@ static void *ODCALL ut_reallocate(void *original, UINT new_size)
 static void *ut_reallocate(void *original, UINT new_size)
 #endif
 {
+   UT_FLUSHED();
    ++ut_realloc_calls;
    UT_ASSERT_NOT_NULL(original);
    UT_ASSERT_EQ_UINT(ut_expected_realloc_size, new_size);
