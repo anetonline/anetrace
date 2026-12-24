@@ -1,20 +1,34 @@
 /* ANetRACE -- terminal capabilities and the color setting. See caps.h.
  * The query strings follow SyncTERM's docs/cterm.adoc (Device Attributes,
- * CTerm Device Attributes, APC SyncTERM:VER, XTWINOPS 16, DECSET 33/35/2026). */
+ * CTerm Device Attributes, APC SyncTERM:VER, Q;midi, Q;JXL, the cache, the
+ * pixel APCs, XTWINOPS 16, DECSET 33/35/2026). */
 #include "caps.h"
 #include "term.h"
+#include "gfx.h"
+#include "hd.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define APC "\x1b_SyncTERM:"
 #define ST  "\x1b\\"
 
-static int s_ice = 0, s_sync = 0;
+static int s_ice = 0, s_sync = 0, s_cache = 0;
+static int s_hd = 0, s_hd_ready = 0, s_hd_failed = 0;
 
 static void collect(int ms, const int *flag)
 {
     uint64_t end = term_now() + (uint64_t)ms;
     while (term_now() < end && term_online() && !(flag && *flag)) term_key(50);   /* replies land in g_caps */
+}
+
+/* wait for the next cache listing: 1 got one, 0 none came */
+static int list_wait(int ms)
+{
+    int before = g_caps.cache_replies;
+    uint64_t end = term_now() + (uint64_t)ms;
+    while (g_caps.cache_replies == before && term_now() < end && term_online()) term_key(50);
+    return g_caps.cache_replies != before;
 }
 
 void caps_detect(void)
@@ -31,8 +45,17 @@ void caps_detect(void)
     }
     term_ctl("\x1b[<c");                              /* CTerm feature list */
     collect(1200, &g_caps.ctda);
-    if (g_caps.ctda) term_ctl(APC "VER" ST "\x1b[16t");   /* SyncTERM 1.1+ ignores an APC it doesn't know */
-    collect(300, NULL);
+    if (!g_caps.ctda) return;
+    /* SyncTERM 1.1 and later ignore an APC they don't know.  Each of these
+     * needs its cache working (SyncTERM drops every APC otherwise), so the
+     * listing is the test. */
+    term_ctl(APC "VER" ST "\x1b[16t" APC "C;L;anrhd-*" ST);
+    s_cache = list_wait(1500);
+    if (!s_cache) return;
+    if (g_caps.rev_major >= 2 || (g_caps.rev_major == 1 && g_caps.rev_minor >= 333))
+        term_ctl(APC "Q;midi" ST);                    /* can this session play MIDI? */
+    if (g_caps.pixels) term_ctl(APC "Q;JXL" ST);
+    collect(400, NULL);
 }
 
 void caps_start(void)
@@ -52,8 +75,12 @@ void caps_stop(void)
     if (s_ice) term_ctl("\x1b[?35l\x1b[?33l");
     term_set_ice(0);
     term_set_sync(0);
-    s_ice = s_sync = 0;
+    term_set_blit(0, 0);
+    gfx_set_hd(0);
+    s_ice = s_sync = s_hd = 0;
 }
+
+int caps_cache_ok(void) { return s_cache; }
 
 /* SyncTERM: CTerm feature 6, which text-mode SyncTERM leaves out.  Other
  * terminals: answering Secondary DA or XTVERSION means a modern emulator,
@@ -79,17 +106,125 @@ int caps_can_24bit(void)
     return g_caps.da2_kind == 41 || g_caps.da2_kind == 65 || g_caps.da2_kind == 77 || g_caps.da2_kind == 84;
 }
 
+/* HD: SyncTERM's pixel operations (CTerm feature 4) with the extended
+ * palette, a cache that answers, the 8x16 cells the sheet is drawn for, and
+ * SyncTERM 2.0: everything in a race moves every frame, and only 2.0's
+ * synchronized output shows the text and the sprites over it as one. */
+int caps_can_hd(void)
+{
+    return g_caps.cterm && g_caps.ctda && g_caps.pixels && g_caps.ext_pal && s_cache && !s_hd_failed &&
+           g_caps.rev_major >= 2 && g_caps.cell_w == 8 && g_caps.cell_h == 16;
+}
+int caps_hd_on(void) { return s_hd; }
+
+static void b64(const unsigned char *in, size_t n, char *out)
+{
+    static const char T[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    size_t i, o = 0;
+    for (i = 0; i + 2 < n; i += 3) {
+        out[o++] = T[in[i] >> 2]; out[o++] = T[((in[i] & 3) << 4) | (in[i + 1] >> 4)];
+        out[o++] = T[((in[i + 1] & 15) << 2) | (in[i + 2] >> 6)]; out[o++] = T[in[i + 2] & 63];
+    }
+    if (n - i == 1) { out[o++] = T[in[i] >> 2]; out[o++] = T[(in[i] & 3) << 4]; out[o++] = '='; out[o++] = '='; }
+    else if (n - i == 2) { out[o++] = T[in[i] >> 2]; out[o++] = T[((in[i] & 3) << 4) | (in[i + 1] >> 4)]; out[o++] = T[(in[i + 1] & 15) << 2]; out[o++] = '='; }
+    out[o] = 0;
+}
+
+/* APC SyncTERM:<verb><base64 of data> ST */
+static int apc_b64(const char *verb, const unsigned char *data, unsigned size)
+{
+    size_t n = strlen(APC) + strlen(verb) + (size + 2) / 3 * 4 + strlen(ST) + 1;
+    char *s = malloc(n);
+    if (!s) return 0;
+    snprintf(s, n, APC "%s", verb);
+    b64(data, size, s + strlen(s));
+    strcat(s, ST);
+    term_ctl(s);
+    free(s);
+    return 1;
+}
+
+/* is `name` in this BBS's cache?  1 yes, 0 no, -1 no answer */
+static int cached(const char *name)
+{
+    char q[96];
+    snprintf(q, sizeof q, APC "C;L;%s" ST, name);
+    term_ctl(q);
+    if (!list_wait(2500)) return -1;
+    {
+        const char *p = g_caps.cache;
+        size_t n = strlen(name);
+        while (*p) {
+            if (!strncmp(p, name, n) && (p[n] == '\n' || p[n] == 0)) return 1;
+            p = strchr(p, '\n');
+            if (!p) break;
+            p++;
+        }
+    }
+    return 0;
+}
+
+static int store(const char *name, const unsigned char *data, unsigned size)
+{
+    char verb[96];
+    snprintf(verb, sizeof verb, "C;S;%s;", name);
+    return apc_b64(verb, data, size) && cached(name) == 1;
+}
+
+/* The sheet goes into this BBS's SyncTERM cache once (the name carries a
+ * hash of the art, and SyncTERM keeps the file between calls), then into
+ * image buffer 1 each session: the lossless JPEG XL with its alpha where
+ * SyncTERM decodes JXL, else the PPM and its PBM mask. */
+static int hd_prepare(void)
+{
+    int alpha = g_caps.jxl == 1, ok;
+    char t[128];
+    if (s_hd_ready) return 1;
+    if (s_hd_failed) return 0;
+    ok = alpha ? cached(HD_JXL_FILE) == 1 : cached(HD_PPM_FILE) == 1 && cached(HD_PBM_FILE) == 1;
+    if (!ok) {
+        unsigned kb = (alpha ? HD_JXL_SIZE : HD_PPM_SIZE + HD_PBM_SIZE) * 4 / 3 / 1024 + 1;
+        char line[80];
+        scr_clear(ATTR(GRAY, BLACK));
+        scr_center(11, "Sending the HD graphics to your terminal...", ATTR(WHITE, BLACK));
+        snprintf(line, sizeof line, "about %u KB, once: SyncTERM keeps them for this BBS", kb);
+        scr_center(13, line, ATTR(DGRAY, BLACK));
+        scr_flush();
+        ok = alpha ? store(HD_JXL_FILE, HD_JXL, HD_JXL_SIZE)
+                   : store(HD_PPM_FILE, HD_PPM, HD_PPM_SIZE) && store(HD_PBM_FILE, HD_PBM, HD_PBM_SIZE);
+        scr_invalidate();
+    }
+    if (!ok) { s_hd_failed = 1; return 0; }          /* full cache, or a read-only one: stay in 24-bit */
+    if (alpha) snprintf(t, sizeof t, APC "C;LoadJXL;B=1;%s" ST, HD_JXL_FILE);
+    else snprintf(t, sizeof t, APC "C;LoadPPM;B=1;%s" ST APC "C;LoadPBM;%s" ST, HD_PPM_FILE, HD_PBM_FILE);
+    term_ctl(t);
+    s_hd_ready = 1;
+    return 1;
+}
+
 void caps_set_color(int pref)
 {
     int d = DEPTH_16;
-    if (pref == COLOR_24BIT || (pref == COLOR_AUTO && caps_can_24bit())) d = DEPTH_24BIT;
+    s_hd = (pref == COLOR_HD || pref == COLOR_AUTO) && caps_can_hd() && hd_prepare();
+    if (s_hd || pref == COLOR_HD || pref == COLOR_24BIT || (pref == COLOR_AUTO && caps_can_24bit())) d = DEPTH_24BIT;
     else if (pref == COLOR_256 || (pref == COLOR_AUTO && caps_can_256())) d = DEPTH_256;
+    if (pref == COLOR_HD && !s_hd && !caps_can_24bit()) d = caps_can_256() ? DEPTH_256 : DEPTH_16;
     term_set_depth(d);
+    term_set_blit(s_hd, s_hd && g_caps.jxl == 1);
+    gfx_set_hd(s_hd);
 }
 
 int caps_next_color(void)
 {
-    return term_24bit() ? COLOR_16 : term_256() ? COLOR_24BIT : COLOR_256;
+    if (s_hd) return COLOR_16;
+    if (term_24bit()) return caps_can_hd() ? COLOR_HD : COLOR_16;
+    return term_256() ? COLOR_24BIT : COLOR_256;
+}
+
+/* what the screen is showing right now, for the title screen and V */
+const char *caps_display_name(void)
+{
+    return s_hd ? "HD" : term_24bit() ? "24-bit" : term_256() ? "256 colors" : "16 colors";
 }
 
 const char *caps_color_name(int pref)
@@ -97,7 +232,8 @@ const char *caps_color_name(int pref)
     if (pref == COLOR_16) return "16 colors";
     if (pref == COLOR_256) return "256 colors";
     if (pref == COLOR_24BIT) return "24-bit color";
-    return caps_can_24bit() ? "Auto (24-bit color)" : caps_can_256() ? "Auto (256 colors)" : "Auto (16 colors)";
+    if (pref == COLOR_HD) return s_hd ? "HD pixel graphics" : "HD (not on this terminal)";
+    return s_hd ? "Auto (HD pixel graphics)" : caps_can_24bit() ? "Auto (24-bit color)" : caps_can_256() ? "Auto (256 colors)" : "Auto (16 colors)";
 }
 
 static const char *da2_name(void)
@@ -122,10 +258,10 @@ static const char *da2_name(void)
 const char *caps_describe(void)
 {
     static char buf[120];
-    const char *c = caps_can_24bit() ? ", 24-bit color" : caps_can_256() ? ", 256 colors" : "";
+    const char *c = caps_can_hd() ? ", HD" : caps_can_24bit() ? ", 24-bit color" : caps_can_256() ? ", 256 colors" : "";
     if (g_caps.cterm)
-        snprintf(buf, sizeof buf, "%s (CTerm %d.%d)%s", g_caps.ident[0] ? g_caps.ident : g_caps.ctda ? "SyncTERM" : "CTerm terminal",
-                 g_caps.rev_major, g_caps.rev_minor, *c ? c : s_ice ? ", iCE color" : "");
+        snprintf(buf, sizeof buf, "%s (CTerm %d.%d)%s%s", g_caps.ident[0] ? g_caps.ident : g_caps.ctda ? "SyncTERM" : "CTerm terminal",
+                 g_caps.rev_major, g_caps.rev_minor, *c ? c : s_ice ? ", iCE color" : "", g_caps.midi == 1 ? ", MIDI" : "");
     else if (g_caps.ident[0]) snprintf(buf, sizeof buf, "%s%s", g_caps.ident, c);
     else if (g_caps.da2) snprintf(buf, sizeof buf, "%s%s", da2_name(), c);
     else if (g_caps.answered) snprintf(buf, sizeof buf, "ANSI terminal");

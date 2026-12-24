@@ -2,10 +2,33 @@
 #include "gfx.h"
 #include "term.h"
 #include "pal.h"
+#include "hd.h"
 #include <string.h>
 #include <stdlib.h>
 
 Color g_px[PX_H][PX_W];
+
+/* HD bookkeeping.  Every pixel written gets a stamp: how many HD sprites
+ * had been placed when it was written.  A sprite placed at layer L that has
+ * a pixel stamped later than L under its opaque part was drawn over by
+ * something nearer, and can't simply be pasted on top: gfx_hd_settle()
+ * makes that draw call fall back to half blocks, and the frame is drawn
+ * again.  Draw calls are numbered in order (deterministic for a frame). */
+typedef struct { int dx, dy, sx, sy, sw, sh, zoom, flip, ord, layer; } HdBlit;   /* dx, dy: race-view screen pixels */
+#define MAXHD 120
+#define MAXORD 512
+static int g_hd = 0, g_nhb = 0, g_ord = 0, g_layer = 0, g_all_text = 0;
+static HdBlit g_hb[MAXHD];
+static unsigned short g_stamp[PX_H][PX_W];
+static unsigned char g_force[MAXORD];
+#ifdef ANR_TESTING
+char g_dbg_tag = '?';
+static char g_tagbuf[PX_H][PX_W];
+long g_dbg_cover[128];                               /* what covered an HD sprite, by tag */
+#define PUT(y, x, c) (g_px[y][x] = (c), g_stamp[y][x] = (unsigned short)g_layer, g_tagbuf[y][x] = g_dbg_tag)
+#else
+#define PUT(y, x, c) (g_px[y][x] = (c), g_stamp[y][x] = (unsigned short)g_layer)
+#endif
 static Color g_haze_to;
 static int   g_haze = 0;
 void gfx_set_haze(Color to, int amount) { g_haze_to = to; g_haze = term_256() && amount > 0 ? (amount > 256 ? 256 : amount) : 0; }
@@ -23,11 +46,13 @@ void gfx_clear(Color c)
 {
     int x, y;
     for (y = 0; y < PX_H; y++) for (x = 0; x < PX_W; x++) g_px[y][x] = c;
+    memset(g_stamp, 0, sizeof g_stamp);
+    g_nhb = g_ord = g_layer = 0;
 }
 
 void gfx_plot(int x, int y, Color c)
 {
-    if (x >= 0 && x < PX_W && y >= 0 && y < PX_H) g_px[y][x] = c;
+    if (x >= 0 && x < PX_W && y >= 0 && y < PX_H) PUT(y, x, c);
 }
 
 void gfx_hline(int y, int x0, int x1, Color c)
@@ -36,7 +61,7 @@ void gfx_hline(int y, int x0, int x1, Color c)
     if (x0 < 0) x0 = 0;
     if (x1 >= PX_W) x1 = PX_W - 1;
     if (x0 > x1) return;
-    for (; x0 <= x1; x0++) g_px[y][x0] = c;
+    for (; x0 <= x1; x0++) PUT(y, x0, c);
 }
 
 void gfx_rect(int x, int y, int w, int h, Color c)
@@ -76,6 +101,168 @@ void gfx_resolve(int first_row)
             }
         }
     }
+    term_blit_clear();                               /* this frame's sprites, over the cells just drawn */
+    if (g_hd && !g_all_text) {
+        int i;
+        for (i = 0; i < g_nhb; i++) {
+            const HdBlit *h = &g_hb[i];
+            if (h->ord < MAXORD && g_force[h->ord]) continue;
+            scr_blit(h->dx, h->dy + (first_row - 1) * 16, h->sx, h->sy, h->sw, h->sh, h->zoom, h->flip);
+        }
+    }
+    memset(g_force, 0, sizeof g_force);
+    g_all_text = 0;
+}
+
+/* ------------------------------------------------------------------ */
+/*  HD sprites                                                         */
+/* ------------------------------------------------------------------ */
+void gfx_set_hd(int on) { g_hd = !!on; memset(g_force, 0, sizeof g_force); g_all_text = 0; }
+int  gfx_hd(void) { return g_hd; }
+
+static int hd_ok(int ord) { return g_hd && !g_all_text && (ord >= MAXORD || !g_force[ord]) && g_nhb < MAXHD; }
+
+/* sprite `id` with its frame's top left at view pixel (X, Y), `zoom` times,
+ * mirrored if `flip`; nothing at or below view pixel row `limit` */
+static void hd_add(int id, int X, int Y, int zoom, int flip, int limit, int ord)
+{
+    const HdRect *r = &g_hd_rect[id];
+    HdBlit h;
+    int k;
+    if (g_nhb >= MAXHD) return;
+    h.sx = r->x; h.sy = r->y; h.sw = r->w; h.sh = r->h; h.zoom = zoom; h.flip = flip; h.ord = ord;
+    h.dx = X + (flip ? r->fw - r->ox - r->w : r->ox) * zoom;
+    h.dy = Y + r->oy * zoom;
+    if (limit > PX_H * 8) limit = PX_H * 8;
+    if (h.dy < 0) { k = (-h.dy + zoom - 1) / zoom; h.sy += k; h.sh -= k; h.dy += k * zoom; }   /* never over the HUD */
+    if (h.dy + h.sh * zoom > limit) h.sh = (limit - h.dy) / zoom;
+    if (h.sh <= 0 || h.dx >= PX_W * 8 || h.dx + h.sw * zoom <= 0) return;
+    h.layer = g_layer++;
+    g_hb[g_nhb++] = h;
+}
+
+/* the mask (the PBM in hd_data.c): is sheet pixel (x, y) part of a sprite? */
+static int mask_bit(int x, int y)
+{
+    static const unsigned char *bits = NULL;
+    static int w = 0, h = 0;
+    if (!bits) {                                       /* "P4\n<w> <h>\n" then the rows */
+        const unsigned char *p = HD_PBM + 3, *end = HD_PBM + HD_PBM_SIZE;
+        while (p < end && *p >= '0' && *p <= '9') w = w * 10 + (*p++ - '0');
+        if (p < end) p++;
+        while (p < end && *p >= '0' && *p <= '9') h = h * 10 + (*p++ - '0');
+        if (p < end) p++;
+        if (w <= 0 || h <= 0 || (long)(end - p) < (long)h * ((w + 7) / 8)) return 1;
+        bits = p;
+    }
+    if (x < 0 || y < 0 || x >= w || y >= h) return 0;
+    return (bits[y * ((w + 7) / 8) + x / 8] >> (7 - x % 8)) & 1;
+}
+
+/* is any of race pixel (gx, gy) covered by sprite h's opaque pixels? */
+static int hd_covers(const HdBlit *h, int gx, int gy)
+{
+    int x0 = gx * 8, y0 = gy * 8, x, y;
+    for (y = y0; y < y0 + 8; y++) {
+        int i = y - h->dy;
+        if (i < 0 || i >= h->sh * h->zoom) continue;
+        for (x = x0; x < x0 + 8; x++) {
+            int j = x - h->dx;
+            if (j < 0 || j >= h->sw * h->zoom) continue;
+            j /= h->zoom;
+            if (mask_bit(h->sx + (h->flip ? h->sw - 1 - j : j), h->sy + i / h->zoom)) return 1;
+        }
+    }
+    return 0;
+}
+
+int gfx_hd_settle(int pass)
+{
+    int i, any = 0;
+    if (!g_hd || g_all_text) return 0;
+    for (i = 0; i < g_nhb; i++) {
+        const HdBlit *h = &g_hb[i];
+        int gx0 = h->dx / 8, gx1 = (h->dx + h->sw * h->zoom - 1) / 8, gy0 = h->dy / 8, gy1 = (h->dy + h->sh * h->zoom - 1) / 8, gx, gy, hit = 0;
+        if (h->ord < MAXORD && g_force[h->ord]) continue;
+        if (gx0 < 0) gx0 = 0;
+        if (gy0 < 0) gy0 = 0;
+        if (gx1 >= PX_W) gx1 = PX_W - 1;
+        if (gy1 >= PX_H) gy1 = PX_H - 1;
+        for (gy = gy0; gy <= gy1 && !hit; gy++)
+            for (gx = gx0; gx <= gx1 && !hit; gx++)
+                if (g_stamp[gy][gx] > h->layer && hd_covers(h, gx, gy)) {
+                    hit = 1;
+#ifdef ANR_TESTING
+                    g_dbg_cover[g_tagbuf[gy][gx] & 127]++;
+#endif
+                }
+        if (hit) { any = 1; if (h->ord < MAXORD) g_force[h->ord] = 1; else g_all_text = 1; }
+    }
+    if (any && pass >= 2) g_all_text = 1;              /* still tangled: half blocks this frame */
+    return any;
+}
+
+/* the size from a ladder of base widths, zoomed 1-8 times, nearest to
+ * `want` -- a few percent off is worth it for a sharper, less zoomed one */
+static int pick_size(const short *ladder, int n, int want, int *zoom)
+{
+    int i, z, best = -1, bz = 1, berr = 1 << 30;
+    if (want < 1) want = 1;
+    for (z = 1; z <= 8; z++)
+        for (i = 0; i < n; i++) {
+            int err = abs(ladder[i] * z - want) * 100 / want + z * 2;
+            if (err < berr) { berr = err; best = i; bz = z; }
+        }
+    *zoom = bz;
+    return best;
+}
+
+static int scheme(const unsigned char (*t)[3], int n, Color a, Color b, Color c)
+{
+    int i;
+    for (i = 0; i < n; i++) if (t[i][0] == a && t[i][1] == b && t[i][2] == c) return i;
+    return -1;
+}
+
+/* a car or truck as an HD sprite: 1 done, 0 not possible (draw half blocks) */
+static int hd_vehicle(int truck, int cx, int bottom_y, int dest_w, int clip_y, Color m, Color d, Color t, int ord)
+{
+    int s, z, size, id, fw, fh;
+    if (!hd_ok(ord) || g_haze > 110) return 0;        /* deep in the haze: half blocks fade with it */
+    if (dest_w * 8 < 10) return 0;
+    if (truck) {
+        if ((s = scheme(g_hd_traffic_scheme, HD_TRAFFIC_SCHEMES, m, d, t)) < 0) return 0;
+        size = pick_size(g_hd_truck_w, HD_TRUCK_SIZES, dest_w * 8, &z);
+        id = HD_TRUCK(s, size);
+    } else if ((s = scheme(g_hd_rival_scheme, HD_RIVAL_SCHEMES, m, d, t)) >= 0) {
+        size = pick_size(g_hd_car_w, HD_CAR_SIZES, dest_w * 8, &z);
+        id = HD_SPORT(s, size);
+    } else if ((s = scheme(g_hd_traffic_scheme, HD_TRAFFIC_SCHEMES, m, d, t)) >= 0) {
+        size = pick_size(g_hd_car_w, HD_CAR_SIZES, dest_w * 8, &z);
+        id = HD_SEDAN(s, size);
+    } else return 0;
+    fw = g_hd_rect[id].fw * z; fh = g_hd_rect[id].fh * z;
+    hd_add(id, cx * 8 - fw / 2, (bottom_y + 1) * 8 - fh, z, 0, clip_y * 8, ord);
+    return 1;
+}
+
+void gfx_effect(int kind, int cx, int bottom_y, int dest_w, int clip_y, int frame)
+{
+    static const int SPR[3] = { SPR_SPARK, SPR_SMOKE, SPR_BOLT };
+    int ord = g_ord++;
+    if (kind < 0 || kind > FX_BOLT) return;
+    if (hd_ok(ord) && g_haze <= 110) {
+        int id = kind == FX_SPARK ? HD_SPARK_0 + frame % 3 : kind == FX_SMOKE ? HD_SMOKE_0 + frame % 3 : HD_BOLT_0 + frame % 2;
+        int base = g_hd_rect[id].fw, z = (dest_w * 8 + base / 2) / base;
+        if (z >= 1) {
+            int fw, fh;
+            if (z > 4) z = 4;                          /* a bigger burst only gets blockier */
+            fw = g_hd_rect[id].fw * z; fh = g_hd_rect[id].fh * z;
+            hd_add(id, cx * 8 - fw / 2, (bottom_y + 1) * 8 - fh, z, 0, clip_y * 8, ord);
+            return;
+        }
+    }
+    gfx_sprite(&g_sprites[SPR[kind]], cx, bottom_y, dest_w, clip_y, 0, 0, 0);
 }
 
 /* ------------------------------------------------------------------ */
@@ -114,11 +301,12 @@ static void sprite_draw(const Sprite *s, int cx, int bottom_y, int dest_w, int c
             if (x < 0 || x >= PX_W) continue;
             ch = row[dx * sw / dest_w];
             if (ch == '.') continue;
-            if (mono) { g_px[y][x] = hazed(a); continue; }
-            if (ch == 'C') g_px[y][x] = hazed(a);
-            else if (ch == 'D') g_px[y][x] = hazed(b);
-            else if (ch == 'E') g_px[y][x] = hazed(c);
-            else if ((v = hexval(ch)) >= 0) g_px[y][x] = hazed((Color)v);
+            if (mono) { PUT(y, x, hazed(a)); continue; }
+            if (ch == 'C') PUT(y, x, hazed(a));
+            else if (ch == 'D') PUT(y, x, hazed(b));
+            else if (ch == 'E') PUT(y, x, hazed(c));
+            else if (ch == 'T') PUT(y, x, hazed(TC(62, 62, 68)));   /* tires: lighter than the shadow */
+            else if ((v = hexval(ch)) >= 0) PUT(y, x, hazed((Color)v));
         }
     }
 }
@@ -140,28 +328,45 @@ void gfx_sprite_mono(const Sprite *s, int cx, int bottom_y, int dest_w, int clip
  * two tail lights. */
 static const char *const car4[]  = { ".DD.", "CccC" };
 static const char *const car6[]  = { ".D77D.", "CCCCCC", "cDDDDc" };
-static const char *const car8[]  = { ".D7777D.", "CCCCCCCC", "ccCCCCcc", "D0DDDD0D" };
+static const char *const car8[]  = { ".D7777D.", "CCCCCCCC", "ccCCCCcc", "DTDDDDTD" };
 static const char *const car10[] = { "..DDDDDD..", ".D777777D.", "CCCCCCCCCC", "CccCCCCccC", "DDDDDDDDDD" };
-static const char *const car12[] = { "...DDDDDD...", "..D777777D..", ".CCCCCCCCCC.", "CccCCCCCCccC", "DDDDDDDDDDDD", ".00......00." };
+static const char *const car12[] = { "...DDDDDD...", "..D777777D..", ".CCCCCCCCCC.", "CccCCCCCCccC", "DDDDDDDDDDDD", ".TT......TT." };
 static const char *const trk5[]  = { "EEEEE", "ECCCE", "cDDDc" };
 static const char *const trk8[]  = { "EEEEEEEE", "ECCCCCCE", "ECCCCCCE", "ECCCCCCE", "cDDDDDDc" };
 static const char *const trk11[] = { "EEEEEEEEEEE", "ECCCCDCCCCE", "ECCCCDCCCCE", "ECCCCDCCCCE", "ECCCCDCCCCE", "EcCCCDCCCcE", "DDDDDDDDDDD" };
 static const Sprite LOD_CAR[] = { { 4, 2, car4 }, { 6, 3, car6 }, { 8, 4, car8 }, { 10, 5, car10 }, { 12, 6, car12 } };
 static const Sprite LOD_TRK[] = { { 5, 3, trk5 }, { 8, 5, trk8 }, { 11, 7, trk11 } };
 
+/* The shadow a vehicle throws on the road: the road under it, darkened, one
+ * row deep and a little wider than the car, and a fainter row below that. */
+static void road_shadow(int cx, int bottom_y, int w, int clip_y)
+{
+    int y, x, x0 = cx - w / 2, rows = w >= 8 ? 2 : 1;
+    if (clip_y > PX_H) clip_y = PX_H;
+    for (y = bottom_y; y < bottom_y + rows; y++) {
+        int in = y > bottom_y ? 1 + w / 8 : 0;          /* the lower row is narrower */
+        if (y < 0 || y >= clip_y) continue;
+        for (x = x0 + in; x < x0 + w - in; x++)
+            if (x >= 0 && x < PX_W && g_px[y][x] != PX_NONE)
+                PUT(y, x, pal_mix(g_px[y][x], TC(0, 0, 0), (y > bottom_y ? 110 : 170) * (256 - g_haze) / 256));
+    }
+}
+
 void gfx_vehicle(int truck, int cx, int bottom_y, int dest_w, int clip_y,
                  Color main_c, Color dark_c, Color trim_c, int mono, Color mono_c)
 {
     const Sprite *big = &g_sprites[truck ? SPR_TRUCK_REAR : SPR_CAR_REAR], *s = big;
     const Sprite *lod = truck ? LOD_TRK : LOD_CAR;
-    int n = truck ? 3 : 5, i, w = dest_w;
+    int n = truck ? 3 : 5, i, w = dest_w, ord = g_ord++;
     if (dest_w < 2) return;
+    if (!mono && hd_vehicle(truck, cx, bottom_y, dest_w, clip_y, main_c, dark_c, trim_c, ord)) return;
     if (dest_w < gfx_sprite_w(big) - 2) {
         s = &lod[0];
         for (i = 1; i < n; i++)                       /* the nearest hand-made size */
             if (abs(lod[i].w - dest_w) <= abs(s->w - dest_w)) s = &lod[i];
         w = s->w;
     }
+    if (!mono) road_shadow(cx, bottom_y, w + 2, clip_y); /* without it the car hangs in the air */
     if (w >= 6) {                                      /* a dark outline lifts it off the road */
         sprite_draw(s, cx - 1, bottom_y, w, clip_y, 1, BLACK, BLACK, BLACK);
         sprite_draw(s, cx + 1, bottom_y, w, clip_y, 1, BLACK, BLACK, BLACK);
@@ -183,7 +388,7 @@ SPR(s_car) = {
     "CCEECCCCCCCCEECC",
     "CccCCC0000CCCccC",
     "DDDDDDDDDDDDDDDD",
-    ".00..........00.",
+    ".TT..........TT.",
 };
 SPR(s_truck) = {
     "EEEEEEEEEEEEEEEEEE",
@@ -196,7 +401,7 @@ SPR(s_truck) = {
     "ECCCCCCCCCCCCCCCCE",
     "EccCCCCCCCCCCCCccE",
     "DDDDDDDDDDDDDDDDDD",
-    ".000..........000.",
+    ".TTT..........TTT.",
 };
 SPR(s_palm) = {
     "...a2.....2a....",
@@ -475,10 +680,28 @@ SPR(s_player) = {
 #define PLAYER_W 28
 #define PLAYER_H 12
 
-void gfx_player_car(int cx, int bottom_y, int lean, Color main_c, Color dark_c,
+void gfx_player_car(int body, int cx, int bottom_y, int lean, Color main_c, Color dark_c,
                     Color trim_c, int brake_lights, int nitro_flame, int smoke, int frame)
 {
-    int x0 = cx - PLAYER_W / 2, y0 = bottom_y - PLAYER_H + 1, r, i;
+    int x0 = cx - PLAYER_W / 2, y0 = bottom_y - PLAYER_H + 1, r, i, ord = g_ord++;
+    if (body >= 0 && body <= 5 && hd_ok(ord)) {
+        /* the same 28 x 12 race pixels, pasted at 2x from the 112 x 48 sprite;
+         * leaning left is leaning right, mirrored */
+        int fw = HD_PLAYER_W * 2, fh = HD_PLAYER_H * 2, X = cx * 8 - fw / 2, Y = (bottom_y + 1) * 8 - fh, flip = lean < 0;
+        hd_add(HD_PLAYER(body, lean != 0), X, Y, 2, flip, PX_H * 8, ord);
+        if (brake_lights && body < 5) hd_add(HD_BRAKE_0 + body, X, Y, 2, flip, PX_H * 8, ord);
+        if (nitro_flame)
+            for (i = 0; i < 2; i++) {
+                int px = g_hd_pipe[body][i][0], py = g_hd_pipe[body][i][1], fl = HD_FLAME_0 + (frame + i) % 3;
+                if (flip) px = HD_PLAYER_W - px;
+                hd_add(fl, X + px * 2 - g_hd_rect[fl].fw, Y + py * 2 - 10, 2, (frame + i) & 1, PX_H * 8, ord);
+            }
+        if (smoke) {
+            int sm = HD_SMOKE_0 + (frame / 2) % 3;
+            hd_add(sm, X + fw / 2 + ((frame / 2) % 2 ? -88 : 24), Y + 8 - (frame % 3) * 8, 2, frame & 4, PX_H * 8, ord);
+        }
+        return;
+    }
     for (r = 0; r < PLAYER_H; r++) {
         int shift = r < 6 ? lean * (r < 3 ? 2 : 1) : 0;    /* the body leans into a turn */
         const char *row = s_player[r];
@@ -507,9 +730,8 @@ void gfx_player_car(int cx, int bottom_y, int lean, Color main_c, Color dark_c,
         }
     }
     if (smoke) {                            /* heavy damage: smoke off the back */
-        const Sprite *s = &g_sprites[SPR_SMOKE];
         int sx = cx + ((frame / 2) % 2 ? -6 : 5);
-        gfx_sprite(s, sx, y0 + 2 - (frame % 3), 8, PX_H, 0, 0, 0);
+        gfx_sprite(&g_sprites[SPR_SMOKE], sx, y0 + 2 - (frame % 3), 8, PX_H, 0, 0, 0);
     }
 }
 

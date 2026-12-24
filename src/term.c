@@ -32,10 +32,12 @@ static int   g_ice = 0, g_sync = 0, g_depth = DEPTH_16;
  * scr_putc() never stores a 0 byte. */
 static char   g_out[96 * 1024];
 static size_t g_outlen = 0;
+static unsigned long g_sends = 0;     /* how many times output has gone out */
 
 static void out_send(void)
 {
     if (!g_outlen) return;
+    g_sends++;
     g_out[g_outlen] = '\0';
     od_disp_emu(g_out, TRUE);
     g_outlen = 0;
@@ -210,6 +212,7 @@ static void sgr_to(int64_t from, int64_t to, char *buf)
 void scr_clear(uint8_t attr)
 {
     int x, y;
+    term_blit_clear();
     for (y = 0; y < SCR_H; y++)
         for (x = 0; x < SCR_W; x++) { g_back[y][x].ch = ' '; g_back[y][x].fg = attr & 15; g_back[y][x].bg = attr >> 4; }
 }
@@ -275,14 +278,159 @@ uint8_t scr_attr(int x, int y)
 
 void scr_invalidate(void) { g_front_valid = 0; t_attr = -1; t_x = t_y = -1; }
 
+/* ------------------------------------------------------------------ */
+/*  Pixel sprites                                                      */
+/* ------------------------------------------------------------------ */
+/* Cells are 8x16 pixels whenever sprites are on (caps.c checks). */
+#define CW 8
+#define CH 16
+#define MAXBLIT 128
+#define SNAPCELLS 8192
+typedef struct {
+    int dx, dy, w, h;                   /* on screen */
+    int sx, sy, sw, sh, zoom, flip;     /* in the sheet */
+    int c0, r0, c1, r1;                 /* the screen cells it covers (0-based, inclusive) */
+    int snap;                           /* g_snap index: those cells when it was registered */
+} Blit;
+static Blit g_new[MAXBLIT], g_shown[MAXBLIT];
+static int  g_nnew = 0, g_nshown = 0, g_blit = 0, g_alpha = 0, g_nsnap = 0;
+static Cell g_snap[SNAPCELLS];
+static unsigned char g_redo[SCR_H][SCR_W];    /* send again: a sprite is pasted over it */
+static unsigned char g_draw[MAXBLIT];
+static char  g_ctl[64 * 1024];                /* this frame's pastes, sent in one go */
+static size_t g_nctl = 0;
+
+void term_set_blit(int on, int alpha)
+{
+    g_blit = !!on; g_alpha = !!alpha;
+    g_nnew = g_nshown = g_nsnap = 0;
+    scr_invalidate();
+}
+int term_blit_on(void) { return g_blit; }
+void term_blit_clear(void) { g_nnew = 0; g_nsnap = 0; }
+
+void scr_blit(int dx, int dy, int sx, int sy, int sw, int sh, int zoom, int flip)
+{
+    Blit *b;
+    int r, c, n;
+    if (!g_blit || g_nnew >= MAXBLIT || sw <= 0 || sh <= 0 || zoom < 1) return;
+    b = &g_new[g_nnew];
+    b->dx = dx; b->dy = dy; b->w = sw * zoom; b->h = sh * zoom;
+    b->sx = sx; b->sy = sy; b->sw = sw; b->sh = sh; b->zoom = zoom; b->flip = !!flip;
+    if (dx >= SCR_W * CW || dy >= SCR_H * CH || dx + b->w <= 0 || dy + b->h <= 0) return;
+    b->c0 = dx < 0 ? 0 : dx / CW;
+    b->r0 = dy < 0 ? 0 : dy / CH;
+    b->c1 = (dx + b->w - 1) / CW; if (b->c1 >= SCR_W) b->c1 = SCR_W - 1;
+    b->r1 = (dy + b->h - 1) / CH; if (b->r1 >= SCR_H) b->r1 = SCR_H - 1;
+    n = (b->c1 - b->c0 + 1) * (b->r1 - b->r0 + 1);
+    if (g_nsnap + n > SNAPCELLS) return;
+    b->snap = g_nsnap;
+    for (r = b->r0; r <= b->r1; r++) for (c = b->c0; c <= b->c1; c++) g_snap[g_nsnap++] = g_back[r][c];
+    g_nnew++;
+}
+
+static int blit_same(const Blit *a, const Blit *b)
+{
+    return a->dx == b->dx && a->dy == b->dy && a->sx == b->sx && a->sy == b->sy && a->sw == b->sw &&
+           a->sh == b->sh && a->zoom == b->zoom && a->flip == b->flip;
+}
+static int cell_same(const Cell *a, const Cell *b) { return a->ch == b->ch && a->fg == b->fg && a->bg == b->bg; }
+static int cell_stale(int r, int c)              /* the terminal doesn't show this cell's text yet */
+{
+    return g_redo[r][c] || g_back[r][c].ch != g_front[r][c].ch || look(g_back[r][c].fg, g_back[r][c].bg) != g_front[r][c].key;
+}
+static void blit_mark(const Blit *b, int *changed)
+{
+    int r, c;
+    for (r = b->r0; r <= b->r1; r++) for (c = b->c0; c <= b->c1; c++) if (!g_redo[r][c]) { g_redo[r][c] = 1; *changed = 1; }
+}
+static int blit_stale(const Blit *b)
+{
+    int r, c;
+    for (r = b->r0; r <= b->r1; r++) for (c = b->c0; c <= b->c1; c++) if (cell_stale(r, c)) return 1;
+    return 0;
+}
+
+/* Before the text: which sprites get pasted this frame, and every cell
+ * under them, so each lands on freshly drawn text.  A sprite that has gone
+ * (or moved) gives its cells back to the text; one pasted again repaints its
+ * cells, which can wipe part of a neighbour, which then is pasted again. */
+static void blit_plan(void)
+{
+    int i, j, changed = 0;
+    memset(g_redo, 0, sizeof g_redo);
+    for (i = 0; i < g_nshown; i++) {
+        for (j = 0; j < g_nnew && !blit_same(&g_shown[i], &g_new[j]); j++) ;
+        if (j == g_nnew) blit_mark(&g_shown[i], &changed);
+    }
+    for (i = 0; i < g_nnew; i++) {
+        for (j = 0; j < g_nshown && !blit_same(&g_new[i], &g_shown[j]); j++) ;
+        g_draw[i] = j == g_nshown || blit_stale(&g_new[i]);
+    }
+    do {
+        changed = 0;
+        for (i = 0; i < g_nnew; i++) if (g_draw[i]) blit_mark(&g_new[i], &changed);
+        for (i = 0; i < g_nnew; i++) if (!g_draw[i] && blit_stale(&g_new[i])) { g_draw[i] = 1; changed = 1; }
+    } while (changed);
+}
+
+static void paste(const Blit *b, int sx, int sy, int sw, int sh, int dx, int dy)
+{
+    char z[40] = "", m[48] = "";
+    if (sw <= 0 || sh <= 0) return;
+    if (g_nctl + 220 >= sizeof g_ctl) { g_ctl[g_nctl] = 0; term_ctl(g_ctl); g_nctl = 0; }
+    if (b->zoom > 1) snprintf(z, sizeof z, ";ZX=%d;ZY=%d", b->zoom, b->zoom);
+    if (!g_alpha) snprintf(m, sizeof m, ";MBUF;MX=%d;MY=%d", sx, sy);
+    g_nctl += (size_t)snprintf(g_ctl + g_nctl, sizeof g_ctl - g_nctl,
+                               "\x1b_SyncTERM:P;Paste;SX=%d;SY=%d;SW=%d;SH=%d;DX=%d;DY=%d%s%s%s;B=1\x1b\\",
+                               sx, sy, sw, sh, dx, dy, z, b->flip ? ";FX" : "", m);
+}
+
+/* after the text: paste them, in order, so later ones stay on top */
+static void blit_paste(void)
+{
+    int i, r, c;
+    for (i = 0; i < g_nnew; i++) {
+        const Blit *b = &g_new[i];
+        const Cell *snap = &g_snap[b->snap];
+        int clean = 1, cols = b->c1 - b->c0 + 1;
+        if (!g_draw[i]) continue;
+        for (r = b->r0; r <= b->r1 && clean; r++)
+            for (c = b->c0; c <= b->c1; c++) if (!cell_same(&g_back[r][c], &snap[(r - b->r0) * cols + c - b->c0])) { clean = 0; break; }
+        if (clean) { paste(b, b->sx, b->sy, b->sw, b->sh, b->dx, b->dy); continue; }
+        /* drawn over in part: paste only into the cells still its own,
+         * whole sheet pixels inside each (a zoomed pixel may straddle two) */
+        for (r = b->r0; r <= b->r1; r++)
+            for (c = b->c0; c <= b->c1; c++) {
+                int z = b->zoom, lx0, lx1, ly0, ly1, j0, j1, i0, i1;
+                if (!cell_same(&g_back[r][c], &snap[(r - b->r0) * cols + c - b->c0])) continue;
+                lx0 = c * CW - b->dx; lx1 = lx0 + CW; ly0 = r * CH - b->dy; ly1 = ly0 + CH;
+                if (lx0 < 0) lx0 = 0;
+                if (ly0 < 0) ly0 = 0;
+                if (lx1 > b->w) lx1 = b->w;
+                if (ly1 > b->h) ly1 = b->h;
+                j0 = (lx0 + z - 1) / z; j1 = lx1 / z; i0 = (ly0 + z - 1) / z; i1 = ly1 / z;
+                if (j1 <= j0 || i1 <= i0) continue;
+                paste(b, b->sx + (b->flip ? b->sw - j1 : j0), b->sy + i0, j1 - j0, i1 - i0, b->dx + j0 * z, b->dy + i0 * z);
+            }
+    }
+    memcpy(g_shown, g_new, sizeof g_new[0] * (size_t)g_nnew);
+    g_nshown = g_nnew;
+    if (g_nctl) { g_ctl[g_nctl] = 0; term_ctl(g_ctl); g_nctl = 0; }
+}
+
 void scr_flush(void)
 {
     int x, y, cx = t_x, cy = t_y;
     int64_t cur = t_attr;
     char esc[80];
     size_t start;
+    int sprites = g_blit && (g_nnew || g_nshown);
+    unsigned long sends = g_sends;
     if (g_sync) out_str("\x1b[?2026h");              /* the frame appears all at once */
     start = g_outlen;
+    if (sprites) blit_plan();
+    else memset(g_redo, 0, sizeof g_redo);
     if (!g_front_valid) {
         out_str("\x1b[0m\x1b[2J\x1b[H");
         cur = 7; cx = 0; cy = 0;
@@ -295,7 +443,7 @@ void scr_flush(void)
             int64_t bs = look(b.fg, b.bg);
             unsigned char ch = b.ch;
             if (x == SCR_W - 1 && y == SCR_H - 1) continue;
-            if (ch == g_front[y][x].ch && bs == g_front[y][x].key) continue;
+            if (!g_redo[y][x] && ch == g_front[y][x].ch && bs == g_front[y][x].key) continue;
             /* re-sending a short run of unchanged cells beats a cursor jump,
              * as long as they need no color change */
             if (cy == y && cx < x && x - cx <= 4) {
@@ -326,9 +474,17 @@ void scr_flush(void)
         }
     }
     t_attr = cur; t_x = cx; t_y = cy;
-    if (g_sync) {
-        if (g_outlen == start) g_outlen = start - 8;  /* nothing changed: drop the empty BSU */
-        else out_str("\x1b[?2026l");
+    {
+        int text = g_outlen != start || g_sends != sends, pasted = 0;
+        if (sprites) {
+            int i;
+            for (i = 0; i < g_nnew; i++) pasted |= g_draw[i];
+            blit_paste();                             /* term_ctl() sends the text first */
+        }
+        if (g_sync) {
+            if (!text && !pasted && g_sends == sends && g_outlen == start) g_outlen = start - 8;   /* nothing changed: drop the empty BSU */
+            else out_str("\x1b[?2026l");
+        }
     }
     out_send();
 }
@@ -401,6 +557,11 @@ static void da_reply(int priv, const long *v, int nv, int final)
             if (v[i] == 4) g_caps.pixels = 1;
             if (v[i] == 6) g_caps.ext_pal = 1;
         }
+    } else if (final == 'n' && priv == '=' && nv >= 3 && v[0] == 7) {
+        /* audio: 7;102;avail answers the MIDI query; 7;<channel>;<state> is a
+         * channel's state (sent by itself when an armed channel goes idle) */
+        if (v[1] == 102) g_caps.midi = v[2] ? 1 : 0;
+        else if (v[1] <= 16) { g_caps.audio_chan = (int)v[1]; g_caps.audio_state = (int)v[2]; g_caps.audio_events++; }
     }
 }
 
@@ -417,7 +578,7 @@ static int escape_sequence(void)
         /* APC / OSC / DCS / PM / SOS: read to ST (ESC \) or BEL.  Two name
          * the terminal (APC SyncTERM:VER;<v> and XTVERSION's DCS >|<name>) */
         int prev = 0, k, kind = c, len = 0;
-        char s[96];
+        char s[1024];
         for (k = 0; k < 65536; k++) {
             c = rd(SEQ_BYTE_MS);
             if (c < 0 || (c & 0x1000)) break;
@@ -426,6 +587,18 @@ static int escape_sequence(void)
             prev = c;
         }
         s[len] = 0;
+        if (kind == '_' && !strncmp(s, "SyncTERM:C;L\n", 13)) {     /* a cache listing: keep the names */
+            const char *q = s + 13;
+            int o = 0;
+            while (*q && o < (int)sizeof g_caps.cache - 2) {
+                while (*q && *q != '\t' && *q != '\n' && o < (int)sizeof g_caps.cache - 2) g_caps.cache[o++] = *q++;
+                while (*q && *q != '\n') q++;
+                if (*q == '\n') { q++; g_caps.cache[o++] = '\n'; }
+            }
+            g_caps.cache[o] = 0;
+            g_caps.cache_replies++;
+            return KEY_NONE;
+        }
         {
             const char *name = kind == '_' && !strncmp(s, "SyncTERM:VER;", 13) ? s + 13
                              : kind == 'P' && !strncmp(s, ">|", 2) ? s + 2 : NULL;
@@ -465,7 +638,8 @@ static int escape_sequence(void)
     }
     nv++;
     if (n == 1 && c == 'M') { rd(SEQ_BYTE_MS); rd(SEQ_BYTE_MS); rd(SEQ_BYTE_MS); return KEY_NONE; }   /* X10 mouse */
-    if (priv && (c == 'c' || c == 'n')) { da_reply(priv, v, nv, c); return KEY_NONE; }
+    if (priv == '=' && interm == '-' && c == 'n' && v[0] == 1) { g_caps.jxl = v[1] == 1; return KEY_NONE; }   /* Q;JXL */
+    if (priv && !interm && (c == 'c' || c == 'n')) { da_reply(priv, v, nv, c); return KEY_NONE; }
     if (!priv && !interm && c == 't' && nv >= 3 && v[0] == 6) { g_caps.cell_h = (int)v[1]; g_caps.cell_w = (int)v[2]; return KEY_NONE; }
     if (priv || interm) return KEY_NONE;
     switch (c) {
@@ -528,6 +702,24 @@ void term_sleep(int ms) { if (ms > 0) od_sleep((tODMilliSec)ms); }
 
 /* od_carrier() is meaningless in local mode (it reports FALSE there). */
 int term_online(void) { return od_control.baud == 0 || od_carrier(); }
+
+/* Read and drop input until the terminal's audio channel reports going idle
+ * (and briefly after), at most max_ms.  On exit: that report must reach the
+ * door, not the BBS's menu, where it would arrive as typed keys. */
+void term_drain(int max_ms, int want_audio)
+{
+    uint64_t start = term_now(), quiet_from = 0;
+    int ev0 = g_caps.audio_events;
+    out_send();
+    while (term_now() - start < (uint64_t)max_ms && term_online()) {
+        term_key(50);
+        if (!want_audio || g_caps.audio_events != ev0) {
+            if (!quiet_from) quiet_from = term_now();
+            if (term_now() - quiet_from >= 250) break;
+        }
+    }
+    g_npend = 0;
+}
 
 void term_init(void)
 {

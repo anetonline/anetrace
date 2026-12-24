@@ -57,6 +57,11 @@ typedef struct {
     int da2, da2_kind, da2_ver;        /* answered Secondary DA: a modern terminal */
     char ident[48];                    /* SyncTERM:VER, or XTVERSION */
     int cell_w, cell_h;                /* one character cell in pixels (CSI 16 t) */
+    int jxl;                           /* SyncTERM decodes JPEG XL (Q;JXL): 1 yes */
+    char cache[512];                   /* the last SyncTERM:C;L listing (names, one per line) */
+    int cache_replies;
+    int midi;                          /* Q;midi: 1 this session can play MIDI */
+    int audio_chan, audio_state, audio_events;   /* the last audio channel report, and a count */
 } TermCaps;
 extern TermCaps g_caps;
 
@@ -77,10 +82,24 @@ uint8_t  scr_attr(int x, int y);     /* attribute currently in the back buffer (
 void     scr_flush(void);
 void     scr_invalidate(void);         /* next flush repaints everything */
 
+/* Pixel sprites (SyncTERM HD): rectangles of the sprite sheet in SyncTERM's
+ * image buffer 1, pasted over the text.  Register them after the text under
+ * them is drawn (scr_clear() and term_blit_clear() start a new list);
+ * scr_flush() sends the cells under any sprite that has to be pasted again,
+ * then pastes, so a sprite always lands on fresh text and its soft edges
+ * blend once.  A cell drawn over after its sprite was registered (a dialog)
+ * is left to the text.  dx, dy: screen pixels of the top left; zoom: whole
+ * times; flip: mirrored left to right. */
+void     term_set_blit(int on, int alpha);   /* alpha: the sheet has its own (JXL), no mask */
+int      term_blit_on(void);
+void     term_blit_clear(void);
+void     scr_blit(int dx, int dy, int sx, int sy, int sw, int sh, int zoom, int flip);
+
 int      term_key(int wait_ms);        /* KEY_NONE on timeout */
 int      term_dir(int k);              /* arrow keys -> KEY_UP.., anything else 0 */
 uint64_t term_now(void);               /* milliseconds, monotonic */
 void     term_sleep(int ms);
 int      term_online(void);
+void     term_drain(int max_ms, int want_audio);   /* on exit: swallow late terminal reports */
 
 #endif

@@ -163,6 +163,12 @@ Once everyone has come over you can delete `anetrace_data/`.
 - Callers need an ANSI terminal of at least 80x24 with the CP437 character
   set (SyncTERM, NetRunner, Mystic/ENiGMA web clients, PuTTY with CP437...).
   Callers without ANSI are told so and can still choose to try.
+- SyncTERM callers get more: HD graphics and music on SyncTERM 2.0, sound
+  effects on 1.x. The door asks the terminal what it can do and sends these
+  only to a terminal that says yes; every other terminal gets plain ANSI and
+  nothing else. HD art and music go into SyncTERM's cache for your BBS (the
+  first visit sends about 260 KB of art and 16 KB of music), so they are
+  sent once, not every call.
 - ANetRACE sends only the screen cells that change, usually 15-25 KB/s while
   racing at 12.5 frames a second and far less in the menus. Callers on slow
   links can press O on the title screen for low detail (no ground stripes,

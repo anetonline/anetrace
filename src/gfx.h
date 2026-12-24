@@ -71,8 +71,22 @@ enum {
 extern const Sprite g_sprites[SPR_COUNT];
 int gfx_sprite_w(const Sprite *s);
 
-/* the player's car, drawn at a fixed size; lean -1/0/+1 for steering */
-void gfx_player_car(int cx, int bottom_y, int lean, Color main_c, Color dark_c,
+/* the player's car, drawn at a fixed size; lean -1/0/+1 for steering.
+ * body: which car (0-4; 5 burnt out) for its HD sprite, -1 half blocks only */
+void gfx_player_car(int body, int cx, int bottom_y, int lean, Color main_c, Color dark_c,
                     Color trim_c, int brake_lights, int nitro_flame, int smoke, int frame);
+
+/* sparks, smoke, a shot: dest_w pixels wide, like a sprite */
+enum { FX_SPARK, FX_SMOKE, FX_BOLT };
+void gfx_effect(int kind, int cx, int bottom_y, int dest_w, int clip_y, int frame);
+
+/* HD (caps.c turns it on): the cars and effects become SyncTERM pixel
+ * sprites, pasted by gfx_resolve() through term.c.  If something nearer is
+ * drawn over one in half blocks, gfx_hd_settle() returns 1: draw the frame
+ * again (same random numbers), with those calls as half blocks.  Call it
+ * after drawing, before gfx_resolve(); pass counts from 0. */
+void gfx_set_hd(int on);
+int  gfx_hd(void);
+int  gfx_hd_settle(int pass);
 
 #endif

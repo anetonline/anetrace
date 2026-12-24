@@ -11,10 +11,12 @@
 #include "race.h"
 #include "ibbs.h"
 #include "caps.h"
+#include "snd.h"
 #include "pal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
 #ifdef _WIN32
 #include <windows.h>
 #include <direct.h>
@@ -29,7 +31,7 @@
 #include <unistd.h>
 #endif
 
-#define ANETRACE_VERSION "2.2.0"
+#define ANETRACE_VERSION "2.3.0"
 #define MENU_IDLE_MS     (5 * 60 * 1000)
 
 static Profile g_prof;
@@ -209,6 +211,7 @@ static int wait_key(int ms)
         int k;
         int64_t left = (int64_t)(end - term_now());
         if (left <= 0 || !term_online()) return KEY_NONE;
+        snd_poll();                                   /* keeps the music going round */
         k = term_key(left > 500 ? 500 : (int)left);
         if (k != KEY_NONE) return k;
     }
@@ -272,9 +275,9 @@ static void bar_cells(int x, int y, int width, double frac, uint8_t on, uint8_t 
 /* ------------------------------------------------------------------ */
 /*  Title screen                                                       */
 /* ------------------------------------------------------------------ */
-enum { M_RACE, M_GARAGE, M_PERKS, M_BOARDS, M_ACH, M_DAILY, M_HELP, M_QUIT, M_COUNT };
+enum { M_RACE, M_GARAGE, M_PERKS, M_BOARDS, M_ACH, M_DAILY, M_HELP, M_OPTS, M_QUIT, M_COUNT };
 static const char *const MENU[M_COUNT] = {
-    "[R]ace", "[G]arage", "[P]erks", "[L]eaders", "[A]wards", "[D]aily", "[H]elp", "[Q]uit"
+    "[R]ace", "[G]arage", "[P]erks", "[L]eaders", "[A]wards", "[D]aily", "[H]elp", "[O]ptions", "[Q]uit"
 };
 
 static void draw_title(int sel)
@@ -290,7 +293,15 @@ static void draw_title(int sel)
     scr_fill(1, 22, 80, 1, ' ', ATTR(GRAY, BLACK));
     fmt_money(g_prof.cash, money, sizeof money);
     snprintf(line, sizeof line, "%s   Level %d   %s   %s", g_prof.name, g_prof.level, money, g_cars[g_prof.car].name);
-    scr_put((80 - (int)strlen(line)) / 2, 22, line, ATTR(LCYAN, BLACK));
+    {                                   /* and what the screen is showing, with the key to change it */
+        char disp[40];
+        int dw = snprintf(disp, sizeof disp, "Display: %s [V]", caps_display_name()), lw = (int)strlen(line);
+        if (lw + 3 + dw > 78) dw = snprintf(disp, sizeof disp, "%s [V]", caps_display_name());
+        if (lw + 3 + dw > 78) { line[78 - 3 - dw] = 0; lw = (int)strlen(line); }
+        x = (80 - (lw + 3 + dw)) / 2 + 1;
+        scr_put(x, 22, line, ATTR(LCYAN, BLACK));
+        scr_put(x + lw + 3, 22, disp, ATTR(YELLOW, BLACK));
+    }
     scr_fill(1, 23, 80, 1, ' ', ATTR(GRAY, BLACK));
     for (i = 0, x = 3; i < M_COUNT; i++) { key_label(x, 23, MENU[i], i == sel); x += (int)strlen(MENU[i]) + 1; }
     daily_get(&d);
@@ -300,7 +311,6 @@ static void draw_title(int sel)
     else if (g_prof.daily_done != dp->day) snprintf(line, sizeof line, "Today's challenge: %s", dp->text);
     else snprintf(line, sizeof line, "ANetRACE v%s  -  by StingRay, A-Net Online BBS", ANETRACE_VERSION);
     scr_put((80 - (int)strlen(line)) / 2, 24, line, ATTR(DGRAY, BLACK));
-    for (i = 0; i < M_COUNT; i++) ;
 }
 
 /* ------------------------------------------------------------------ */
@@ -314,7 +324,8 @@ static const char *const HELP[] = {
     "  \x02" "Down\x03 or \x02S\x03                brake",
     "  \x02Space\x03                    nitro boost (blue bar)",
     "  \x02" "F\x03, \x02W\x03 or \x02Up\x03             fire the blaster (yellow ammo count)",
-    "  \x02P\x03 pause    \x02Q\x03 quit the race",
+    "  \x02P\x03 pause    \x02Q\x03 quit the race    \x02V\x03 switch the display (16/256/24-bit/HD)",
+    "  \x02O\x03 on the title screen: Options - display, detail, sound, engine, music",
     "",
     "Bends throw the car to the outside: steer against them. The grass slows",
     "you right down, and roadside objects stop you dead and cost damage.",
@@ -337,9 +348,11 @@ static const char *const HELP[] = {
     "Each day brings one challenge with a big reward. Leaders keeps the best",
     "time on every circuit and the best score on every highway.",
     "",
-    "Options (\x02O\x03 on the title screen): detail, and colors - 16, 256 or",
-    "24-bit. \x02V\x03 switches colors on the title screen and during a race.",
-    "Slow connection? Low detail and 16 colors send the least.",
+    "Options (\x02O\x03 on the title screen): detail, colors - 16, 256, 24-bit or",
+    "HD - and sound, engine and music.  \x02V\x03 switches colors on the title",
+    "screen and during a race.  HD (SyncTERM 2.0) draws the cars as real pixel",
+    "sprites; sound and music play in SyncTERM.  Slow connection? Low detail",
+    "and 16 colors send the least.",
 };
 
 static void show_help(void)
@@ -386,23 +399,31 @@ static void show_garage(void)
         char money[24], price[24], line[90];
         int owned = (g_prof.owned >> sel) & 1, avail = car_available(&g_prof, sel), i, k;
         frame("Garage");
-        /* the car on a turntable of a backdrop */
+        /* the car in a showroom: 16 pixel rows, text rows 3-10 */
         gfx_clear(BLACK);
-        gfx_rect(0, 0, PX_W, 4, BLUE);
-        for (i = 0; i < 10; i++) gfx_hline(4 + i, 0, PX_W - 1, i < 5 ? BLUE : BLACK);
-        gfx_rect(0, 14, PX_W, 2, DGRAY);
+        if (term_256()) {
+            int x, y;
+            for (y = 0; y < 14; y++)                       /* the back wall, under two spotlights */
+                for (x = 0; x < PX_W; x++) {
+                    int d1 = abs(x - 22) * 3 - y * 2, d2 = abs(x - 58) * 3 - y * 2, d = d1 < d2 ? d1 : d2;
+                    Color wall = pal_mix(TC(16, 14, 34), TC(46, 26, 72), y * 256 / 13);
+                    gfx_plot(x, y, d < 30 ? pal_mix(wall, TC(120, 110, 150), (30 - (d < 0 ? 0 : d)) * 4) : wall);
+                }
+            for (x = 0; x < PX_W; x++) {                   /* a polished floor, lit in the middle */
+                int c = 256 - abs(x - 40) * 6;
+                if (c < 0) c = 0;
+                gfx_plot(x, 14, pal_mix(TC(58, 60, 72), TC(150, 150, 168), c / 2));
+                gfx_plot(x, 15, pal_mix(TC(34, 36, 46), TC(84, 86, 100), c / 2));
+            }
+        } else {
+            gfx_rect(0, 0, PX_W, 4, BLUE);
+            for (i = 0; i < 10; i++) gfx_hline(4 + i, 0, PX_W - 1, i < 5 ? BLUE : BLACK);
+            gfx_rect(0, 14, PX_W, 2, DGRAY);
+        }
         race_draw_car(sel, 40, 15, frame_n);
-        if (!owned && !avail) {
-            gfx_text_center(4, "LOCKED", 1, LRED, BLACK);
-        }
-        /* only the top 16 pixel rows: text rows 3-10 */
-        {
-            uint8_t save[PX_H][PX_W];
-            memcpy(save, g_px, sizeof save);
-            gfx_resolve(3);
-            scr_fill(1, 11, 80, 14, ' ', ATTR(GRAY, BLACK));
-            (void)save;
-        }
+        gfx_resolve(3);
+        scr_fill(1, 11, 80, 14, ' ', ATTR(GRAY, BLACK));
+        if (!owned && !avail) scr_center(3, " LOCKED ", ATTR(WHITE, RED));   /* above the car, never under its sprite */
         for (i = 0; i < CAR_COUNT; i++) {
             int o = (g_prof.owned >> i) & 1;
             uint8_t a = i == sel ? ATTR(BLACK, CYAN) : ATTR(o ? WHITE : (car_available(&g_prof, i) ? GRAY : DGRAY), BLACK);
@@ -434,6 +455,7 @@ static void show_garage(void)
             else if (avail && g_prof.cash >= c->price) {
                 g_prof.cash -= c->price;
                 g_prof.owned |= 1u << sel;
+                snd_sfx(SFX_BUY);
                 g_prof.car = sel;
                 {
                     RaceResult none;
@@ -741,8 +763,9 @@ static void race_menu(int t, int force_mode)
         char line[90], best[24];
         if (ti->kind == KIND_HIGHWAY) mode = MODE_HIGHWAY;
         else if (mode == MODE_HIGHWAY) mode = MODE_GP;
+        snd_music(MUS_TITLE);
 
-        race_preview(t, 25 * SEG_LEN, ti->kind == KIND_CIRCUIT);
+        race_preview(t, 25 * SEG_LEN, ti->kind == KIND_CIRCUIT && open);   /* (no cars to hide the lock) */
         if (!open) {
             char lk[24];
             snprintf(lk, sizeof lk, "LEVEL %d", ti->level_req);
@@ -794,6 +817,7 @@ static void race_menu(int t, int force_mode)
             if (!race_run(t, mode, &g_prof, &r)) return;          /* hung up */
             scr_invalidate();
             if (r.quit && r.time_ms < 3000) continue;              /* backed out on the grid */
+            snd_music(MUS_RESULTS);
             after_race(t, mode, &r);
             return;
         }
@@ -843,16 +867,33 @@ static void show_options(void)
             int i;
             for (i = 0; i < 24; i++) scr_putc2(46 + i, 9, 0xDB, PAL_HUE[i], BLACK);
         }
-        scr_put(5, 12, "Colors: Auto uses the most your terminal says it can show.", ATTR(DGRAY, BLACK));
-        scr_put(5, 13, "256 and 24-bit give smooth skies, real fog and distance haze.", ATTR(DGRAY, BLACK));
-        scr_put(5, 14, "V switches 16 / 256 / 24-bit on the title screen and in a race.", ATTR(DGRAY, BLACK));
-        scr_put(5, 16, "On a slow connection, LOW detail and 16 colors send the least.", ATTR(DGRAY, BLACK));
-        footer("[D] detail   [C] colors   [Q] back");
+        key_label(5, 11, "[S]ound", 0);
+        scr_printf(20, 11, ATTR(WHITE, BLACK), "%s", g_prof.sound ? "ON" : "OFF");
+        key_label(5, 12, "[E]ngine", 0);
+        scr_printf(20, 12, ATTR(WHITE, BLACK), "%s", g_prof.engine ? "ON" : "OFF");
+        key_label(5, 13, "[M]usic", 0);
+        scr_printf(20, 13, ATTR(WHITE, BLACK), "%s", g_prof.music ? "ON" : "OFF");
+        scr_printf(30, 12, ATTR(DGRAY, BLACK), "(%s)", snd_describe());
+        scr_put(5, 16, "Colors: Auto uses the most your terminal says it can show.", ATTR(DGRAY, BLACK));
+        scr_put(5, 17, "256 and 24-bit give smooth skies, real fog and distance haze;", ATTR(DGRAY, BLACK));
+        scr_put(5, 18, "HD (SyncTERM 2.0) makes every car a detailed pixel sprite.", ATTR(DGRAY, BLACK));
+        scr_put(5, 19, "V switches 16 / 256 / 24-bit / HD on the title screen and in a race.", ATTR(DGRAY, BLACK));
+        scr_put(5, 21, "On a slow connection, LOW detail and 16 colors send the least.", ATTR(DGRAY, BLACK));
+        footer("[D] detail   [C] colors   [S] sound   [E] engine   [M] music   [Q] back");
         scr_flush();
         k = wait_key(MENU_IDLE_MS);
         if (k == 'D') g_prof.detail = !g_prof.detail;
         else if (k == 'C') { g_prof.colors = (g_prof.colors + 1) % NCOLOR_PREFS; caps_set_color(g_prof.colors); }
         else if (k == 'V') { g_prof.colors = caps_next_color(); caps_set_color(g_prof.colors); }
+        else if (k == 'S' || k == 'E' || k == 'M') {
+            if (k == 'S') g_prof.sound = !g_prof.sound;
+            else if (k == 'E') g_prof.engine = !g_prof.engine;
+            else g_prof.music = !g_prof.music;
+            g_snd.sound = g_prof.sound; g_snd.engine = g_prof.engine; g_snd.music = g_prof.music;
+            snd_apply();
+            if (k == 'M' && g_prof.music) snd_music(MUS_TITLE);
+            snd_sfx(SFX_CLICK);
+        }
         else break;
     }
     profile_save(&g_prof);
@@ -866,12 +907,13 @@ static void title_loop(void)
     int sel = 0;
     for (;;) {
         int k, pick = -1;
+        snd_music(MUS_TITLE);
         draw_title(sel);
         scr_flush();
         k = wait_key(MENU_IDLE_MS);
         if (k == KEY_NONE) return;
-        if (term_dir(k) == KEY_LEFT) { sel = (sel + M_COUNT - 1) % M_COUNT; continue; }
-        if (term_dir(k) == KEY_RIGHT) { sel = (sel + 1) % M_COUNT; continue; }
+        if (term_dir(k) == KEY_LEFT) { sel = (sel + M_COUNT - 1) % M_COUNT; snd_sfx(SFX_CLICK); continue; }
+        if (term_dir(k) == KEY_RIGHT) { sel = (sel + 1) % M_COUNT; snd_sfx(SFX_CLICK); continue; }
         switch (k) {
             case KEY_ENTER: case ' ': pick = sel; break;
             case 'R': pick = M_RACE; break;
@@ -882,11 +924,12 @@ static void title_loop(void)
             case 'D': pick = M_DAILY; break;
             case 'H': case '?': pick = M_HELP; break;
             case 'Q': case KEY_ESC: pick = M_QUIT; break;
-            case 'O': show_options(); continue;
+            case 'O': pick = M_OPTS; break;
             case 'V':                                     /* the next color depth */
                 g_prof.colors = caps_next_color();
                 caps_set_color(g_prof.colors);
                 profile_save(&g_prof);
+                snd_sfx(SFX_CLICK);
                 continue;
         }
         if (pick < 0) continue;
@@ -904,6 +947,7 @@ static void title_loop(void)
             case M_ACH:    show_awards(); break;
             case M_DAILY:  show_daily(); break;
             case M_HELP:   show_help(); break;
+            case M_OPTS:   show_options(); break;
             case M_QUIT:   return;
         }
         if (!term_online()) return;
@@ -927,6 +971,7 @@ static void before_exit(void)
 {
     if (g_have_prof) profile_save(&g_prof);
     ibbs_spawn_sync();                      /* send this visit's scores */
+    snd_stop();
     caps_stop();
     term_shutdown();
 }
@@ -935,6 +980,13 @@ int main(int argc, char *argv[])
 {
     char name[40] = "Racer";
     go_home(argc, argv);
+#ifndef _WIN32
+    /* A caller hanging up must read as lost carrier, not kill the door: two of
+     * OpenDoors' socket sends (ODCom.c, the would-block retry and the one-byte
+     * send) don't pass MSG_NOSIGNAL, so a frame big enough to fill the socket
+     * buffer at the wrong moment raised SIGPIPE and skipped every cleanup. */
+    signal(SIGPIPE, SIG_IGN);
+#endif
 #ifdef _WIN32
     _mkdir("data");
 #else
@@ -975,6 +1027,8 @@ int main(int argc, char *argv[])
     caps_start();
     if (g_prof.colors < 0 || g_prof.colors >= NCOLOR_PREFS) g_prof.colors = COLOR_AUTO;
     caps_set_color(g_prof.colors);
+    g_snd.sound = g_prof.sound; g_snd.engine = g_prof.engine; g_snd.music = g_prof.music;
+    snd_start();
     title_loop();
     if (term_online()) goodbye();
     od_exit(0, FALSE);

@@ -4,7 +4,7 @@
 # directory is missing is skipped.  Usage: util/make_release.sh [version]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VER="${1:-2.2.0}"
+VER="${1:-2.3.0}"
 NAME="anetrace_v$VER"
 REL="releases/$NAME"
 rm -rf "$REL"
@@ -35,5 +35,5 @@ package win32            build-win32  anetrace.exe i686-w64-mingw32-strip      z
 # source: everything needed to build, nothing generated
 BASE="$(basename "$PWD")"
 ( cd .. && zip -qr "$OLDPWD/$REL/${NAME}_source.zip" "$BASE" \
-    -x "$BASE/build*" "$BASE/releases/*" "$BASE/data/*" "*/.git/*" "$BASE/third_party/OpenDoors/build/*" )
+    -x "$BASE/build*" "$BASE/releases/*" "$BASE/data/*" "*/.git/*" "$BASE/third_party/OpenDoors/build/*" "*/__pycache__/*" )
 echo "packaged $REL/${NAME}_source.zip"

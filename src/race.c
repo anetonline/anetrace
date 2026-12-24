@@ -10,6 +10,7 @@
 #include "term.h"
 #include "OpenDoor.h"
 #include "caps.h"
+#include "snd.h"
 #include "pal.h"
 #include <math.h>
 #include <stdio.h>
@@ -489,6 +490,11 @@ static int place(double cam_z, double dist, double xoff, double *sx, double *sy,
         *sx = cx + s * xoff * ROAD_W * KX;
         *sy = p->y1 + (p->y2 - p->y1) * f;
         *clip = p->clip;
+        /* No crest between it and the camera (the clip line is this segment's own
+         * near edge): the tires and shadow may touch the road just in front.
+         * Rounding puts the tires on the clip line itself about half the time,
+         * and cutting them off left the car floating. */
+        if (*clip >= (int)ceil(p->y1)) *clip += 2;
         if (n_out) *n_out = n;
     }
     return 1;
@@ -688,10 +694,19 @@ static void draw_gantry(double cam_z, int n, int checkpoint)
     (void)cam_z;
 }
 
+#ifdef ANR_TESTING
+extern char g_dbg_tag;
+extern long g_dbg_cover[128];
+#define TAG(c) (g_dbg_tag = (c))
+#else
+#define TAG(c) ((void)0)
+#endif
+
 static void draw_world(double cam_z, int with_player)
 {
     int n, i;
     int horizon = HORIZON;
+    TAG('K');
     draw_sky(R.bg_off, horizon);
     draw_road(cam_z, R.x, R.lanes);
 
@@ -714,10 +729,12 @@ static void draw_world(double cam_z, int with_player)
                 w = (int)(spr_world_w(sp) * p->s1 * KX + 0.5);
                 if (w < 1 || sx < -w || sx > PX_W + w) continue;
                 if (fogged) continue;
+                TAG('S');
                 if (!rh && g_th->fog && n > g_th->fog / 2) gfx_sprite_mono(&g_sprites[sp], (int)sx, (int)p->y1, w, p->clip, g_th->fog_c);
                 else gfx_sprite(&g_sprites[sp], (int)sx, (int)p->y1, w, p->clip, 0, 0, 0);
             }
         }
+        TAG('G');
         if (sg->flags & SEGF_START) draw_gantry(cam_z, n, 0);
         if (sg->flags & SEGF_CHECK) draw_gantry(cam_z, n, 1);
 
@@ -728,6 +745,7 @@ static void draw_world(double cam_z, int with_player)
             if (it->dead || it->taken_lap == R.lap) continue;
             if (!place(cam_z, it->dist, it->x, &sx, &sy, &sc, &clip, &nn) || nn != n) continue;
             if (fogged) continue;
+            TAG('I');
             gfx_sprite(&g_sprites[IT_SPRITE[it->type]], (int)sx, (int)sy, (int)(IT_WORLD_W[it->type] * sc * KX + 0.5), clip, 0, 0, 0);
         }
         if (R.g_n > 0 && R.mode == MODE_TT) {          /* the ghost */
@@ -744,6 +762,7 @@ static void draw_world(double cam_z, int with_player)
             w = (int)((c->truck ? 850 : CAR_WORLD_W) * sc * KX + 0.5);
             if (fogged) { if (!rh) gfx_vehicle(c->truck, (int)floor(sx + 0.5), (int)floor(sy + 0.5), w, clip, 0, 0, 0, 1, g_th->fog_c); continue; }
             if (c->spin > 0 && ((int)(c->spin * 10)) % 2) sx += 1;
+            TAG('V');
             gfx_vehicle(c->truck, (int)floor(sx + 0.5), (int)floor(sy + 0.5), w, clip, c->c1, c->c2, c->c3, 0, 0);
         }
         for (i = 0; i < MAX_BOLTS; i++) {
@@ -752,18 +771,19 @@ static void draw_world(double cam_z, int with_player)
             if (b->life <= 0) continue;
             if (!place(cam_z, b->dist, b->x, &sx, &sy, &sc, &clip, &nn) || nn != n) continue;
             w = (int)(160 * sc * KX + 0.5); if (w < 2) w = 2;
-            gfx_sprite(&g_sprites[SPR_BOLT], (int)sx, (int)(sy - 250 * sc * KY), w, clip, 0, 0, 0);
+            gfx_effect(FX_BOLT, (int)sx, (int)(sy - 250 * sc * KY), w, clip, (int)R.frames);
         }
         for (i = 0; i < MAX_FX; i++) {
             Fx *f = &g_fx[i];
             double sx, sy, sc; int clip, nn;
             if (f->t <= 0) continue;
             if (!place(cam_z, f->dist, f->x, &sx, &sy, &sc, &clip, &nn) || nn != n) continue;
-            gfx_sprite(&g_sprites[f->kind ? SPR_SMOKE : SPR_SPARK], (int)sx, (int)sy, (int)(600 * sc * KX * (1.2 - f->t * 0.4) + 0.5), clip, 0, 0, 0);
+            gfx_effect(f->kind ? FX_SMOKE : FX_SPARK, (int)sx, (int)sy, (int)(600 * sc * KX * (1.2 - f->t * 0.4) + 0.5), clip, (int)(R.frames / 2) + i);
         }
     }
 
     gfx_set_haze(0, 0);
+    TAG('R');
     if (g_th->rain && (R.prof == NULL || R.prof->detail)) {      /* rain streaks */
         for (i = 0; i < 26; i++) {
             int x = (int)(rnd() % PX_W), y = (int)(rnd() % (PX_H - 2));
@@ -774,26 +794,28 @@ static void draw_world(double cam_z, int with_player)
         }
     }
 
+    TAG('P');
     if (with_player) {
         int bounce = 0, lean = 0;
         if (R.speed > MAX_SPEED * 0.3 && fabs(R.x) > 1.0) bounce = (R.frames % 2);
         if (R.shake_t > 0) bounce = (R.frames % 2) ? 1 : 0;
         if (R.steer_t > 0) lean = R.steer_dir;
         if (R.wreck_t > 0) {
-            gfx_player_car(40 + ((R.frames / 2) % 3 - 1) * 2, PX_H - 1, 0, R.car->c_dark, BLACK, DGRAY, 0, 0, 1, (int)R.frames);
-            gfx_sprite(&g_sprites[SPR_SPARK], 40 + (int)(rnd() % 20) - 10, PX_H - 4 - (int)(rnd() % 4), 12, PX_H, 0, 0, 0);
+            gfx_player_car(5, 40 + ((R.frames / 2) % 3 - 1) * 2, PX_H - 1, 0, R.car->c_dark, BLACK, DGRAY, 0, 0, 1, (int)R.frames);
+            gfx_effect(FX_SPARK, 40 + (int)(rnd() % 20) - 10, PX_H - 4 - (int)(rnd() % 4), 12, PX_H, (int)R.frames);
         } else {
             int sx = 40;
             if (R.spin_t > 0) sx += ((R.frames % 4) < 2 ? -2 : 2);
             if (R.oil_t > 0) sx += ((R.frames % 2) ? -1 : 1);
-            gfx_player_car(sx, PX_H - 1 - bounce, lean, R.car->c_main, R.car->c_dark, R.car->c_trim,
+            gfx_player_car((int)(R.car - g_cars), sx, PX_H - 1 - bounce, lean, R.car->c_main, R.car->c_dark, R.car->c_trim,
                            R.brake_t > 0, R.boost_t > 0, R.damage >= R.maxdmg * 0.7, (int)R.frames);
         }
     }
 
+    TAG('T');
     if (R.big_t > 0 && R.big[0]) {
         int sx = gfx_text_w2(R.big, 2) <= PX_W - 4 ? 2 : 1;
-        gfx_text_center2(5, R.big, sx, sx * 2, R.big_c, BLACK);
+        gfx_text_center2(1, R.big, sx, sx * 2, R.big_c, BLACK);   /* up in the sky, clear of the cars (and their HD sprites) */
     }
 }
 
@@ -892,14 +914,45 @@ static void draw_hud(void)
             scr_putc(x0 + px, 24, 'P', ATTR(WHITE, RED));
         }
     } else {
-        scr_put(2, 24, "Arrows/AD steer  S brake  SPACE nitro  F fire  P pause  Q quit", ATTR(DGRAY, BLACK));
+        scr_put(2, 24, "Arrows/AD steer  S brake  SPACE nitro  F fire  P pause  V display  Q quit", ATTR(DGRAY, BLACK));
     }
+}
+
+/* the world into the pixel buffer; in HD, again (with the same random
+ * numbers) while an HD sprite turns out to be behind something nearer */
+#ifdef ANR_TESTING
+long g_hd_frames, g_hd_redrawn, g_hd_fallback;   /* test builds: how often HD had to redraw */
+#endif
+static void draw_frame(double cam_z, int with_player)
+{
+    uint32_t seed = g_seed;
+    int pass;
+    for (pass = 0; pass < 4; pass++) {
+        g_seed = seed;
+        gfx_clear(BLACK);
+        draw_world(cam_z, with_player);
+        if (!gfx_hd_settle(pass)) break;
+    }
+#ifdef ANR_TESTING
+    g_hd_frames++;
+    if (pass > 0) g_hd_redrawn++;
+    if (pass >= 3) g_hd_fallback++;
+    if (getenv("ANR_HDSTATS")) {
+        FILE *f = fopen(getenv("ANR_HDSTATS"), "w");
+        if (f) {
+            int k;
+            fprintf(f, "frames %ld redrawn %ld fallback %ld\ncovered by:", g_hd_frames, g_hd_redrawn, g_hd_fallback);
+            for (k = 0; k < 128; k++) if (g_dbg_cover[k]) fprintf(f, " %c=%ld", k, g_dbg_cover[k]);
+            fprintf(f, "\n");
+            fclose(f);
+        }
+    }
+#endif
 }
 
 static void render(void)
 {
-    gfx_clear(BLACK);
-    draw_world(R.dist - PLAYER_Z, 1);
+    draw_frame(R.dist - PLAYER_Z, 1);
     gfx_resolve(FIELD_ROW);
     draw_hud();
     scr_flush();
@@ -919,6 +972,7 @@ static void damage_car(double amount)
         R.speed = 0;
         R.res->wrecks++;
         big_msg("WRECKED!", 2.2, LRED);
+        snd_sfx(SFX_CRASH);
         add_fx(R.dist, R.x, 0);
     }
 }
@@ -999,6 +1053,7 @@ static void crash_scenery(void)
                 R.spin_t = 0.8; R.shake_t = 0.4; R.hit_cool = 0.7;
                 R.res->crashes++;
                 hud_msg("CRASH!", ATTR(LRED, BLACK));
+                snd_sfx(SFX_CRASH);
                 add_fx(R.dist + SEG_LEN, sg->off[side], 0);
                 damage_car(9);
                 return;
@@ -1107,6 +1162,7 @@ static void collide_cars(void)
             R.res->crashes++;
             if (R.mode == MODE_HIGHWAY) R.combo = 0;
             add_fx(c->dist, (c->x + R.x) / 2, 0);
+            snd_sfx(hit > 0.25 ? SFX_HURT : SFX_BUMP);
             damage_car(3 + hit * 14);
         }
     }
@@ -1125,13 +1181,13 @@ static void use_items(void)
         if (R.wreck_t > 0) continue;
         if (R.mode == MODE_HIGHWAY) it->dead = 1; else it->taken_lap = R.lap;
         switch (it->type) {
-            case IT_AMMO:   R.ammo = R.ammo_cap; hud_msg("AMMO RELOADED", ATTR(YELLOW, BLACK)); R.res->pickups++; break;
-            case IT_NITRO:  R.nitro = fmin(100, R.nitro + 50); hud_msg("NITRO +50", ATTR(LCYAN, BLACK)); R.res->pickups++; break;
-            case IT_REPAIR: R.damage = fmax(0, R.damage - R.maxdmg * 0.4); hud_msg("REPAIRED", ATTR(LGREEN, BLACK)); R.res->pickups++; break;
-            case IT_CASH:   R.res->cash += 100; R.score += 500; hud_msg("+$100", ATTR(LGREEN, BLACK)); R.res->pickups++; break;
-            case IT_CONE:   R.speed *= 0.85; damage_car(3); add_fx(it->dist, it->x, 0); hud_msg("Cone!", ATTR(BROWN, BLACK)); break;
-            case IT_BARREL: R.speed *= 0.55; R.shake_t = 0.4; damage_car(10); add_fx(it->dist, it->x, 0); hud_msg("BARREL!", ATTR(LRED, BLACK)); break;
-            case IT_OIL:    R.oil_t = 1.0; R.x += (rndf() - 0.5) * 0.6; hud_msg("OIL SLICK!", ATTR(DGRAY, BLACK)); break;
+            case IT_AMMO:   R.ammo = R.ammo_cap; hud_msg("AMMO RELOADED", ATTR(YELLOW, BLACK)); R.res->pickups++; snd_sfx(SFX_PICKUP); break;
+            case IT_NITRO:  R.nitro = fmin(100, R.nitro + 50); hud_msg("NITRO +50", ATTR(LCYAN, BLACK)); R.res->pickups++; snd_sfx(SFX_PICKUP); break;
+            case IT_REPAIR: R.damage = fmax(0, R.damage - R.maxdmg * 0.4); hud_msg("REPAIRED", ATTR(LGREEN, BLACK)); R.res->pickups++; snd_sfx(SFX_REPAIR); break;
+            case IT_CASH:   R.res->cash += 100; R.score += 500; hud_msg("+$100", ATTR(LGREEN, BLACK)); R.res->pickups++; snd_sfx(SFX_CASH); break;
+            case IT_CONE:   R.speed *= 0.85; damage_car(3); add_fx(it->dist, it->x, 0); hud_msg("Cone!", ATTR(BROWN, BLACK)); snd_sfx(SFX_BUMP); break;
+            case IT_BARREL: R.speed *= 0.55; R.shake_t = 0.4; damage_car(10); add_fx(it->dist, it->x, 0); hud_msg("BARREL!", ATTR(LRED, BLACK)); snd_sfx(SFX_CRASH); break;
+            case IT_OIL:    R.oil_t = 1.0; R.x += (rndf() - 0.5) * 0.6; hud_msg("OIL SLICK!", ATTR(DGRAY, BLACK)); snd_sfx(SFX_SKID); break;
         }
     }
 }
@@ -1147,6 +1203,7 @@ static void fire(void)
         g_bolt[i].life = 1.4f;
         R.ammo--;
         R.res->shots++;
+        snd_sfx(SFX_FIRE);
         R.fire_cool = 0.22;
         return;
     }
@@ -1170,6 +1227,7 @@ static void bolts(void)
                 R.score += R.mode == MODE_HIGHWAY ? 300 : 0;
                 add_fx(c->dist, c->x, 0);
                 hud_msg(c->traffic ? "HIT! +300" : "DIRECT HIT!", ATTR(YELLOW, BLACK));
+                snd_sfx(SFX_HIT);
             }
         }
         for (j = 0; j < g_nitem && b->life > 0; j++) {
@@ -1183,6 +1241,7 @@ static void bolts(void)
                 R.res->hits++;
                 R.score += 150;
                 add_fx(it->dist, it->x, 0);
+                snd_sfx(SFX_HIT);
             }
         }
     }
@@ -1207,13 +1266,14 @@ static void laps_and_clock(void)
             R.last_check = seg;
             snprintf(b, sizeof b, "+%ld SEC", add / 1000);
             big_msg("CHECKPOINT", 1.5, YELLOW);
+            snd_sfx(SFX_CHECK);
             hud_msg(b, ATTR(YELLOW, BLACK));
             R.score += 1000;
         }
         (void)check;
         if (R.clock_ms <= 0) {
             R.clock_ms = 0;
-            if (!R.finished) { R.finished = 1; big_msg("TIME UP", 3, LRED); }
+            if (!R.finished) { R.finished = 1; big_msg("TIME UP", 3, LRED); snd_jingle(0); }
         }
         return;
     }
@@ -1232,9 +1292,10 @@ static void laps_and_clock(void)
                     char b[24];
                     snprintf(b, sizeof b, R.finish_pos == 1 ? "YOU WIN!" : "FINISH P%d", R.finish_pos);
                     big_msg(b, 4, R.finish_pos <= 3 ? YELLOW : WHITE);
-                } else big_msg("FINISH!", 4, YELLOW);
-            } else if (R.lap == R.ti->laps - 1) big_msg("FINAL LAP", 2, LMAGENTA);
-            else { char b[16]; snprintf(b, sizeof b, "LAP %d", R.lap + 1); big_msg(b, 1.5, WHITE); }
+                    snd_jingle(R.finish_pos <= 3);
+                } else { big_msg("FINISH!", 4, YELLOW); snd_jingle(1); }
+            } else if (R.lap == R.ti->laps - 1) { big_msg("FINAL LAP", 2, LMAGENTA); snd_sfx(SFX_LAP); }
+            else { char b[16]; snprintf(b, sizeof b, "LAP %d", R.lap + 1); big_msg(b, 1.5, WHITE); snd_sfx(SFX_LAP); }
             {
                 char b[48], t[16];
                 fmt_time(lt, t, sizeof t);
@@ -1299,7 +1360,7 @@ static void autopilot(int racing)
     else if (R.x > want + 0.08) { R.steer_dir = -1; R.steer_t = STEER_TAP; }
     if (fabs(ahead->curve) >= 5.5 && R.speed > MAX_SPEED * 0.9) R.brake_t = 0.1;
     if (R.ammo > 0 && R.fire_cool <= 0 && (rand() & 7) == 0) fire();
-    if (R.nitro >= 90 && fabs(ahead->curve) < 1 && R.boost_t <= 0) { R.boost_t = 1.8; R.res->boosts++; }
+    if (R.nitro >= 90 && fabs(ahead->curve) < 1 && R.boost_t <= 0) { R.boost_t = 1.8; R.res->boosts++; snd_sfx(SFX_NITRO); }
 }
 #endif
 
@@ -1316,16 +1377,21 @@ static int read_keys(int racing)
         else if (k == KEY_DOWN || k == 'S' || k == '2') R.brake_t = 0.25;
         else if (racing && (k == 'F' || k == KEY_UP || k == 'W' || k == '8')) fire();
         else if (racing && (k == ' ' || k == 'N' || k == '0')) {
-            if (R.boost_t <= 0 && R.nitro >= 15 && R.wreck_t <= 0) { R.boost_t = 1.8; R.res->boosts++; }
+            if (R.boost_t <= 0 && R.nitro >= 15 && R.wreck_t <= 0) { R.boost_t = 1.8; R.res->boosts++; snd_sfx(SFX_NITRO); }
         }
-        else if (k == 'P') { if (pause_race()) return 1; }
-        else if (k == 'V') {                         /* 16 / 256 / 24-bit color */
+        else if (k == 'P') { snd_engine(-1); if (pause_race()) return 1; }
+        else if (k == 'V') {                         /* 16 / 256 / 24-bit color / HD */
             int c = caps_next_color();
             if (R.prof) R.prof->colors = c;
+            snd_engine(-1);
             caps_set_color(c);
-            hud_msg(c == COLOR_24BIT ? "24-bit color" : c == COLOR_256 ? "256 colors" : "16 colors", ATTR(LCYAN, BLACK));
+            {
+                char m[48];
+                snprintf(m, sizeof m, "Display: %s", caps_display_name());
+                hud_msg(m, ATTR(YELLOW, BLACK));
+            }
         }
-        else if (k == 'Q' || k == KEY_ESC) { if (ask_quit()) return 1; }
+        else if (k == 'Q' || k == KEY_ESC) { snd_engine(-1); if (ask_quit()) return 1; }
     }
     return 0;
 }
@@ -1353,6 +1419,8 @@ int race_run(int track, int mode, Profile *p, RaceResult *res)
     res->cars = mode == MODE_GP ? 8 : 1;
     scr_clear(ATTR(GRAY, BLACK));
     scr_invalidate();
+    snd_music(mode == MODE_HIGHWAY || track % 2 ? MUS_RACE_B : MUS_RACE_A);
+    snd_music_volume(65);                             /* under the engine */
 
     /* countdown on the grid */
     next = term_now();
@@ -1361,9 +1429,12 @@ int race_run(int track, int mode, Profile *p, RaceResult *res)
         char b[8];
         snprintf(b, sizeof b, i ? "%d" : "GO!", i);
         big_msg(b, 1.0, i ? (i == 1 ? YELLOW : LRED) : LGREEN);
+        snd_sfx(i ? SFX_BEEP : SFX_GO);
         for (f = 0; f < (i ? 1000 / FRAME_MS : 1); f++) {
             R.time_ms = -1;
             if (read_keys(0)) { quit = 1; break; }
+            snd_engine(0);                            /* idling on the grid */
+            snd_poll();
             render();
             frame_wait(&next);
             if (!term_online()) { res->hungup = 1; goto done; }
@@ -1403,12 +1474,17 @@ int race_run(int track, int mode, Profile *p, RaceResult *res)
         if (R.big_t > 0) R.big_t -= DT;
         if (R.msg_t > 0) R.msg_t -= DT;
         R.frames++;
+        snd_engine(R.wreck_t > 0 ? 0 : R.speed / MAX_SPEED);
+        if (!R.finished && fabs(R.x) > 1.0 && R.speed > MAX_SPEED * 0.3 && R.frames % 6 == 0) snd_sfx(SFX_SKID);   /* on the grass */
+        snd_poll();
         render();
         frame_wait(&next);
         if (R.finished && after > 3.5) break;
     }
 
 done:
+    snd_engine(-1);
+    snd_music_volume(100);
     res->quit = quit;
     res->finished = R.finished && !quit && !res->hungup;
     res->time_ms = R.time_ms;
@@ -1458,8 +1534,7 @@ void race_preview(int track, double z, int with_cars)
     }
     R.dist = z + PLAYER_Z;
     R.bg_off = z / SEG_LEN * 0.3;
-    gfx_clear(BLACK);
-    draw_world(z, 0);
+    draw_frame(z, 0);
 }
 
 int race_standings(char names[][24], unsigned char colors[], int max)
@@ -1487,5 +1562,5 @@ int race_standings(char names[][24], unsigned char colors[], int max)
 void race_draw_car(int car, int cx, int bottom_y, int frame)
 {
     const CarInfo *c = &g_cars[car];
-    gfx_player_car(cx, bottom_y, 0, c->c_main, c->c_dark, c->c_trim, 0, 0, 0, frame);
+    gfx_player_car(car, cx, bottom_y, 0, c->c_main, c->c_dark, c->c_trim, 0, 0, 0, frame);
 }

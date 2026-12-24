@@ -23,7 +23,7 @@ else()
     set(OPENDOORS_LINK_TARGET OpenDoors::Static)
 endif()
 
-add_executable(anetrace src/main.c src/term.c src/gfx.c src/track.c src/race.c src/profile.c src/ibbs.c src/caps.c src/pal.c)
+add_executable(anetrace src/main.c src/term.c src/gfx.c src/track.c src/race.c src/profile.c src/ibbs.c src/caps.c src/pal.c src/snd.c src/hd_data.c src/music_data.c)
 target_compile_options(anetrace PRIVATE -Wall -Wextra)
 if(ANR_TESTING)
     target_compile_definitions(anetrace PRIVATE ANR_TESTING)

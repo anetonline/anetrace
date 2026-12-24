@@ -1,4 +1,4 @@
-# ANetRACE 2.2
+# ANetRACE 2.3
 
 A pseudo-3D racing door game for BBS systems, by StingRay of A-Net Online BBS.
 
@@ -8,7 +8,10 @@ DOOR32.SYS (or another standard drop file), on Linux, Raspberry Pi and Windows.
 
 - A real behind-the-car road: bends, hills, rumble strips, scenery, sunsets,
   skylines, fog and rain, drawn in CP437 half-blocks at 12.5 frames a second,
-  in 16, 256 or 24-bit color.
+  in 16, 256 or 24-bit color, and in **HD** on SyncTERM 2.0: real
+  pixel-art cars, effects and a showroom garage.
+- Sound effects, an engine note that follows your speed, and four original
+  music tracks, on SyncTERM.
 - **Grand Prix** against 7 named rivals, **Time Trial** against your own
   ghost, and **Highway Run** against the clock through traffic.
 - 8 tracks across 8 themes, from Neon Loop to The Mainframe, where The
@@ -31,6 +34,38 @@ or larger terminal.
 
 ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
 `docs/OPENDOORS-LICENSE.txt` in the release archives.
+
+## What's new in 2.3.0
+
+- **HD graphics** on SyncTERM 2.0 (Colors: HD, or V to cycle). Every car is
+  real pixel art: your five cars each have their own body, lean into turns,
+  light up when you brake, spit nitro flames, smoke when badly damaged and
+  burn out when wrecked. Rivals, traffic and trucks are drawn at every
+  distance, along with sparks, smoke and blaster bolts. The garage becomes
+  a spotlit showroom. A car behind something nearer (a tree, a crest, a
+  sign) is drawn in half-blocks instead, so nothing is ever drawn on top of
+  what should hide it. The art is sent once (about 260 KB) and SyncTERM
+  keeps it for your BBS.
+- **Sound.** Synthesized effects for the countdown, crashes, bumps,
+  pickups, cash, repairs, nitro, the blaster, laps, checkpoints and the
+  grass; an engine note that climbs with your speed and higher still on
+  nitro; win and lose jingles. SyncTERM versions without the audio commands
+  get the old ANSI-music beeps.
+- **Music** on SyncTERM 2.0: four original tracks, for the menus, two for
+  racing (alternating by track) and one for the results. It loops without
+  a gap and plays quieter under the engine.
+- **Options** is on the title menu (O), with Sound, Engine and Music
+  switches beside Colors and Detail, kept per player. The title screen
+  shows which display you're on (16, 256, 24-bit or HD) and that **V**
+  changes it; V in a race says what it switched to.
+- Cars in 16, 256 and 24-bit color have visible tires and a shadow on the
+  road; on flat road the tire row was cut off half the time, which left
+  cars floating.
+- A caller hanging up at the wrong moment could kill the door before it
+  cleaned up (a broken-pipe signal from inside OpenDoors); it is now
+  ordinary lost carrier.
+- The countdown and lap messages moved up into the sky, out of the way of
+  the cars ahead.
 
 ## What's new in 2.2.0
 

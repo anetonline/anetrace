@@ -97,7 +97,7 @@ circuit, the best score on a highway. If your BBS shares scores, press
 **I** there for the InterBBS boards: career points and the best Highway Run
 score, against racers on other BBSes.
 
-## Options and colors
+## Options, colors and sound
 
 Press **O** on the title screen for Options. The top line names your
 terminal and what it can show.
@@ -110,11 +110,20 @@ terminal and what it can show.
   ahead into the distance. *Auto* uses the most your terminal says it can
   show: 24-bit for SyncTERM in its graphical modes and terminals known for
   it, 256 for other modern terminals, 16 for everything else.
+- **HD** (SyncTERM 2.0 in a graphical mode with an 8x16 font): the 24-bit
+  world with real pixel-art cars, effects and a showroom garage. The first
+  time, the game sends the art (about 260 KB; a few seconds) and SyncTERM
+  keeps it, so later visits start at once.
+- **Sound**, **Engine** and **Music** (SyncTERM): effects, the engine note,
+  and the music. Any of them can be switched off; your choices are kept.
+  SyncTERM 2.0 plays everything; older SyncTERMs play the effects (or simple
+  beeps), without music. Other terminals get no sound.
 
-Press **V** on the title screen or during a race to switch between 16, 256
-and 24-bit color; the game remembers your choice.
+Press **V** on the title screen or during a race to switch between 16, 256,
+24-bit and HD; the game remembers your choice.
 
 ## Slow connection?
 
 Choose LOW detail and 16 colors. 24-bit color sends about twice as much as
-16 colors during a race.
+16 colors during a race; HD sends about as much as 24-bit once the art has
+been sent the first time.
