@@ -31,7 +31,7 @@
 #include <unistd.h>
 #endif
 
-#define ANETRACE_VERSION "2.3.0"
+#include "version.h"
 #define MENU_IDLE_MS     (5 * 60 * 1000)
 
 static Profile g_prof;
@@ -44,6 +44,9 @@ static int     g_have_prof = 0;
  *    local/stdio session: lines 1-2 become 0 / 0.
  * 2. On Windows, comm type 0 still carries a baud rate, which makes
  *    OpenDoors try a serial port; line 3 becomes 0.
+ * 3. OpenDoors keeps only 59 characters of the drop file's path, so a
+ *    longer one was "Unable to read door information (drop) file": it gets
+ *    a copy with a short name.
  * A real handle is never touched; OpenDoors gets a copy, not the BBS's file. */
 static char g_fixed_drop[128];
 #ifndef _WIN32
@@ -76,6 +79,7 @@ static void fix_drop_file(int argc, char *argv[])
             FILE *in = fopen(argv[i + 1], "r"), *out;
             char line[256], l1[64] = "", l2[64] = "";
             int n = 0, neg, local_win = 0, ok;
+            int too_long = strlen(argv[i + 1]) >= sizeof od_control.info_path;
             if (!in) return;
             if (!is_door32(argv[i + 1])) { fclose(in); return; }
             if (!fgets(l1, sizeof l1, in) || !fgets(l2, sizeof l2, in)) { fclose(in); return; }
@@ -83,7 +87,7 @@ static void fix_drop_file(int argc, char *argv[])
 #ifdef _WIN32
             local_win = neg || atoi(l1) == 0;
 #endif
-            if (!neg && !local_win) { fclose(in); return; }
+            if (!neg && !local_win && !too_long) { fclose(in); return; }
             rewind(in);
 #ifdef _WIN32
             snprintf(g_fixed_drop, sizeof g_fixed_drop, "od%ddoor32.sys", (int)getpid());

@@ -276,7 +276,8 @@ uint8_t scr_attr(int x, int y)
     return (uint8_t)(term_dos_of(term_x256_of(c->fg)) | (term_dos_of(term_x256_of(c->bg)) << 4));
 }
 
-void scr_invalidate(void) { g_front_valid = 0; t_attr = -1; t_x = t_y = -1; }
+static int g_repaste = 0;               /* the screen gets cleared: every sprite must be pasted again */
+void scr_invalidate(void) { g_front_valid = 0; t_attr = -1; t_x = t_y = -1; g_repaste = 1; }
 
 /* ------------------------------------------------------------------ */
 /*  Pixel sprites                                                      */
@@ -425,8 +426,10 @@ void scr_flush(void)
     int64_t cur = t_attr;
     char esc[80];
     size_t start;
-    int sprites = g_blit && (g_nnew || g_nshown);
+    int sprites;
     unsigned long sends = g_sends;
+    if (g_repaste) { g_nshown = 0; g_repaste = 0; }      /* nothing is on screen any more */
+    sprites = g_blit && (g_nnew || g_nshown);
     if (g_sync) out_str("\x1b[?2026h");              /* the frame appears all at once */
     start = g_outlen;
     if (sprites) blit_plan();

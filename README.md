@@ -42,6 +42,15 @@ or larger terminal.
 ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
 `docs/OPENDOORS-LICENSE.txt` in the release archives.
 
+## What's new in 2.3.1
+
+- HD cars could vanish when the whole screen was redrawn: answer No to
+  "Quit race?" on the starting grid and your own car was gone until it
+  moved. They are now always drawn again.
+- The door starts when the path to DOOR32.SYS is longer than 59 characters.
+  Before, it stopped with "Unable to read door information (drop) file".
+- The Windows version tells the score hub its real version number.
+
 ## What's new in 2.3.0
 
 - **HD graphics** on SyncTERM 2.0 (Colors: HD, or V to cycle). Every car is
@@ -119,7 +128,7 @@ ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
   lights instead of turning into a shimmering smear. Every vehicle has a
   dark outline, and positions are rounded so they don't jitter.
 - The road is one dark shade on every track (the Day and Desert tracks
-  alternated with light grey, which hid grey and white cars), and lane
+  alternated with light gray, which hid gray and white cars), and lane
   dashes start a little nearer, leaving the horizon clean.
 
 ## What's new in 2.1.2
