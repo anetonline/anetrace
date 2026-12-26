@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """ANetRACE HD sprites: writes src/hd_data.c and src/hd.h -- one sprite sheet
-for SyncTERM's pixel APCs, as a lossless JPEG XL with alpha (for SyncTERM
-builds that decode JXL) and as a PPM plus PBM mask (for the rest).
+for SyncTERM's pixel APCs, as a lossless JPEG XL (for SyncTERM builds that
+decode JXL) and as a PPM (for the rest), with a PBM mask for both: SyncTERM
+ignores a JXL's alpha.
 Needs Pillow and cjxl (libjxl-tools).
 
   python3 tools/make_hd.py [--png sheet.png]
@@ -14,10 +15,9 @@ half size and pasted with ZX=2 ZY=2; the other cars come in a ladder of base
 sizes that the game zooms by whole numbers, so every distance has a size within
 about 12% of the true one.
 
-Everything is drawn at 8x and shrunk, so edges are smooth.  The PPM's edge
-pixels are blended over road gray and the mask keeps alpha >= 50%; the JXL
-keeps real alpha, and SyncTERM blends it over whatever is on screen.  PPM
-samples are BT.709-encoded (SyncTERM decodes them so), the JXL is sRGB.
+Everything is drawn at 8x and shrunk, so edges are smooth.  Edge pixels are
+blended over road gray and the mask keeps alpha >= 50%.  PPM samples are
+BT.709-encoded (SyncTERM decodes them so), the JXL is sRGB.
 
 The art is original: rear views of five player bodies, rival sports cars,
 traffic sedans and box trucks, and the effects (brake lights, nitro, smoke,
@@ -445,7 +445,7 @@ def make_sheet():
     W = SHEET_W
     px = sheet.load()
     ppm = bytearray(f'P6\n{W} {H}\n255\n'.encode())
-    bits = []
+    bits, solid = [], []
     for yy in range(H):
         row = []
         for xx in range(W):
@@ -453,6 +453,7 @@ def make_sheet():
             on = a >= 128
             row.append(1 if on else 0)
             c = lerp(ROAD, (r, g, b), a / 255) if on else ROAD
+            solid.append(tuple(int(round(v)) for v in c))
             ppm += bytes(bt709(v) for v in c)
         bits.append(row)
     pbm = bytearray(f'P4\n{W} {H}\n'.encode())
@@ -461,18 +462,21 @@ def make_sheet():
             v = 0
             for k in range(8): v = v << 1 | (bits[yy][x0 + k] if x0 + k < W else 0)
             pbm.append(v)
-    with tempfile.TemporaryDirectory() as td:
-        png = pathlib.Path(td) / 's.png'; jxl = pathlib.Path(td) / 's.jxl'
-        sheet.save(png)
-        subprocess.run(['cjxl', str(png), str(jxl), '-d', '0', '-e', '9', '--quiet'], check=True, capture_output=True)
-        jx = jxl.read_bytes()
-        back = pathlib.Path(td) / 'b.png'                 # it must decode to the same pixels
-        subprocess.run(['djxl', str(jxl), str(back), '--quiet'], check=True, capture_output=True)
-        dec = Image.open(back).convert('RGBA')
-        if list(dec.getdata()) != list(sheet.getdata()): sys.exit('JXL round trip changed the pixels')
-
-    tag = hashlib.sha256(bytes(ppm) + bytes(pbm) + jx).hexdigest()[:10]
-    names = (f'anrhd-{tag}.ppm', f'anrhd-{tag}.pbm', f'anrhd-{tag}.jxl')
+    def jxl_of(im):                                   # lossless
+        with tempfile.TemporaryDirectory() as td:
+            png, jxl, back = (pathlib.Path(td) / n for n in ('s.png', 's.jxl', 'b.png'))
+            im.save(png)
+            subprocess.run(['cjxl', str(png), str(jxl), '-d', '0', '-e', '9', '--quiet'], check=True, capture_output=True)
+            subprocess.run(['djxl', str(jxl), str(back), '--quiet'], check=True, capture_output=True)
+            if list(Image.open(back).convert(im.mode).getdata()) != list(im.getdata()): sys.exit('JXL round trip changed the pixels')
+            return jxl.read_bytes()
+    flat = Image.new('RGB', (W, H)); flat.putdata(solid)
+    jx = jxl_of(flat)
+    # the PPM and PBM keep the names they had when the JXL held the alpha, so
+    # that callers who have them needn't get them again
+    tag = hashlib.sha256(bytes(ppm) + bytes(pbm) + jxl_of(sheet)).hexdigest()[:10]
+    jtag = hashlib.sha256(jx).hexdigest()[:10]
+    names = (f'anrhd-{tag}.ppm', f'anrhd-{tag}.pbm', f'anrhd-{jtag}.jxl')
 
     if '--png' in sys.argv:
         path = pathlib.Path(sys.argv[sys.argv.index('--png') + 1])

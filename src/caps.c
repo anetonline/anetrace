@@ -75,7 +75,7 @@ void caps_stop(void)
     if (s_ice) term_ctl("\x1b[?35l\x1b[?33l");
     term_set_ice(0);
     term_set_sync(0);
-    term_set_blit(0, 0);
+    term_set_blit(0);
     gfx_set_hd(0);
     s_ice = s_sync = s_hd = 0;
 }
@@ -192,31 +192,34 @@ static int store(const char *name, const unsigned char *data, unsigned size)
 
 /* The sheet goes into this BBS's SyncTERM cache once (the name carries a
  * hash of the art, and SyncTERM keeps the file between calls), then into
- * image buffer 1 each session: the lossless JPEG XL with its alpha where
- * SyncTERM decodes JXL, else the PPM and its PBM mask. */
+ * image buffer 1 each session: the lossless JPEG XL where SyncTERM decodes
+ * it, else the PPM.  The PBM mask cuts the sprites out of either: SyncTERM
+ * drops a JPEG XL's alpha. */
 static int hd_prepare(void)
 {
-    int alpha = g_caps.jxl == 1, ok;
+    int jxl = g_caps.jxl == 1, ok;
+    const char *art;
+    unsigned art_size;
     char t[128];
     if (s_hd_ready) return 1;
     if (s_hd_failed) return 0;
     g_hds = sheet();
-    ok = alpha ? cached(g_hds->jxl_file) == 1 : cached(g_hds->ppm_file) == 1 && cached(g_hds->pbm_file) == 1;
+    art = jxl ? g_hds->jxl_file : g_hds->ppm_file;
+    art_size = jxl ? g_hds->jxl_size : g_hds->ppm_size;
+    ok = cached(art) == 1 && cached(g_hds->pbm_file) == 1;
     if (!ok) {
-        unsigned kb = (alpha ? g_hds->jxl_size : g_hds->ppm_size + g_hds->pbm_size) * 4 / 3 / 1024 + 1;
+        unsigned kb = (art_size + g_hds->pbm_size) * 4 / 3 / 1024 + 1;
         char line[80];
         scr_clear(ATTR(GRAY, BLACK));
         scr_center(11, "Sending the HD graphics to your terminal...", ATTR(WHITE, BLACK));
         snprintf(line, sizeof line, "about %u KB, once: SyncTERM keeps them for this BBS", kb);
         scr_center(13, line, ATTR(DGRAY, BLACK));
         scr_flush();
-        ok = alpha ? store(g_hds->jxl_file, g_hds->jxl, g_hds->jxl_size)
-                   : store(g_hds->ppm_file, g_hds->ppm, g_hds->ppm_size) && store(g_hds->pbm_file, g_hds->pbm, g_hds->pbm_size);
+        ok = store(art, jxl ? g_hds->jxl : g_hds->ppm, art_size) && store(g_hds->pbm_file, g_hds->pbm, g_hds->pbm_size);
         scr_invalidate();
     }
     if (!ok) { s_hd_failed = 1; return 0; }          /* full cache, or a read-only one: stay in 24-bit */
-    if (alpha) snprintf(t, sizeof t, APC "C;LoadJXL;B=1;%s" ST, g_hds->jxl_file);
-    else snprintf(t, sizeof t, APC "C;LoadPPM;B=1;%s" ST APC "C;LoadPBM;%s" ST, g_hds->ppm_file, g_hds->pbm_file);
+    snprintf(t, sizeof t, APC "C;%s;B=1;%s" ST APC "C;LoadPBM;%s" ST, jxl ? "LoadJXL" : "LoadPPM", art, g_hds->pbm_file);
     term_ctl(t);
     s_hd_ready = 1;
     return 1;
@@ -230,7 +233,7 @@ void caps_set_color(int pref)
     else if (pref == COLOR_256 || (pref == COLOR_AUTO && caps_can_256())) d = DEPTH_256;
     if (pref == COLOR_HD && !s_hd && !caps_can_24bit()) d = caps_can_256() ? DEPTH_256 : DEPTH_16;
     term_set_depth(d);
-    term_set_blit(s_hd, s_hd && g_caps.jxl == 1);
+    term_set_blit(s_hd);
     gfx_set_hd(s_hd);
 }
 

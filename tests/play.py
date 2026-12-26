@@ -21,6 +21,7 @@ class Call:
             self.cwd = os.path.join(self.dir, "a-folder-with-a-long-name-" * 3)
             os.mkdir(self.cwd)
         self.hd, self.raw, self.new, self.held, self.files, self.pastes = hd, b"", b"", b"", set(), 0
+        self.loaded = set()
         lis = socket.create_server(("127.0.0.1", 0))
         self.s = socket.create_connection(lis.getsockname())
         door, _ = lis.accept()
@@ -67,8 +68,8 @@ class Call:
                     out += APC + b"C;L\n" + b"".join(n + b"\tx\n" for n in have) + ST
                 elif part[0] == b"SyncTERM:C" and part[1] == b"S":
                     self.files.add(part[2])
-                elif part[0] == b"SyncTERM:C" and part[1] == b"LoadJXL":
-                    self.loaded = part[-1]
+                elif part[0] == b"SyncTERM:C" and part[1] in (b"LoadJXL", b"LoadPBM"):
+                    self.loaded.add(part[-1])
                 elif part[0] == b"SyncTERM:P":
                     self.pastes += 1
         if out:
@@ -183,9 +184,11 @@ else:
         c.race()
         n = c.pastes
         c.until(lambda: c.pastes >= n + 200, 60, "200 sprites pasted")
-        if len(c.files) != 1 or c.loaded not in c.files:
-            c.fail("the art wasn't stored once and loaded: %s" % c.files)
-        art |= c.files
+        if len(c.files) != 2 or not c.loaded <= c.files or len(c.loaded) != 2:
+            c.fail("the art and its mask weren't stored once and loaded: %s" % c.files)
+        if re.search(rb"SyncTERM:P;Paste(?:(?!MBUF)[^\x1b])*\x1b", c.raw):
+            c.fail("a sprite pasted without the mask: SyncTERM ignores a JXL's alpha")
+        art |= {f for f in c.files if f.endswith(b".jxl")}
         c.hang_up()
     if len(art) != 4:
         sys.exit("FAILED: not one sheet for each size: %s" % art)

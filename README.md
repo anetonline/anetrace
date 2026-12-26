@@ -42,6 +42,11 @@ or larger terminal.
 ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
 `docs/OPENDOORS-LICENSE.txt` in the release archives.
 
+## What's new in 2.3.3
+
+- HD cars had black boxes around them in SyncTERMs built with JPEG XL. They
+  are cut out properly now.
+
 ## What's new in 2.3.2
 
 - **HD in nearly every SyncTERM screen mode**: VGA 80x25, EGA 80x25, 80x28,

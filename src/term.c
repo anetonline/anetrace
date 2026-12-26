@@ -292,16 +292,16 @@ typedef struct {
     int snap;                           /* g_snap index: those cells when it was registered */
 } Blit;
 static Blit g_new[MAXBLIT], g_shown[MAXBLIT];
-static int  g_nnew = 0, g_nshown = 0, g_blit = 0, g_alpha = 0, g_nsnap = 0;
+static int  g_nnew = 0, g_nshown = 0, g_blit = 0, g_nsnap = 0;
 static Cell g_snap[SNAPCELLS];
 static unsigned char g_redo[SCR_H][SCR_W];    /* send again: a sprite is pasted over it */
 static unsigned char g_draw[MAXBLIT];
 static char  g_ctl[64 * 1024];                /* this frame's pastes, sent in one go */
 static size_t g_nctl = 0;
 
-void term_set_blit(int on, int alpha)
+void term_set_blit(int on)
 {
-    g_blit = !!on; g_alpha = !!alpha;
+    g_blit = !!on;
     if (on) { CW = g_caps.cell_w; CH = g_caps.cell_h; }
     g_nnew = g_nshown = g_nsnap = 0;
     scr_invalidate();
@@ -376,14 +376,13 @@ static void blit_plan(void)
 
 static void paste(const Blit *b, int sx, int sy, int sw, int sh, int dx, int dy)
 {
-    char z[40] = "", m[48] = "";
+    char z[40] = "";
     if (sw <= 0 || sh <= 0) return;
     if (g_nctl + 220 >= sizeof g_ctl) { g_ctl[g_nctl] = 0; term_ctl(g_ctl); g_nctl = 0; }
     if (b->zoom > 1) snprintf(z, sizeof z, ";ZX=%d;ZY=%d", b->zoom, b->zoom);
-    if (!g_alpha) snprintf(m, sizeof m, ";MBUF;MX=%d;MY=%d", sx, sy);
     g_nctl += (size_t)snprintf(g_ctl + g_nctl, sizeof g_ctl - g_nctl,
-                               "\x1b_SyncTERM:P;Paste;SX=%d;SY=%d;SW=%d;SH=%d;DX=%d;DY=%d%s%s%s;B=1\x1b\\",
-                               sx, sy, sw, sh, dx, dy, z, b->flip ? ";FX" : "", m);
+                               "\x1b_SyncTERM:P;Paste;SX=%d;SY=%d;SW=%d;SH=%d;DX=%d;DY=%d%s%s;MBUF;MX=%d;MY=%d;B=1\x1b\\",
+                               sx, sy, sw, sh, dx, dy, z, b->flip ? ";FX" : "", sx, sy);
 }
 
 /* after the text: paste them, in order, so later ones stay on top */

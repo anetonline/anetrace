@@ -9,11 +9,11 @@ worked with one press over telnet; OpenDoors now does that itself.
 ## Everything at once (from Linux)
 
     util/build_all.sh
-    util/make_release.sh 2.3.2
+    util/make_release.sh 2.3.3
 
 `build_all.sh` builds the four release targets below (skipping any whose
 compiler isn't installed); `make_release.sh` strips and packages them, with
-the docs, into `releases/anetrace_v2.3.2/`, plus a source archive.
+the docs, into `releases/anetrace_v2.3.3/`, plus a source archive.
 
 Compilers used: `gcc`, `aarch64-linux-gnu-gcc`, `x86_64-w64-mingw32-gcc`,
 `i686-w64-mingw32-gcc` (Debian/Ubuntu packages `gcc`,
@@ -95,8 +95,8 @@ the autopilot finish a race. GitHub runs both on Linux, FreeBSD and macOS.
     python3 tools/make_music.py
 
 `make_hd.py` draws every HD sprite at 8x and scales it down, packs them into
-one sheet for each size of character cell, and writes each twice: a lossless JPEG XL with soft edges (for
-SyncTERMs built with JPEG XL) and a PPM plus a PBM mask (for the rest), with
+one sheet for each size of character cell, and writes each twice: a lossless JPEG XL (for SyncTERMs
+built with JPEG XL) and a PPM (for the rest), with a PBM mask for both, with
 `src/hd.h` describing where each sprite is. The file names carry a hash of
 the contents, so a changed sheet is a new file in every caller's cache. The
 generated files are checked in; you only need the tools to change the art.
