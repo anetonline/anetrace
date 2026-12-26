@@ -4,10 +4,10 @@
 # directory is missing is skipped.  Usage: util/make_release.sh [version]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VER="${1:-2.3.1}"
+VER="${1:-2.3.2}"
 NAME="anetrace_v$VER"
 REL="releases/$NAME"
-rm -rf "$REL"
+if [ -e "$REL" ]; then echo "Refusing to overwrite existing release directory: $REL" >&2; exit 1; fi
 mkdir -p "$REL"
 
 package() {
@@ -31,6 +31,11 @@ package linux-x64-static build-static anetrace     strip                       t
 package linux-arm64-pi   build-pi     anetrace     aarch64-linux-gnu-strip     tar.gz
 package win64            build-win    anetrace.exe x86_64-w64-mingw32-strip    zip
 package win32            build-win32  anetrace.exe i686-w64-mingw32-strip      zip
+
+# These two are built and tested by GitHub (.github/workflows/build.yml), and
+# arrive stripped (the macOS one signed): no strip here.  See docs/BUILDING.md.
+package freebsd-x64      build-freebsd anetrace    -                           tar.gz
+package macos            build-macos  anetrace     -                           tar.gz
 
 # source: everything needed to build, nothing generated
 BASE="$(basename "$PWD")"

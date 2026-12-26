@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Calls the door over a socket, the way a BBS does, and plays it.
+
+    tests/play.py anetrace                   plain ANSI, HD in every cell size,
+                                             a screen mode without HD, hang-ups
+    tests/play.py --race build-test/anetrace     the autopilot drives a Time Trial
+                                             (needs a build with ANR_TESTING)
+
+HD is tested by answering the way SyncTERM 2.0 does.  Anything before the
+program is run as a prefix: tests/play.py arch -x86_64 ./anetrace"""
+import atexit, os, re, select, shutil, socket, subprocess, sys, tempfile, time
+
+APC, ST = b"\x1b_SyncTERM:", b"\x1b\\"
+
+
+class Call:
+    def __init__(self, cmd, hd=None, env=None):
+        self.dir = tempfile.mkdtemp(prefix="anr-play-")
+        self.cwd = self.dir
+        if hd:                                        # and from a long path: OpenDoors has room for 59 characters
+            self.cwd = os.path.join(self.dir, "a-folder-with-a-long-name-" * 3)
+            os.mkdir(self.cwd)
+        self.hd, self.raw, self.new, self.held, self.files, self.pastes = hd, b"", b"", b"", set(), 0
+        lis = socket.create_server(("127.0.0.1", 0))
+        self.s = socket.create_connection(lis.getsockname())
+        door, _ = lis.accept()
+        lis.close()
+        with open(os.path.join(self.cwd, "door32.sys"), "w") as f:
+            f.write("2\n%d\n38400\nTEST\n1\nTester\nTester\n100\n120\n1\n1\n" % door.fileno())
+        self.p = subprocess.Popen(cmd + ["-D", "door32.sys"], cwd=self.cwd, pass_fds=(door.fileno(),),
+                                  env=dict(os.environ, **(env or {})))
+        door.close()
+
+    def answer(self, d):
+        """what SyncTERM 2.0 (or, without hd, a plain ANSI terminal) replies"""
+        self.held += d
+        out = b""
+        while True:
+            m = re.search(rb"\x1b\[([<>=?]?)([0-9;]*)([a-zA-Z])|\x1b_(.*?)\x1b\\", self.held, re.S)
+            a = self.held.find(b"\x1b_")
+            if a >= 0 and (not m or a < m.start()):
+                self.held = self.held[a:]             # an APC still arriving
+                break
+            if not m:
+                self.held = self.held[-40:]
+                break
+            pre, arg, end, apc = m.groups()
+            self.held = self.held[m.end():]
+            if end == b"n" and arg == b"6":
+                out += b"\x1b[1;1R"
+            elif not self.hd:
+                continue
+            elif end == b"c" and pre == b"":
+                out += b"\x1b[=67;84;101;114;109;2;0c"
+            elif end == b"c" and pre == b"<":
+                out += b"\x1b[<0;1;2;3;4;6;7c"
+            elif end == b"t" and arg == b"16":
+                out += b"\x1b[6;%d;%dt" % (self.hd[1], self.hd[0])
+            elif apc and apc.startswith(b"SyncTERM:"):
+                part = apc.split(b";")
+                if apc == b"SyncTERM:VER":
+                    out += APC + b"VER;SyncTERM 2.0" + ST
+                elif apc == b"SyncTERM:Q;JXL":
+                    out += b"\x1b[=1;1-n"
+                elif part[0] == b"SyncTERM:C" and part[1] == b"L":
+                    have = [n for n in self.files if n == part[2]]
+                    out += APC + b"C;L\n" + b"".join(n + b"\tx\n" for n in have) + ST
+                elif part[0] == b"SyncTERM:C" and part[1] == b"S":
+                    self.files.add(part[2])
+                elif part[0] == b"SyncTERM:C" and part[1] == b"LoadJXL":
+                    self.loaded = part[-1]
+                elif part[0] == b"SyncTERM:P":
+                    self.pastes += 1
+        if out:
+            self.s.sendall(out)
+
+    def until(self, want, secs, what):
+        """read until want (a regex on the text, or a function) is there"""
+        end = time.time() + secs
+        while time.time() < end:
+            if select.select([self.s], [], [], 0.1)[0]:
+                try:
+                    d = self.s.recv(65536)
+                except OSError:
+                    d = b""
+                if not d:
+                    self.fail("%s: the door hung up" % what)
+                self.raw += d
+                self.new += d
+                self.answer(d)
+            if want() if callable(want) else re.search(want, self.text()):
+                print("  ok:", what, flush=True)
+                return
+        self.fail("%s: not within %d seconds" % (what, secs))
+
+    def text(self):
+        t = re.sub(rb"\x1b_.*?\x1b\\", b"", self.new, flags=re.S)
+        return re.sub(r"\s+", " ", re.sub(rb"\x1b\[[0-9;?=<>]*[A-Za-z]", b" ", t).decode("cp437"))
+
+    def row(self, row, col, n):
+        """n characters of the screen, from everything sent so far"""
+        scr, y, x = {}, 1, 1
+        for m in re.finditer(rb"\x1b_.*?\x1b\\|\x1b\[([0-9;?=<>]*)([A-Za-z])|[^\x1b]", self.raw, re.S):
+            arg, end = m.groups()
+            if end == b"H":
+                p = (arg.split(b";") + [b""])[:2]
+                y, x = int(p[0] or 1), int(p[1] or 1)
+            elif end == b"C":
+                x += int(arg or 1)
+            elif end == b"J":
+                scr = {}
+            elif end is None and len(m.group()) == 1 and m.group() >= b" ":
+                scr[y, x] = m.group().decode("cp437")
+                x += 1
+                if x > 80:
+                    y, x = y + 1, 1
+        return "".join(scr.get((row, col + i), " ") for i in range(n))
+
+    def key(self, k):
+        self.new = b""
+        self.s.sendall(k)
+
+    def fail(self, why):
+        print("FAILED:", why, "| program:", self.p.poll(), "\n last text:", self.text()[-1500:], flush=True)
+        self.p.kill()
+        sys.exit(1)
+
+    def hang_up(self):
+        self.s.close()
+        try:
+            rc = self.p.wait(20)
+        except subprocess.TimeoutExpired:
+            self.fail("still running 20 seconds after the caller hung up")
+        if rc < 0:
+            self.fail("killed by signal %d after the caller hung up" % -rc)
+        print("  ok: ends after a hang-up, exit code", rc, flush=True)
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def race(self, mode=b"1"):
+        self.until("arage", 30, "title and menu")
+        self.key(b"R")
+        self.until("Grand Prix", 10, "race menu")
+        self.key(mode)
+        time.sleep(0.5)
+        self.key(b"\r")
+
+
+args = sys.argv[1:]
+auto = args[:1] == ["--race"]
+cmd = args[1:] if auto else args
+if not cmd:
+    sys.exit(__doc__)
+home = tempfile.mkdtemp(prefix="anr-home-")              # the door keeps its players beside the program
+atexit.register(shutil.rmtree, home, ignore_errors=True)
+cmd[-1] = shutil.copy2(cmd[-1], home)
+print(subprocess.run(cmd + ["--version"], check=True, capture_output=True, text=True).stdout.strip(), flush=True)
+
+if auto:
+    print("autopilot, Time Trial on Neon Loop")
+    c = Call(cmd, env={"ANR_AUTOPILOT": "1"})
+    c.race(b"2")
+    c.until(r"Race time +\d+:\d+", 300, "three laps, and the results")
+    c.hang_up()
+else:
+    print("plain ANSI")
+    c = Call(cmd)
+    c.race()
+    c.until(r"LAP 1/3", 30, "on the track")
+    c.until(lambda: len(c.new) > 30000, 60, "racing")
+    c.key(b"\x1b[AwW8")
+    c.until(lambda: len(c.new) > 8000, 30, "Up and W")
+    if c.row(23, 50, 5) != "10/10":
+        c.fail("Up or W fired the blaster: ammo " + c.row(23, 50, 5))
+    c.key(b"f")
+    c.until(lambda: c.row(23, 50, 5) == " 9/10", 10, "F fires")
+    if b"\x1b_" in c.raw:
+        c.fail("sent SyncTERM codes to a plain terminal")
+    c.hang_up()
+    art = set()
+    for cell in ((8, 16), (9, 16), (8, 14), (8, 8)):
+        print("HD, %dx%d characters" % cell)
+        c = Call(cmd, hd=cell)
+        c.race()
+        n = c.pastes
+        c.until(lambda: c.pastes >= n + 200, 60, "200 sprites pasted")
+        if len(c.files) != 1 or c.loaded not in c.files:
+            c.fail("the art wasn't stored once and loaded: %s" % c.files)
+        art |= c.files
+        c.hang_up()
+    if len(art) != 4:
+        sys.exit("FAILED: not one sheet for each size: %s" % art)
+    print("a screen mode without HD")
+    c = Call(cmd, hd=(16, 16))
+    c.until("arage", 30, "title and menu")
+    c.key(b"V")
+    c.until("For HD set SyncTERM's Screen Mode", 10, "V says why there is no HD")
+    c.key(b"O")
+    c.until("For HD set SyncTERM's Screen Mode", 10, "and so does Options")
+    if c.pastes or c.files:
+        c.fail("sent HD art anyway")
+    c.hang_up()
+print("all passed")

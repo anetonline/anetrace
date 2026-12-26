@@ -42,6 +42,19 @@ or larger terminal.
 ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
 `docs/OPENDOORS-LICENSE.txt` in the release archives.
 
+## What's new in 2.3.2
+
+- **HD in nearly every SyncTERM screen mode**: VGA 80x25, EGA 80x25, 80x28,
+  80x43, 80x50, 80x60 and the 132 column modes, as well as 80x25. Before, HD
+  only came on with 8x16 characters, and in the other modes the door quietly
+  showed 24-bit color instead. Thanks to Xbit for finding it.
+- Where SyncTERM still can't show HD, Options and the V key now say so, and
+  what to change.
+- **Up and W no longer fire the blaster**: pressing them to go faster wasted
+  your ammo. **F** fires.
+- **FreeBSD and macOS versions.**
+- In the garage, two car descriptions no longer run off the right edge.
+
 ## What's new in 2.3.1
 
 - HD cars could vanish when the whole screen was redrawn: answer No to

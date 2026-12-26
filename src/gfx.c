@@ -107,7 +107,7 @@ void gfx_resolve(int first_row)
         for (i = 0; i < g_nhb; i++) {
             const HdBlit *h = &g_hb[i];
             if (h->ord < MAXORD && g_force[h->ord]) continue;
-            scr_blit(h->dx, h->dy + (first_row - 1) * 16, h->sx, h->sy, h->sw, h->sh, h->zoom, h->flip);
+            scr_blit(h->dx, h->dy + (first_row - 1) * g_hds->ch, h->sx, h->sy, h->sw, h->sh, h->zoom, h->flip);
         }
     }
     memset(g_force, 0, sizeof g_force);
@@ -119,6 +119,10 @@ void gfx_resolve(int first_row)
 /* ------------------------------------------------------------------ */
 void gfx_set_hd(int on) { g_hd = !!on; memset(g_force, 0, sizeof g_force); g_all_text = 0; }
 int  gfx_hd(void) { return g_hd; }
+
+/* a race pixel (half a character cell) in screen pixels */
+#define HPW (g_hds->cw)
+#define HPH (g_hds->ch / 2)
 
 static int hd_ok(int ord) { return g_hd && !g_all_text && (ord >= MAXORD || !g_force[ord]) && g_nhb < MAXHD; }
 
@@ -133,10 +137,10 @@ static void hd_add(int id, int X, int Y, int zoom, int flip, int limit, int ord)
     h.sx = r->x; h.sy = r->y; h.sw = r->w; h.sh = r->h; h.zoom = zoom; h.flip = flip; h.ord = ord;
     h.dx = X + (flip ? r->fw - r->ox - r->w : r->ox) * zoom;
     h.dy = Y + r->oy * zoom;
-    if (limit > PX_H * 8) limit = PX_H * 8;
+    if (limit > PX_H * HPH) limit = PX_H * HPH;
     if (h.dy < 0) { k = (-h.dy + zoom - 1) / zoom; h.sy += k; h.sh -= k; h.dy += k * zoom; }   /* never over the HUD */
     if (h.dy + h.sh * zoom > limit) h.sh = (limit - h.dy) / zoom;
-    if (h.sh <= 0 || h.dx >= PX_W * 8 || h.dx + h.sw * zoom <= 0) return;
+    if (h.sh <= 0 || h.dx >= PX_W * HPW || h.dx + h.sw * zoom <= 0) return;
     h.layer = g_layer++;
     g_hb[g_nhb++] = h;
 }
@@ -147,7 +151,7 @@ static int mask_bit(int x, int y)
     static const unsigned char *bits = NULL;
     static int w = 0, h = 0;
     if (!bits) {                                       /* "P4\n<w> <h>\n" then the rows */
-        const unsigned char *p = HD_PBM + 3, *end = HD_PBM + HD_PBM_SIZE;
+        const unsigned char *p = g_hds->pbm + 3, *end = g_hds->pbm + g_hds->pbm_size;
         while (p < end && *p >= '0' && *p <= '9') w = w * 10 + (*p++ - '0');
         if (p < end) p++;
         while (p < end && *p >= '0' && *p <= '9') h = h * 10 + (*p++ - '0');
@@ -162,11 +166,11 @@ static int mask_bit(int x, int y)
 /* is any of race pixel (gx, gy) covered by sprite h's opaque pixels? */
 static int hd_covers(const HdBlit *h, int gx, int gy)
 {
-    int x0 = gx * 8, y0 = gy * 8, x, y;
-    for (y = y0; y < y0 + 8; y++) {
+    int x0 = gx * HPW, y0 = gy * HPH, x, y;
+    for (y = y0; y < y0 + HPH; y++) {
         int i = y - h->dy;
         if (i < 0 || i >= h->sh * h->zoom) continue;
-        for (x = x0; x < x0 + 8; x++) {
+        for (x = x0; x < x0 + HPW; x++) {
             int j = x - h->dx;
             if (j < 0 || j >= h->sw * h->zoom) continue;
             j /= h->zoom;
@@ -182,7 +186,7 @@ int gfx_hd_settle(int pass)
     if (!g_hd || g_all_text) return 0;
     for (i = 0; i < g_nhb; i++) {
         const HdBlit *h = &g_hb[i];
-        int gx0 = h->dx / 8, gx1 = (h->dx + h->sw * h->zoom - 1) / 8, gy0 = h->dy / 8, gy1 = (h->dy + h->sh * h->zoom - 1) / 8, gx, gy, hit = 0;
+        int gx0 = h->dx / HPW, gx1 = (h->dx + h->sw * h->zoom - 1) / HPW, gy0 = h->dy / HPH, gy1 = (h->dy + h->sh * h->zoom - 1) / HPH, gx, gy, hit = 0;
         if (h->ord < MAXORD && g_force[h->ord]) continue;
         if (gx0 < 0) gx0 = 0;
         if (gy0 < 0) gy0 = 0;
@@ -229,20 +233,20 @@ static int hd_vehicle(int truck, int cx, int bottom_y, int dest_w, int clip_y, C
 {
     int s, z, size, id, fw, fh;
     if (!hd_ok(ord) || g_haze > 110) return 0;        /* deep in the haze: half blocks fade with it */
-    if (dest_w * 8 < 10) return 0;
+    if (dest_w * HPW < 10) return 0;
     if (truck) {
         if ((s = scheme(g_hd_traffic_scheme, HD_TRAFFIC_SCHEMES, m, d, t)) < 0) return 0;
-        size = pick_size(g_hd_truck_w, HD_TRUCK_SIZES, dest_w * 8, &z);
+        size = pick_size(g_hd_truck_w, HD_TRUCK_SIZES, dest_w * HPW, &z);
         id = HD_TRUCK(s, size);
     } else if ((s = scheme(g_hd_rival_scheme, HD_RIVAL_SCHEMES, m, d, t)) >= 0) {
-        size = pick_size(g_hd_car_w, HD_CAR_SIZES, dest_w * 8, &z);
+        size = pick_size(g_hd_car_w, HD_CAR_SIZES, dest_w * HPW, &z);
         id = HD_SPORT(s, size);
     } else if ((s = scheme(g_hd_traffic_scheme, HD_TRAFFIC_SCHEMES, m, d, t)) >= 0) {
-        size = pick_size(g_hd_car_w, HD_CAR_SIZES, dest_w * 8, &z);
+        size = pick_size(g_hd_car_w, HD_CAR_SIZES, dest_w * HPW, &z);
         id = HD_SEDAN(s, size);
     } else return 0;
     fw = g_hd_rect[id].fw * z; fh = g_hd_rect[id].fh * z;
-    hd_add(id, cx * 8 - fw / 2, (bottom_y + 1) * 8 - fh, z, 0, clip_y * 8, ord);
+    hd_add(id, cx * HPW - fw / 2, (bottom_y + 1) * HPH - fh, z, 0, clip_y * HPH, ord);
     return 1;
 }
 
@@ -253,12 +257,12 @@ void gfx_effect(int kind, int cx, int bottom_y, int dest_w, int clip_y, int fram
     if (kind < 0 || kind > FX_BOLT) return;
     if (hd_ok(ord) && g_haze <= 110) {
         int id = kind == FX_SPARK ? HD_SPARK_0 + frame % 3 : kind == FX_SMOKE ? HD_SMOKE_0 + frame % 3 : HD_BOLT_0 + frame % 2;
-        int base = g_hd_rect[id].fw, z = (dest_w * 8 + base / 2) / base;
+        int base = g_hd_rect[id].fw, z = (dest_w * HPW + base / 2) / base;
         if (z >= 1) {
             int fw, fh;
             if (z > 4) z = 4;                          /* a bigger burst only gets blockier */
             fw = g_hd_rect[id].fw * z; fh = g_hd_rect[id].fh * z;
-            hd_add(id, cx * 8 - fw / 2, (bottom_y + 1) * 8 - fh, z, 0, clip_y * 8, ord);
+            hd_add(id, cx * HPW - fw / 2, (bottom_y + 1) * HPH - fh, z, 0, clip_y * HPH, ord);
             return;
         }
     }
@@ -685,20 +689,21 @@ void gfx_player_car(int body, int cx, int bottom_y, int lean, Color main_c, Colo
 {
     int x0 = cx - PLAYER_W / 2, y0 = bottom_y - PLAYER_H + 1, r, i, ord = g_ord++;
     if (body >= 0 && body <= 5 && hd_ok(ord)) {
-        /* the same 28 x 12 race pixels, pasted at 2x from the 112 x 48 sprite;
+        /* the same 28 x 12 race pixels, pasted at 2x (112 x 48 in 8x16 cells);
          * leaning left is leaning right, mirrored */
-        int fw = HD_PLAYER_W * 2, fh = HD_PLAYER_H * 2, X = cx * 8 - fw / 2, Y = (bottom_y + 1) * 8 - fh, flip = lean < 0;
-        hd_add(HD_PLAYER(body, lean != 0), X, Y, 2, flip, PX_H * 8, ord);
-        if (brake_lights && body < 5) hd_add(HD_BRAKE_0 + body, X, Y, 2, flip, PX_H * 8, ord);
+        const HdRect *pr = &g_hd_rect[HD_PLAYER(body, lean != 0)];
+        int fw = pr->fw * 2, fh = pr->fh * 2, X = cx * HPW - fw / 2, Y = (bottom_y + 1) * HPH - fh, flip = lean < 0;
+        hd_add(HD_PLAYER(body, lean != 0), X, Y, 2, flip, PX_H * HPH, ord);
+        if (brake_lights && body < 5) hd_add(HD_BRAKE_0 + body, X, Y, 2, flip, PX_H * HPH, ord);
         if (nitro_flame)
             for (i = 0; i < 2; i++) {
                 int px = g_hd_pipe[body][i][0], py = g_hd_pipe[body][i][1], fl = HD_FLAME_0 + (frame + i) % 3;
-                if (flip) px = HD_PLAYER_W - px;
-                hd_add(fl, X + px * 2 - g_hd_rect[fl].fw, Y + py * 2 - 10, 2, (frame + i) & 1, PX_H * 8, ord);
+                if (flip) px = pr->fw - px;
+                hd_add(fl, X + px * 2 - g_hd_rect[fl].fw, Y + py * 2 - 10 * HPH / 8, 2, (frame + i) & 1, PX_H * HPH, ord);
             }
         if (smoke) {
             int sm = HD_SMOKE_0 + (frame / 2) % 3;
-            hd_add(sm, X + fw / 2 + ((frame / 2) % 2 ? -88 : 24), Y + 8 - (frame % 3) * 8, 2, frame & 4, PX_H * 8, ord);
+            hd_add(sm, X + fw / 2 + ((frame / 2) % 2 ? -11 * HPW : 3 * HPW), Y + HPH - (frame % 3) * HPH, 2, frame & 4, PX_H * HPH, ord);
         }
         return;
     }

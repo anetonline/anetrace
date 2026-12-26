@@ -10,7 +10,8 @@ its own; you steer, brake, boost and shoot.
 | Left / Right, or A / D | steer (tap for a nudge, hold to keep turning) |
 | Down, or S | brake |
 | Space | nitro boost (uses the blue bar, which refills slowly) |
-| F, W or Up | fire the blaster (yellow ammo count) |
+| Up or W | off the brake (the car speeds up on its own) |
+| F | fire the blaster (yellow ammo count) |
 | P | pause |
 | Q | quit the race (asks first) |
 
@@ -110,10 +111,14 @@ terminal and what it can show.
   ahead into the distance. *Auto* uses the most your terminal says it can
   show: 24-bit for SyncTERM in its graphical modes and terminals known for
   it, 256 for other modern terminals, 16 for everything else.
-- **HD** (SyncTERM 2.0 in a graphical mode with an 8x16 font): the 24-bit
+- **HD** (SyncTERM 2.0 running in a window): the 24-bit
   world with real pixel-art cars, effects and a showroom garage. The first
   time, the game sends the art (about 260 KB; a few seconds) and SyncTERM
-  keeps it, so later visits start at once.
+  keeps it, so later visits start at once. It works in SyncTERM's PC screen
+  modes: 80x25 (also LCD, VGA and EGA 80x25), 80x28 up to 80x60, and the 132
+  column ones. **80x25** fills the window best. SyncTERM keeps the mode
+  separately for each BBS: edit the BBS's entry in its directory (F2) and set
+  Screen Mode there. Where HD isn't possible, Options says what to change.
 - **Sound**, **Engine** and **Music** (SyncTERM): effects, the engine note,
   and the music. Any of them can be switched off; your choices are kept.
   SyncTERM 2.0 plays everything; older SyncTERMs play the effects (or simple

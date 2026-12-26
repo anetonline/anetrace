@@ -244,8 +244,6 @@ enum {
     HD_COUNT
 };
 
-#define HD_PLAYER_W 112
-#define HD_PLAYER_H 48
 #define HD_CAR_SIZES 10
 #define HD_TRUCK_SIZES 6
 #define HD_RIVAL_SCHEMES 8
@@ -255,14 +253,23 @@ enum {
 #define HD_SEDAN(s, z)        (HD_SEDAN_0_0 + (s) * (HD_CAR_SIZES + HD_TRUCK_SIZES) + (z))
 #define HD_TRUCK(s, z)        (HD_TRUCK_0_0 + (s) * (HD_CAR_SIZES + HD_TRUCK_SIZES) + (z))
 
-extern const HdRect g_hd_rect[HD_COUNT];
-extern const short g_hd_car_w[HD_CAR_SIZES], g_hd_truck_w[HD_TRUCK_SIZES];
+/* one sheet for each size of SyncTERM character cell */
+typedef struct {
+    int cw, ch;                                              /* the cell in pixels */
+    const HdRect *rect;                                      /* [HD_COUNT] */
+    const short *car_w, *truck_w;                            /* the ladders of base widths */
+    const short (*pipe)[2][2];                               /* per player body (5 is the wreck): exhaust pipes, in its sprite */
+    const char *ppm_file, *pbm_file, *jxl_file;              /* the names in the cache */
+    const unsigned char *ppm, *pbm, *jxl;
+    unsigned ppm_size, pbm_size, jxl_size;
+} HdSheet;
+#define HD_SHEETS 4
+extern const HdSheet g_hd_sheets[HD_SHEETS];
+extern const HdSheet *g_hds;                                 /* the one in use (caps.c) */
+
+#define g_hd_rect     (g_hds->rect)
+#define g_hd_car_w    (g_hds->car_w)
+#define g_hd_truck_w  (g_hds->truck_w)
+#define g_hd_pipe     (g_hds->pipe)
 extern const unsigned char g_hd_rival_scheme[HD_RIVAL_SCHEMES][3], g_hd_traffic_scheme[HD_TRAFFIC_SCHEMES][3];
-/* per player body (5 is the wreck): exhaust pipes, in the 112x48 sprite */
-extern const short g_hd_pipe[6][2][2];
-
-extern const char HD_PPM_FILE[], HD_PBM_FILE[], HD_JXL_FILE[];
-extern const unsigned HD_PPM_SIZE, HD_PBM_SIZE, HD_JXL_SIZE;
-extern const unsigned char HD_PPM[], HD_PBM[], HD_JXL[];
-
 #endif

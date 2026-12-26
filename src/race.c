@@ -1375,20 +1375,23 @@ static int read_keys(int racing)
         if (k == KEY_LEFT || k == 'A' || k == '4') { R.steer_dir = -1; R.steer_t = STEER_TAP; }
         else if (k == KEY_RIGHT || k == 'D' || k == '6') { R.steer_dir = 1; R.steer_t = STEER_TAP; }
         else if (k == KEY_DOWN || k == 'S' || k == '2') R.brake_t = 0.25;
-        else if (racing && (k == 'F' || k == KEY_UP || k == 'W' || k == '8')) fire();
+        else if (k == KEY_UP || k == 'W' || k == '8') R.brake_t = 0;      /* go: off the brake (the car accelerates on its own) */
+        else if (racing && k == 'F') fire();
         else if (racing && (k == ' ' || k == 'N' || k == '0')) {
             if (R.boost_t <= 0 && R.nitro >= 15 && R.wreck_t <= 0) { R.boost_t = 1.8; R.res->boosts++; snd_sfx(SFX_NITRO); }
         }
         else if (k == 'P') { snd_engine(-1); if (pause_race()) return 1; }
         else if (k == 'V') {                         /* 16 / 256 / 24-bit color / HD */
-            int c = caps_next_color();
+            int c = caps_next_color(), was24 = term_24bit();
             if (R.prof) R.prof->colors = c;
             snd_engine(-1);
             caps_set_color(c);
             {
                 char m[48];
+                const char *why = c == COLOR_16 && was24 ? caps_hd_why_not() : NULL;      /* HD would have been next */
                 snprintf(m, sizeof m, "Display: %s", caps_display_name());
-                hud_msg(m, ATTR(YELLOW, BLACK));
+                hud_msg(why ? why : m, ATTR(YELLOW, BLACK));
+                if (why) R.msg_t = 5.0;
             }
         }
         else if (k == 'Q' || k == KEY_ESC) { snd_engine(-1); if (ask_quit()) return 1; }

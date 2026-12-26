@@ -21,7 +21,8 @@ void caps_start(void);           /* switch on what's there (bright backgrounds, 
 void caps_stop(void);            /* put the caller's terminal back */
 int  caps_can_256(void);
 int  caps_can_24bit(void);
-int  caps_can_hd(void);          /* SyncTERM 2.0 pixel graphics in 8x16 cells, with a working cache */
+int  caps_can_hd(void);          /* SyncTERM 2.0 pixel graphics, a screen mode hd.h has art for, a working cache */
+const char *caps_hd_why_not(void); /* SyncTERM without HD: what to change, else NULL */
 int  caps_hd_on(void);
 int  caps_cache_ok(void);        /* SyncTERM's cache answers: its APCs (audio too) work */
 void caps_set_color(int pref);   /* COLOR_*: the output depth (HD may send the sheet first) */

@@ -282,9 +282,7 @@ void scr_invalidate(void) { g_front_valid = 0; t_attr = -1; t_x = t_y = -1; g_re
 /* ------------------------------------------------------------------ */
 /*  Pixel sprites                                                      */
 /* ------------------------------------------------------------------ */
-/* Cells are 8x16 pixels whenever sprites are on (caps.c checks). */
-#define CW 8
-#define CH 16
+static int CW = 8, CH = 16;             /* a character cell in pixels (term_set_blit) */
 #define MAXBLIT 128
 #define SNAPCELLS 8192
 typedef struct {
@@ -304,6 +302,7 @@ static size_t g_nctl = 0;
 void term_set_blit(int on, int alpha)
 {
     g_blit = !!on; g_alpha = !!alpha;
+    if (on) { CW = g_caps.cell_w; CH = g_caps.cell_h; }
     g_nnew = g_nshown = g_nsnap = 0;
     scr_invalidate();
 }

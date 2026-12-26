@@ -107,13 +107,32 @@ int caps_can_24bit(void)
 }
 
 /* HD: SyncTERM's pixel operations (CTerm feature 4) with the extended
- * palette, a cache that answers, the 8x16 cells the sheet is drawn for, and
+ * palette, a cache that answers, character cells there is a sheet for, and
  * SyncTERM 2.0: everything in a race moves every frame, and only 2.0's
  * synchronized output shows the text and the sprites over it as one. */
+static const HdSheet *sheet(void)
+{
+    int i;
+    for (i = 0; i < HD_SHEETS; i++)
+        if (g_caps.cell_w == g_hd_sheets[i].cw && g_caps.cell_h == g_hd_sheets[i].ch) return &g_hd_sheets[i];
+    return NULL;
+}
 int caps_can_hd(void)
 {
     return g_caps.cterm && g_caps.ctda && g_caps.pixels && g_caps.ext_pal && s_cache && !s_hd_failed &&
-           g_caps.rev_major >= 2 && g_caps.cell_w == 8 && g_caps.cell_h == 16;
+           g_caps.rev_major >= 2 && sheet() != NULL;
+}
+
+/* Why this SyncTERM can't show HD, and what to do about it: up to 58
+ * characters.  NULL when it can, or when the terminal isn't SyncTERM. */
+const char *caps_hd_why_not(void)
+{
+    if (!g_caps.cterm || caps_can_hd()) return NULL;
+    if (!g_caps.ctda || g_caps.rev_major < 2) return "HD needs SyncTERM 2.0 or newer.";
+    if (!g_caps.pixels || !g_caps.ext_pal) return "HD needs SyncTERM running in a window, not text mode.";
+    if (!s_cache || s_hd_failed) return "HD is off: SyncTERM couldn't save the art in its cache.";
+    if (g_caps.cell_w <= 0 || g_caps.cell_h <= 0) return "HD is off: SyncTERM didn't give its character size.";
+    return "For HD set SyncTERM's Screen Mode to 80x25.";
 }
 int caps_hd_on(void) { return s_hd; }
 
@@ -181,22 +200,23 @@ static int hd_prepare(void)
     char t[128];
     if (s_hd_ready) return 1;
     if (s_hd_failed) return 0;
-    ok = alpha ? cached(HD_JXL_FILE) == 1 : cached(HD_PPM_FILE) == 1 && cached(HD_PBM_FILE) == 1;
+    g_hds = sheet();
+    ok = alpha ? cached(g_hds->jxl_file) == 1 : cached(g_hds->ppm_file) == 1 && cached(g_hds->pbm_file) == 1;
     if (!ok) {
-        unsigned kb = (alpha ? HD_JXL_SIZE : HD_PPM_SIZE + HD_PBM_SIZE) * 4 / 3 / 1024 + 1;
+        unsigned kb = (alpha ? g_hds->jxl_size : g_hds->ppm_size + g_hds->pbm_size) * 4 / 3 / 1024 + 1;
         char line[80];
         scr_clear(ATTR(GRAY, BLACK));
         scr_center(11, "Sending the HD graphics to your terminal...", ATTR(WHITE, BLACK));
         snprintf(line, sizeof line, "about %u KB, once: SyncTERM keeps them for this BBS", kb);
         scr_center(13, line, ATTR(DGRAY, BLACK));
         scr_flush();
-        ok = alpha ? store(HD_JXL_FILE, HD_JXL, HD_JXL_SIZE)
-                   : store(HD_PPM_FILE, HD_PPM, HD_PPM_SIZE) && store(HD_PBM_FILE, HD_PBM, HD_PBM_SIZE);
+        ok = alpha ? store(g_hds->jxl_file, g_hds->jxl, g_hds->jxl_size)
+                   : store(g_hds->ppm_file, g_hds->ppm, g_hds->ppm_size) && store(g_hds->pbm_file, g_hds->pbm, g_hds->pbm_size);
         scr_invalidate();
     }
     if (!ok) { s_hd_failed = 1; return 0; }          /* full cache, or a read-only one: stay in 24-bit */
-    if (alpha) snprintf(t, sizeof t, APC "C;LoadJXL;B=1;%s" ST, HD_JXL_FILE);
-    else snprintf(t, sizeof t, APC "C;LoadPPM;B=1;%s" ST APC "C;LoadPBM;%s" ST, HD_PPM_FILE, HD_PBM_FILE);
+    if (alpha) snprintf(t, sizeof t, APC "C;LoadJXL;B=1;%s" ST, g_hds->jxl_file);
+    else snprintf(t, sizeof t, APC "C;LoadPPM;B=1;%s" ST APC "C;LoadPBM;%s" ST, g_hds->ppm_file, g_hds->pbm_file);
     term_ctl(t);
     s_hd_ready = 1;
     return 1;

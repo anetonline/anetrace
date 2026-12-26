@@ -3,16 +3,23 @@
 ## 1. Copy the files
 
 Unpack the archive for your system into a folder of its own, for example
-`/sbbs/xtrn/anetrace/` (Linux) or `C:\sbbs\xtrn\anetrace\` (Windows).
+`/sbbs/xtrn/anetrace/` (Linux, FreeBSD, macOS) or `C:\sbbs\xtrn\anetrace\` (Windows).
 
 | Archive | Use on |
 |---|---|
-| `anetrace_v2.3.1_linux-x64-static.tar.gz` | 64-bit Linux (any distribution - no libraries needed) |
-| `anetrace_v2.3.1_linux-arm64-pi.tar.gz` | Raspberry Pi 3 or newer running 64-bit Raspberry Pi OS, other ARM64 Linux |
-| `anetrace_v2.3.1_win64.zip` | 64-bit Windows |
-| `anetrace_v2.3.1_win32.zip` | 32-bit Windows, or if the 64-bit one won't start |
+| `anetrace_v2.3.2_linux-x64-static.tar.gz` | 64-bit Linux (any distribution - no libraries needed) |
+| `anetrace_v2.3.2_linux-arm64-pi.tar.gz` | Raspberry Pi 3 or newer running 64-bit Raspberry Pi OS, other ARM64 Linux |
+| `anetrace_v2.3.2_freebsd-x64.tar.gz` | 64-bit FreeBSD 14 or newer (no libraries needed) |
+| `anetrace_v2.3.2_macos.tar.gz` | macOS 11 or newer, Apple silicon or Intel |
+| `anetrace_v2.3.2_win64.zip` | 64-bit Windows |
+| `anetrace_v2.3.2_win32.zip` | 32-bit Windows, or if the 64-bit one won't start |
 
-On Linux, make sure the program is executable: `chmod +x anetrace`.
+On Linux, FreeBSD and macOS, make sure the program is executable:
+`chmod +x anetrace`.
+
+The macOS program isn't signed with an Apple developer certificate. If macOS
+refuses to open it after a download, run this once in its folder:
+`xattr -d com.apple.quarantine anetrace`.
 
 The door must be started **in its own folder** (the "start-up directory").
 It creates a `data/` folder there for the high scores; the BBS user the door
@@ -125,7 +132,8 @@ sends it, and nothing can be counted twice. You can also run
 `./anetrace --sync` from cron or the Windows Task Scheduler if you like.
 
 **Requirements.** Linux and Raspberry Pi: `curl` (for HTTPS, using the
-system's certificate store). Windows: nothing extra (it uses WinHTTP;
+system's certificate store). FreeBSD: `pkg install curl`. macOS: nothing
+extra (`curl` is included). Windows: nothing extra (it uses WinHTTP;
 Windows 7 needs TLS 1.2 enabled and current root certificates).
 
 **Diagnostics:** `./anetrace --sync` prints what happened;

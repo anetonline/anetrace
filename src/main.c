@@ -284,6 +284,8 @@ static const char *const MENU[M_COUNT] = {
     "[R]ace", "[G]arage", "[P]erks", "[L]eaders", "[A]wards", "[D]aily", "[H]elp", "[O]ptions", "[Q]uit"
 };
 
+static const char *s_title_note;        /* shown once instead of the bottom line */
+
 static void draw_title(int sel)
 {
     char money[24], line[90];
@@ -311,6 +313,11 @@ static void draw_title(int sel)
     daily_get(&d);
     dp = &d;
     scr_fill(1, 24, 79, 1, ' ', ATTR(GRAY, BLACK));
+    if (s_title_note) {
+        scr_put((80 - (int)strlen(s_title_note)) / 2, 24, s_title_note, ATTR(YELLOW, BLACK));
+        s_title_note = NULL;
+        return;
+    }
     if (g_prof.perk_points > 0) snprintf(line, sizeof line, "You have %d perk point%s to spend - press P", g_prof.perk_points, g_prof.perk_points == 1 ? "" : "s");
     else if (g_prof.daily_done != dp->day) snprintf(line, sizeof line, "Today's challenge: %s", dp->text);
     else snprintf(line, sizeof line, "ANetRACE v%s  -  by StingRay, A-Net Online BBS", ANETRACE_VERSION);
@@ -327,7 +334,8 @@ static const char *const HELP[] = {
     "  \x02Left / Right\x03 or \x02" "A / D\x03    steer (tap, or hold)",
     "  \x02" "Down\x03 or \x02S\x03                brake",
     "  \x02Space\x03                    nitro boost (blue bar)",
-    "  \x02" "F\x03, \x02W\x03 or \x02Up\x03             fire the blaster (yellow ammo count)",
+    "  \x02Up\x03 or \x02W\x03                  off the brake (you speed up on your own)",
+    "  \x02" "F\x03                        fire the blaster (yellow ammo count)",
     "  \x02P\x03 pause    \x02Q\x03 quit the race    \x02V\x03 switch the display (16/256/24-bit/HD)",
     "  \x02O\x03 on the title screen: Options - display, detail, sound, engine, music",
     "",
@@ -871,6 +879,7 @@ static void show_options(void)
             int i;
             for (i = 0; i < 24; i++) scr_putc2(46 + i, 9, 0xDB, PAL_HUE[i], BLACK);
         }
+        if (caps_hd_why_not()) scr_put(20, 10, caps_hd_why_not(), ATTR(YELLOW, BLACK));
         key_label(5, 11, "[S]ound", 0);
         scr_printf(20, 11, ATTR(WHITE, BLACK), "%s", g_prof.sound ? "ON" : "OFF");
         key_label(5, 12, "[E]ngine", 0);
@@ -930,6 +939,7 @@ static void title_loop(void)
             case 'Q': case KEY_ESC: pick = M_QUIT; break;
             case 'O': pick = M_OPTS; break;
             case 'V':                                     /* the next color depth */
+                if (term_24bit() && caps_next_color() == COLOR_16) s_title_note = caps_hd_why_not();      /* HD would have been next */
                 g_prof.colors = caps_next_color();
                 caps_set_color(g_prof.colors);
                 profile_save(&g_prof);

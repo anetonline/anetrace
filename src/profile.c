@@ -21,9 +21,9 @@
 
 const CarInfo g_cars[CAR_COUNT] = {
     { "Blue Racer",    LBLUE,  BLUE,  WHITE,     1,     0, 1.00f, 1.00f, 1.00f,  0, 0,
-      "Balanced and forgiving. Where every racer starts." },
+      "Balanced and forgiving. Everyone starts here." },
     { "Red Fury",      LRED,   RED,   YELLOW,    3,  2500, 1.04f, 1.08f, 0.95f,  0, 0,
-      "Explodes off the line. A little twitchy in the bends." },
+      "Explodes off the line. Twitchy in the bends." },
     { "Green Machine", LGREEN, GREEN, WHITE,     5,  6000, 1.03f, 0.98f, 1.14f, 10, 0,
       "Glued to the road and built to take a hit." },
     { "Black Phantom", DGRAY,  BLACK, LMAGENTA,  8, 12000, 1.08f, 1.04f, 1.03f,  0, 5,

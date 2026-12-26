@@ -1,4 +1,4 @@
-ANETRACE v2.3.1 - pseudo-3D racing door
+ANETRACE v2.3.2 - pseudo-3D racing door
 ---------------------------------------
 Behind-the-car road racing: bends, hills
 sunsets, fog and rain in 16/256/24-bit
@@ -7,5 +7,5 @@ sound, engine and music. Grand Prix vs 7
 rivals, Time Trial, Highway Run. 8 tracks
 blasters, nitro, perks, 5 cars, awards,
 daily challenge, InterBBS score hub.
-DOOR32.SYS. Linux x64 / Pi / Win32/64
+DOOR32. Linux/Pi/Windows/FreeBSD/macOS
 by StingRay - A-Net Online BBS
