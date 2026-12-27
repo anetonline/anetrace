@@ -5,8 +5,6 @@
 
 
 
-
-
 # ANetRACE 2.3
 
 A pseudo-3D racing door game for BBS systems, by StingRay of A-Net Online BBS.
