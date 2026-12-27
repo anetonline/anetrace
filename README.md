@@ -41,6 +41,13 @@ DOOR32.SYS (or another standard drop file), on Linux, Raspberry Pi and Windows.
 Quick local try: `./anetrace -L` (Windows: `anetrace.exe -L`) in an 80x24
 or larger terminal.
 
+## License
+
+ANetRACE is released under the MIT license, copyright (c) 2026 Jerry Reed
+(StingRay): see [LICENSE](LICENSE).
+
+The third-party code in `third_party/` keeps its own licenses.
+
 ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
 `docs/OPENDOORS-LICENSE.txt` in the release archives.
 
