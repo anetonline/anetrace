@@ -4,7 +4,7 @@
 # directory is missing is skipped.  Usage: util/make_release.sh [version]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VER="${1:-2.3.3}"
+VER="${1:-2.3.4}"
 NAME="anetrace_v$VER"
 REL="releases/$NAME"
 if [ -e "$REL" ]; then echo "Refusing to overwrite existing release directory: $REL" >&2; exit 1; fi
@@ -18,7 +18,7 @@ package() {
     cp "$dir/$bin" "$out/"
     if command -v "$strip" >/dev/null 2>&1; then "$strip" "$out/$bin"; fi
     cp docs/*.md "$out/docs/"
-    cp README.md FILE_ID.DIZ "$out/"
+    cp README.md FILE_ID.DIZ LICENSE "$out/"
     cp third_party/OpenDoors/LICENSE "$out/docs/OPENDOORS-LICENSE.txt"
     ( cd "$REL" && case "$ext" in
         tar.gz) tar -czf "$pkg.tar.gz" "$pkg" ;;

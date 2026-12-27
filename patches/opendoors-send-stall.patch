@@ -1,0 +1,59 @@
+OpenDoors gave up on a socket that took nothing for one second and dropped the
+rest of the output.  Now it waits up to 30 seconds for the line to move again.
+
+diff --git a/src/ODCom.c b/src/ODCom.c
+index 050964a..eefac78 100644
+--- a/src/ODCom.c
++++ b/src/ODCom.c
+@@ -101,6 +101,10 @@
+ #include "ODCP437.h"
+ #include "ODSync.h"
+ #include "ODUtil.h"
++
++/* A socket's caller may take nothing for a moment: a slow line, a server that
++ * relays.  Giving up after one second cut long output off in the middle. */
++#define SEND_STALL_SECONDS 30
+ #ifdef ODPLAT_DOS32
+ #include "OD32Foss.h"
+ #endif
+@@ -3840,6 +3844,7 @@ keep_going:
+       case kComMethodSocket:
+ 		{
+ 			int		send_ret;
++			int     nStalled = 0;   /* seconds without room for more */
+ 			int     socket_error;
+ #ifdef ODPLAT_WIN32
+ 			fd_set	socket_set;
+@@ -3863,6 +3868,8 @@ keep_going:
+ 				if(select_ret == SOCKET_ERROR
+ 				   && WSAGetLastError() == WSAEINTR)
+ 					continue;
++				if(select_ret == 0 && ++nStalled < SEND_STALL_SECONDS)
++					continue;
+ 				if(select_ret != 1)
+ 					return(kODRCGeneralFailure);
+ 				break;
+@@ -3872,7 +3879,8 @@ keep_going:
+ 				pfd.fd = pPortInfo->socket;
+ 				pfd.events = POLLOUT | POLLHUP;
+ 				i = poll(&pfd, 1, 1000);
+-			} while(i == -1 && errno == EINTR);
++			} while((i == -1 && errno == EINTR)
++			   || (i == 0 && ++nStalled < SEND_STALL_SECONDS));
+ 			if (i == 0)
+ 				return (kODRCGeneralFailure);
+ 			else if (i == -1 || !(pfd.revents & POLLOUT))
+@@ -4784,11 +4792,11 @@ try_again:
+          struct pollfd pfd = {0};
+ #endif
+ 
+-         /* Allow one second without progress, including retries after
++         /* Allow SEND_STALL_SECONDS without progress, including retries after
+           * interrupted waits and races for space in the send buffer. */
+          while(nSent < nSize)
+          {
+-            if(progress) ODTimerStart(&idle, 1000);
++            if(progress) ODTimerStart(&idle, SEND_STALL_SECONDS * 1000);
+             progress = FALSE;
+             left = ODTimerLeft(&idle);
+             if(maxWait != OD_NO_TIMEOUT)

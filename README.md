@@ -49,6 +49,12 @@ The third-party code in `third_party/` keeps its own licenses.
 ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
 `docs/OPENDOORS-LICENSE.txt` in the release archives.
 
+## What's new in 2.3.4
+
+- A line that paused for a second lost the rest of what was on its way: HD could
+  switch itself off after a minute of waiting, or the screen was left garbled.
+  Now the door waits for the line and carries on.
+
 ## What's new in 2.3.3
 
 - HD cars had black boxes around them in SyncTERMs built with JPEG XL. They

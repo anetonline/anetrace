@@ -1,19 +1,23 @@
 # Building ANetRACE
 
 ANetRACE is C99 with CMake. OpenDoors is vendored in `third_party/OpenDoors`
-(an unmodified copy of https://github.com/RealDeuce/OpenDoors, commit
+(a copy of https://github.com/RealDeuce/OpenDoors, commit
 `bdf152b`, 6.4.0 and later, without its Go, Rust and Python bindings) and
 built as part of the project. Earlier versions patched OpenDoors so Enter
 worked with one press over telnet; OpenDoors now does that itself.
 
+One fix is applied to it: `patches/opendoors-send-stall.patch`, so a line that
+pauses for a second doesn't lose output. Apply it with `git apply` if you swap in
+a fresh OpenDoors.
+
 ## Everything at once (from Linux)
 
     util/build_all.sh
-    util/make_release.sh 2.3.3
+    util/make_release.sh 2.3.4
 
 `build_all.sh` builds the four release targets below (skipping any whose
 compiler isn't installed); `make_release.sh` strips and packages them, with
-the docs, into `releases/anetrace_v2.3.3/`, plus a source archive.
+the docs, into `releases/anetrace_v2.3.4/`, plus a source archive.
 
 Compilers used: `gcc`, `aarch64-linux-gnu-gcc`, `x86_64-w64-mingw32-gcc`,
 `i686-w64-mingw32-gcc` (Debian/Ubuntu packages `gcc`,
