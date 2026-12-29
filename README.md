@@ -4,7 +4,6 @@
 <img width="1320" height="997" alt="image" src="https://github.com/user-attachments/assets/1a478494-1696-4e32-a5ad-2b6c54922dc3" />
 
 
-
 # ANetRACE 2.3
 
 A pseudo-3D racing door game for BBS systems, by StingRay of A-Net Online BBS.
