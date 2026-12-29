@@ -15,6 +15,10 @@ its own; you steer, brake, boost and shoot.
 | P | pause |
 | Q | quit the race (asks first) |
 
+**Gamepad** (it takes the newest SyncTERM 2.0): the left stick steers, a little
+or a lot; the left trigger brakes; the right trigger, X, B or RB is nitro; A
+fires; Start pauses. In the menus A chooses and B goes back.
+
 Bends throw the car to the outside, so steer against them. The sharpest
 ones have chevron signs before them; brake a little if you need to. The
 grass slows you right down, and running into roadside objects stops you dead

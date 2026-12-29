@@ -61,6 +61,7 @@ typedef struct {
     char cache[512];                   /* the last SyncTERM:C;L listing (names, one per line) */
     int cache_replies;
     int midi;                          /* Q;midi: 1 this session can play MIDI */
+    int pads;                          /* it can report gamepads (pad.h) */
     int audio_chan, audio_state, audio_events;   /* the last audio channel report, and a count */
 } TermCaps;
 extern TermCaps g_caps;

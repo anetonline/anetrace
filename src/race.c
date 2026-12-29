@@ -8,6 +8,7 @@
 #include "race.h"
 #include "gfx.h"
 #include "term.h"
+#include "pad.h"
 #include "OpenDoor.h"
 #include "caps.h"
 #include "snd.h"
@@ -510,6 +511,7 @@ typedef struct {
     const CarInfo *car;
     double dist, x, speed;
     double steer_t; int steer_dir;
+    double pad_steer;                      /* a gamepad's stick: -1 .. 1, never more than the keys give */
     double brake_t, boost_t, nitro, fire_cool;
     double damage; int maxdmg;
     int    ammo, ammo_cap;
@@ -800,6 +802,7 @@ static void draw_world(double cam_z, int with_player)
         if (R.speed > MAX_SPEED * 0.3 && fabs(R.x) > 1.0) bounce = (R.frames % 2);
         if (R.shake_t > 0) bounce = (R.frames % 2) ? 1 : 0;
         if (R.steer_t > 0) lean = R.steer_dir;
+        else if (fabs(R.pad_steer) > 0.35) lean = R.pad_steer < 0 ? -1 : 1;
         if (R.wreck_t > 0) {
             gfx_player_car(5, 40 + ((R.frames / 2) % 3 - 1) * 2, PX_H - 1, 0, R.car->c_dark, BLACK, DGRAY, 0, 0, 1, (int)R.frames);
             gfx_effect(FX_SPARK, 40 + (int)(rnd() % 20) - 10, PX_H - 4 - (int)(rnd() % 4), 12, PX_H, (int)R.frames);
@@ -914,7 +917,7 @@ static void draw_hud(void)
             scr_putc(x0 + px, 24, 'P', ATTR(WHITE, RED));
         }
     } else {
-        scr_put(2, 24, "Arrows/AD steer  S brake  SPACE nitro  F fire  P pause  V display  Q quit", ATTR(DGRAY, BLACK));
+        scr_put(2, 24, pad_present() ? "Gamepad: stick steers  LT brake  RT or X nitro  A fire  START pause" : "Arrows/AD steer  S brake  SPACE nitro  F fire  P pause  V display  Q quit", ATTR(DGRAY, BLACK));
     }
 }
 
@@ -1020,6 +1023,7 @@ static void player_physics(void)
     pct = R.speed / MAX_SPEED;
     dx = DT * 2 * pct;
     if (R.steer_t > 0) { R.x += R.steer_dir * DT * 2.2 * (pct > 0.35 ? pct : 0.35) * grip; R.steer_t -= DT; }
+    else if (R.pad_steer != 0) R.x += R.pad_steer * DT * 2.2 * (pct > 0.35 ? pct : 0.35) * grip;
     R.x -= dx * pct * sg->curve * centri;
     if (R.oil_t > 0) { R.x += (rndf() - 0.5) * 0.12; R.oil_t -= DT; }
     R.x = clampd(R.x, -2.6, 2.6);
@@ -1313,10 +1317,12 @@ static int ask_quit(void)
 {
     scr_box(24, 9, 32, 5, ATTR(WHITE, RED), "Quit race?");
     scr_fill(25, 10, 30, 3, ' ', ATTR(WHITE, RED));
-    scr_put(27, 11, "Leave this race?  Y / N", ATTR(YELLOW, RED));
+    scr_put(27, 11, pad_present() ? "Leave?  A: yes  B: no" : "Leave this race?  Y / N", ATTR(YELLOW, RED));
     scr_flush();
     for (;;) {
-        int k = term_key(1000);
+        int k, was = pad_mode(PAD_ASK);
+        k = term_key(1000);
+        pad_mode(was);
         if (!term_online()) return 1;
         if (k == 'Y') return 1;
         if (k == 'N' || k == KEY_ESC || k == 'Q' || k == KEY_ENTER) { scr_invalidate(); return 0; }
@@ -1329,9 +1335,12 @@ static int pause_race(void)
     scr_fill(23, 9, 34, 5, ' ', ATTR(WHITE, BLUE));
     scr_put(26, 10, "P or ENTER  keep racing", ATTR(WHITE, BLUE));
     scr_put(26, 12, "Q           quit the race", ATTR(WHITE, BLUE));
+    if (pad_present()) scr_put(26, 13, "(A keeps racing, B quits)", ATTR(LCYAN, BLUE));
     scr_flush();
     for (;;) {
-        int k = term_key(1000);
+        int k, was = pad_mode(PAD_MENU);
+        k = term_key(1000);
+        pad_mode(was);
         if (!term_online()) return 1;
         if (k == 'P' || k == KEY_ENTER || k == ' ') { scr_invalidate(); return 0; }
         if (k == 'Q' || k == KEY_ESC) { if (ask_quit()) return 1; scr_box(22, 8, 36, 7, ATTR(WHITE, BLUE), "Paused"); scr_flush(); }
@@ -1364,6 +1373,27 @@ static void autopilot(int racing)
 }
 #endif
 
+/* the gamepad's buttons in a race; its stick steers and its triggers brake and boost */
+static const PadKey PAD_KEYS[] = {
+    { PAD_A, 'F' }, { PAD_X, ' ' }, { PAD_B, ' ' }, { PAD_RB, ' ' }, { PAD_START, 'P' }, { PAD_SELECT, 'Q' }, { 0, 0 }
+};
+
+static void nitro(void)
+{
+    if (R.boost_t <= 0 && R.nitro >= 15 && R.wreck_t <= 0) { R.boost_t = 1.8; R.res->boosts++; snd_sfx(SFX_NITRO); }
+}
+
+static void read_pad(int racing)
+{
+    static int pulled = 0;
+    int pull = pad_right() > 0.5f;
+    R.pad_steer = racing ? pad_x() : 0;
+    if (!racing) return;
+    if (pad_left() > 0.25f || pad_y() > 0.75f) R.brake_t = DT;
+    if (pull && !pulled) nitro();
+    pulled = pull;
+}
+
 /* returns 1 to quit */
 static int read_keys(int racing)
 {
@@ -1377,9 +1407,7 @@ static int read_keys(int racing)
         else if (k == KEY_DOWN || k == 'S' || k == '2') R.brake_t = 0.25;
         else if (k == KEY_UP || k == 'W' || k == '8') R.brake_t = 0;      /* go: off the brake (the car accelerates on its own) */
         else if (racing && k == 'F') fire();
-        else if (racing && (k == ' ' || k == 'N' || k == '0')) {
-            if (R.boost_t <= 0 && R.nitro >= 15 && R.wreck_t <= 0) { R.boost_t = 1.8; R.res->boosts++; snd_sfx(SFX_NITRO); }
-        }
+        else if (racing && (k == ' ' || k == 'N' || k == '0')) nitro();
         else if (k == 'P') { snd_engine(-1); if (pause_race()) return 1; }
         else if (k == 'V') {                         /* 16 / 256 / 24-bit color / HD */
             int c = caps_next_color(), was24 = term_24bit();
@@ -1396,6 +1424,7 @@ static int read_keys(int racing)
         }
         else if (k == 'Q' || k == KEY_ESC) { snd_engine(-1); if (ask_quit()) return 1; }
     }
+    read_pad(racing);
     return 0;
 }
 
@@ -1424,6 +1453,9 @@ int race_run(int track, int mode, Profile *p, RaceResult *res)
     scr_invalidate();
     snd_music(mode == MODE_HIGHWAY || track % 2 ? MUS_RACE_B : MUS_RACE_A);
     snd_music_volume(65);                             /* under the engine */
+
+    pad_play_keys(PAD_KEYS);
+    pad_mode(PAD_PLAY);
 
     /* countdown on the grid */
     next = term_now();
@@ -1486,6 +1518,7 @@ int race_run(int track, int mode, Profile *p, RaceResult *res)
     }
 
 done:
+    pad_mode(PAD_MENU);
     snd_engine(-1);
     snd_music_volume(100);
     res->quit = quit;

@@ -5,6 +5,7 @@
  * race.c; players and leaderboards are profile.c. */
 #include "OpenDoor.h"
 #include "term.h"
+#include "pad.h"
 #include "gfx.h"
 #include "track.h"
 #include "profile.h"
@@ -337,6 +338,7 @@ static const char *const HELP[] = {
     "  \x02Up\x03 or \x02W\x03                  off the brake (you speed up on your own)",
     "  \x02" "F\x03                        fire the blaster (yellow ammo count)",
     "  \x02P\x03 pause    \x02Q\x03 quit the race    \x02V\x03 switch the display (16/256/24-bit/HD)",
+    "  \x02Gamepad\x03 (SyncTERM 2.0): stick, LT brake, RT nitro, A fire, START pause",
     "  \x02O\x03 on the title screen: Options - display, detail, sound, engine, music",
     "",
     "Bends throw the car to the outside: steer against them. The grass slows",
@@ -985,6 +987,7 @@ static void before_exit(void)
 {
     if (g_have_prof) profile_save(&g_prof);
     ibbs_spawn_sync();                      /* send this visit's scores */
+    pad_stop();
     snd_stop();
     caps_stop();
     term_shutdown();
@@ -1039,6 +1042,7 @@ int main(int argc, char *argv[])
     term_init();
     caps_detect();
     caps_start();
+    pad_start();
     if (g_prof.colors < 0 || g_prof.colors >= NCOLOR_PREFS) g_prof.colors = COLOR_AUTO;
     caps_set_color(g_prof.colors);
     g_snd.sound = g_prof.sound; g_snd.engine = g_prof.engine; g_snd.music = g_prof.music;

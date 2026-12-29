@@ -5,6 +5,7 @@
 #endif
 #include "OpenDoor.h"
 #include "term.h"
+#include "pad.h"
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
@@ -557,6 +558,7 @@ static void da_reply(int priv, const long *v, int nv, int final)
             if (v[i] == 3) g_caps.pal = 1;
             if (v[i] == 4) g_caps.pixels = 1;
             if (v[i] == 6) g_caps.ext_pal = 1;
+            if (v[i] == 9) g_caps.pads = 1;
         }
     } else if (final == 'n' && priv == '=' && nv >= 3 && v[0] == 7) {
         /* audio: 7;102;avail answers the MIDI query; 7;<channel>;<state> is a
@@ -640,6 +642,8 @@ static int escape_sequence(void)
     nv++;
     if (n == 1 && c == 'M') { rd(SEQ_BYTE_MS); rd(SEQ_BYTE_MS); rd(SEQ_BYTE_MS); return KEY_NONE; }   /* X10 mouse */
     if (priv == '=' && interm == '-' && c == 'n' && v[0] == 1) { g_caps.jxl = v[1] == 1; return KEY_NONE; }   /* Q;JXL */
+    if (priv == '=' && !interm && c == 'J') { pad_report(v, nv); return KEY_NONE; }              /* a gamepad */
+    if (priv == '=' && interm == '$' && c == 'y' && v[0] == 6) { g_pad_quiet = 1; return KEY_NONE; }
     if (priv && !interm && (c == 'c' || c == 'n')) { da_reply(priv, v, nv, c); return KEY_NONE; }
     if (!priv && !interm && c == 't' && nv >= 3 && v[0] == 6) { g_caps.cell_h = (int)v[1]; g_caps.cell_w = (int)v[2]; return KEY_NONE; }
     if (priv || interm) return KEY_NONE;
@@ -656,11 +660,12 @@ int term_key(int wait_ms)
 {
     uint64_t end = term_now() + (uint64_t)(wait_ms < 0 ? 0 : wait_ms);
     for (;;) {
-        int c, left = (int)((int64_t)(end - term_now()));
+        int c, left = (int)((int64_t)(end - term_now())), pk = pad_key();
+        if (pk) return pk;
         c = rd(left > 0 ? left : 0);
         if (c < 0) return KEY_NONE;
         if (c & 0x1000) { int k = ext_key(c & 0xFF); if (k) return k; continue; }
-        if (c == 27) { int k = escape_sequence(); if (k) return k; if (left <= 0) return KEY_NONE; continue; }
+        if (c == 27) { int k = escape_sequence(); if (k) return k; if ((pk = pad_key()) != 0) return pk; if (left <= -100) return KEY_NONE; continue; }      /* a gamepad reports faster than frames go out: read all there is */
         if (c == 0 || c == 0xE0) {                     /* DOORWAY / PC scan code pair */
             int sc = rd(40);
             return sc < 0 ? KEY_NONE : ext_key(sc & 0xFF);

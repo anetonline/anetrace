@@ -1,3 +1,3 @@
 #ifndef ANETRACE_VERSION
-#define ANETRACE_VERSION "2.3.5"
+#define ANETRACE_VERSION "2.4.0"
 #endif

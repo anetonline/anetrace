@@ -48,6 +48,13 @@ The third-party code in `third_party/` keeps its own licenses.
 ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
 `docs/OPENDOORS-LICENSE.txt` in the release archives.
 
+## What's new in 2.4.0
+
+- **Gamepads and joysticks**, in the newest SyncTERM 2.0: the stick steers a
+  little or a lot, the triggers brake and boost.
+  Menus work with one too. The keyboard is as it was, and terminals without gamepads
+  notice nothing. Thanks to Deuce, SyncTERM's author, for the suggestion.
+
 ## What's new in 2.3.5
 
 - **Synchronet sysops can install it with one command**: the package now has an
