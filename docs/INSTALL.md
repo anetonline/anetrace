@@ -7,12 +7,12 @@ Unpack the archive for your system into a folder of its own, for example
 
 | Archive | Use on |
 |---|---|
-| `anetrace_v2.3.4_linux-x64-static.tar.gz` | 64-bit Linux (any distribution - no libraries needed) |
-| `anetrace_v2.3.4_linux-arm64-pi.tar.gz` | Raspberry Pi 3 or newer running 64-bit Raspberry Pi OS, other ARM64 Linux |
-| `anetrace_v2.3.4_freebsd-x64.tar.gz` | 64-bit FreeBSD 14 or newer (no libraries needed) |
-| `anetrace_v2.3.4_macos.tar.gz` | macOS 11 or newer, Apple silicon or Intel |
-| `anetrace_v2.3.4_win64.zip` | 64-bit Windows |
-| `anetrace_v2.3.4_win32.zip` | 32-bit Windows, or if the 64-bit one won't start |
+| `anetrace_v2.3.5_linux-x64-static.tar.gz` | 64-bit Linux (any distribution - no libraries needed) |
+| `anetrace_v2.3.5_linux-arm64-pi.tar.gz` | Raspberry Pi 3 or newer running 64-bit Raspberry Pi OS, other ARM64 Linux |
+| `anetrace_v2.3.5_freebsd-x64.tar.gz` | 64-bit FreeBSD 14 or newer (no libraries needed) |
+| `anetrace_v2.3.5_macos.tar.gz` | macOS 11 or newer, Apple silicon or Intel |
+| `anetrace_v2.3.5_win64.zip` | 64-bit Windows |
+| `anetrace_v2.3.5_win32.zip` | 32-bit Windows, or if the 64-bit one won't start |
 
 On Linux, FreeBSD and macOS, make sure the program is executable:
 `chmod +x anetrace`.
@@ -30,18 +30,32 @@ runs as needs write access to it.
 ANetRACE reads a **DOOR32.SYS** drop file and talks to the caller's socket
 through it. Pass the drop file with `-D`.
 
-### Synchronet (SCFG > External Programs > Online Programs)
+### Synchronet
+
+**The quick way:** put the files in `xtrn/anetrace`, go to Synchronet's `exec`
+directory and run (`./jsexec` on Linux and other Unix systems)
+
+    jsexec install-xtrn.js ../xtrn/anetrace
+
+or, as sysop while online, `;exec ?install-xtrn ../xtrn/anetrace`. It reads the
+door's `install-xtrn.ini`, asks which section you want it in, and adds it with
+the settings below. If ANetRACE is already on your menu you don't need this:
+just replace the program.
+
+**By hand**, in SCFG > External Programs > Online Programs:
 
 | Setting | Value |
 |---|---|
 | Name | `ANetRACE` |
 | Internal Code | `ANETRACE` |
 | Start-up Directory | `../xtrn/anetrace` |
-| Command Line | `anetrace -D %f` (Windows: `anetrace.exe -D %f`) |
+| Command Line | `anetrace%. -D %f` |
 | Multiple Concurrent Users | Yes |
 | Native Executable/Script | Yes |
 | BBS Drop File Type | DOOR32.SYS |
 | Place Drop File In | Node Directory |
+
+Synchronet turns `%.` into `.exe` on Windows and into nothing elsewhere.
 
 Either way Synchronet runs a native door works: with the caller's socket
 named in DOOR32.SYS, or with the door's standard input/output connected to

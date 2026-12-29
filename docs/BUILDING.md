@@ -13,11 +13,11 @@ a fresh OpenDoors.
 ## Everything at once (from Linux)
 
     util/build_all.sh
-    util/make_release.sh 2.3.4
+    util/make_release.sh 2.3.5
 
 `build_all.sh` builds the four release targets below (skipping any whose
 compiler isn't installed); `make_release.sh` strips and packages them, with
-the docs, into `releases/anetrace_v2.3.4/`, plus a source archive.
+the docs, into `releases/anetrace_v2.3.5/`, plus a source archive.
 
 Compilers used: `gcc`, `aarch64-linux-gnu-gcc`, `x86_64-w64-mingw32-gcc`,
 `i686-w64-mingw32-gcc` (Debian/Ubuntu packages `gcc`,

@@ -48,6 +48,12 @@ The third-party code in `third_party/` keeps its own licenses.
 ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
 `docs/OPENDOORS-LICENSE.txt` in the release archives.
 
+## What's new in 2.3.5
+
+- **Synchronet sysops can install it with one command**: the package now has an
+  `install-xtrn.ini`. See [the install guide](docs/INSTALL.md). Thanks to Rob Swindell for
+  suggesting it.
+
 ## What's new in 2.3.4
 
 - A line that paused for a second lost the rest of what was on its way: HD could
