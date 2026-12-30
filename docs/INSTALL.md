@@ -79,10 +79,12 @@ anetrace: {
         cmd: /path/to/anetrace/anetrace
         args: [ "-D", "{dropFilePath}" ]
         cwd: /path/to/anetrace
-        io: socket
+        io: stdio
     }
 }
 ```
+
+It has to be `io: stdio`: with `io: socket`, callers see a blank screen.
 
 ### Other BBS software
 
