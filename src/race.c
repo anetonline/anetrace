@@ -1315,15 +1315,18 @@ static void laps_and_clock(void)
 /* ------------------------------------------------------------------ */
 static int ask_quit(void)
 {
+    int pad = pad_present();
     scr_box(24, 9, 32, 5, ATTR(WHITE, RED), "Quit race?");
     scr_fill(25, 10, 30, 3, ' ', ATTR(WHITE, RED));
-    scr_put(27, 11, pad_present() ? "Leave?  A: yes  B: no" : "Leave this race?  Y / N", ATTR(YELLOW, RED));
+    scr_put(27, 11, pad ? "Leave?  A: yes  B: no" : "Leave this race?  Y / N", ATTR(YELLOW, RED));
     scr_flush();
     for (;;) {
         int k, was = pad_mode(PAD_ASK);
         k = term_key(1000);
         pad_mode(was);
         if (!term_online()) return 1;
+        if (pad && k == 'A') k = 'Y';                /* the button's letter, typed */
+        if (pad && k == 'B') k = 'N';
         if (k == 'Y') return 1;
         if (k == 'N' || k == KEY_ESC || k == 'Q' || k == KEY_ENTER) { scr_invalidate(); return 0; }
     }

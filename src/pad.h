@@ -17,7 +17,8 @@ typedef struct { int button, key; } PadKey;
 
 void  pad_start(void);                 /* ask for reports, if the terminal has them (after caps_detect) */
 void  pad_stop(void);                  /* before the door ends: none may reach the BBS */
-int   pad_present(void);               /* one is plugged in */
+int   pad_present(void);               /* one is plugged in, and it was used more recently than the keyboard:
+                                        * screens name its buttons.  One that just lies there changes nothing. */
 int   pad_mode(int mode);              /* returns the mode before */
 void  pad_play_keys(const PadKey *t);  /* PAD_PLAY's buttons, ended by { 0, 0 } */
 
@@ -30,5 +31,7 @@ int   pad_busy(void);                  /* something is held or off center */
 /* for term.c */
 void  pad_report(const long *v, int nv);   /* a CSI = ... J report's numbers */
 int   pad_key(void);                       /* the next press, as a key; 0 = none */
+void  pad_keyboard(void);                  /* a key or a click: screens name the keys again */
+int   pad_letter(int key);                 /* a click on a button's name in the footer, as that button's key */
 extern int g_pad_quiet;                    /* the terminal has said reports are off */
 #endif

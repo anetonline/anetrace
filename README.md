@@ -47,6 +47,15 @@ The third-party code in `third_party/` keeps its own licenses.
 ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
 `docs/OPENDOORS-LICENSE.txt` in the release archives.
 
+## What's new in 2.4.1
+
+- **Windows:** faster for callers. The game no longer draws everything a second time
+  in the window on the BBS computer, so that window stays blank during a call.
+- If the BBS gave the caller's speed as 0 in DOOR32.SYS, the game ran on the BBS
+  computer's own screen and the caller saw nothing. It now goes to the caller.
+- Gamepad buttons are named on the screen only while you use the gamepad. Before,
+  having one plugged in was enough. Thanks to Deuce, SyncTERM's author, for the report.
+
 ## What's new in 2.4.0
 
 - **Gamepads and joysticks**, in the newest SyncTERM 2.0: the stick steers a

@@ -17,6 +17,7 @@ static Pad g_pad[MAXPAD];
 static int g_on = 0, g_mode = PAD_MENU;
 static const PadKey *g_play = NULL;
 static int g_q[32], g_nq = 0;
+static int g_used = 0;                               /* the pad was the last thing used */
 
 static void press(int key) { if (key && g_nq < 32) g_q[g_nq++] = key; }
 
@@ -76,7 +77,7 @@ static Pad *find(long id)
 /* a direction as an arrow press, once each time it is reached */
 static void arrow(int now, int before, int back, int forth)
 {
-    if (now && now != before) press(button_key(now < 0 ? back : forth));
+    if (now && now != before) { g_used = 1; press(button_key(now < 0 ? back : forth)); }
 }
 
 static int leaned(int v, int was)                    /* -1, 0, 1; a little loose, so an edge can't chatter */
@@ -106,6 +107,7 @@ void pad_report(const long *v, int nv)
         if (v[3] == 5 || v[3] == 9) p->rt_code = (int)v[3];
     } else if (v[0] == 3 && v[2] == 1 && v[3] > 0 && v[3] < (long)sizeof p->down) {
         int b = (int)v[3], d = v[4] != 0;
+        if (d) g_used = 1;
         if (d && !p->down[b]) press(button_key(b));
         p->down[b] = (unsigned char)d;
     } else if (v[0] == 3 && v[2] == 3) {
@@ -144,8 +146,17 @@ void pad_play_keys(const PadKey *t) { g_play = t; }
 int pad_present(void)
 {
     int i;
+    if (!g_used) return 0;
     for (i = 0; i < MAXPAD; i++) if (g_pad[i].id) return 1;
     return 0;
+}
+
+void pad_keyboard(void) { g_used = 0; }
+
+int pad_letter(int key)
+{
+    int b = key == 'A' ? PAD_A : key == 'B' ? PAD_B : key == 'X' ? PAD_X : key == 'Y' ? PAD_Y : 0;
+    return b && pad_present() && button_key(b) ? button_key(b) : key;
 }
 
 #define DEAD 0.16f                                   /* worn sticks don't rest in the middle */

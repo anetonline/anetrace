@@ -40,6 +40,12 @@ static void out_send(void)
     if (!g_outlen) return;
     g_sends++;
     g_out[g_outlen] = '\0';
+#ifdef _WIN32
+    /* not od_disp_emu() for a caller: it also draws all of it in the window on
+     * the BBS computer, letter by letter, and the caller waits for that */
+    if (od_control.baud) od_disp(g_out, (INT)g_outlen, FALSE);
+    else
+#endif
     od_disp_emu(g_out, TRUE);
     g_outlen = 0;
 }
@@ -656,16 +662,16 @@ static int escape_sequence(void)
     return KEY_NONE;                                   /* F-keys, Home, mouse reports... ignored */
 }
 
-int term_key(int wait_ms)
+static int read_key(int wait_ms, int *pad)
 {
     uint64_t end = term_now() + (uint64_t)(wait_ms < 0 ? 0 : wait_ms);
     for (;;) {
         int c, left = (int)((int64_t)(end - term_now())), pk = pad_key();
-        if (pk) return pk;
+        if (pk) { *pad = 1; return pk; }
         c = rd(left > 0 ? left : 0);
         if (c < 0) return KEY_NONE;
         if (c & 0x1000) { int k = ext_key(c & 0xFF); if (k) return k; continue; }
-        if (c == 27) { int k = escape_sequence(); if (k) return k; if ((pk = pad_key()) != 0) return pk; if (left <= -100) return KEY_NONE; continue; }      /* a gamepad reports faster than frames go out: read all there is */
+        if (c == 27) { int k = escape_sequence(); if (k) return k; if ((pk = pad_key()) != 0) { *pad = 1; return pk; } if (left <= -100) return KEY_NONE; continue; }      /* a gamepad reports faster than frames go out: read all there is */
         if (c == 0 || c == 0xE0) {                     /* DOORWAY / PC scan code pair */
             int sc = rd(40);
             return sc < 0 ? KEY_NONE : ext_key(sc & 0xFF);
@@ -681,6 +687,13 @@ int term_key(int wait_ms)
         if (c >= 'a' && c <= 'z') c -= 32;
         return c;
     }
+}
+
+int term_key(int wait_ms)
+{
+    int pad = 0, k = read_key(wait_ms, &pad);
+    if (!pad && k != KEY_NONE) pad_keyboard();
+    return k;
 }
 
 int term_dir(int k)
