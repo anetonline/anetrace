@@ -4,6 +4,7 @@
 #endif
 #include "profile.h"
 #include "race.h"
+#include "seat.h"
 #include "term.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -198,6 +199,7 @@ void profile_load(const char *name, long user_num, Profile *p)
     p->sound = p->engine = p->music = 1;
     ensure_dirs();
     player_path(name, path, sizeof path);
+    seat_take(path);
     f = fopen(path, "r");
     if (!f) {
         import_js(p, user_num);
@@ -256,6 +258,7 @@ void profile_save(const Profile *p)
     char path[96], tmp[112];
     FILE *f;
     int t;
+    if (!seat_mine()) return;
     ensure_dirs();
     player_path(p->name, path, sizeof path);
     f = open_tmp(path, tmp, sizeof tmp);

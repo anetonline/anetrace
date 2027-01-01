@@ -10,6 +10,7 @@
 #include "track.h"
 #include "profile.h"
 #include "race.h"
+#include "seat.h"
 #include "ibbs.h"
 #include "caps.h"
 #include "snd.h"
@@ -369,7 +370,7 @@ static const char *const HELP[] = {
     "",
     "Options (\x02O\x03 on the title screen): detail, colors - 16, 256, 24-bit or",
     "HD - and sound, engine and music.  \x02V\x03 switches colors on the title",
-    "screen and during a race.  HD (SyncTERM 2.0) draws the cars as real pixel",
+    "screen and during a race.  HD (SyncTERM 1.10+) draws the cars as real pixel",
     "sprites; sound and music play in SyncTERM.  Slow connection? Low detail",
     "and 16 colors send the least.",
 };
@@ -644,7 +645,8 @@ static void show_awards(void)
 /* ------------------------------------------------------------------ */
 static const long GP_CASH[8] = { 2000, 1400, 1000, 700, 500, 350, 250, 150 };
 
-static void after_race(int t, int mode, const RaceResult *r)
+static int s_track, s_mode;                                 /* the race being driven */
+static void after_race(int t, int mode, const RaceResult *r, int show)      /* show 0: only the books */
 {
     const TrackInfo *ti = &g_tracks[t];
     long xp = 0, cash = r->cash, rank = 0;
@@ -655,6 +657,7 @@ static void after_race(int t, int mode, const RaceResult *r)
     long prev_best = mode == MODE_HIGHWAY ? g_prof.best_score[t] : g_prof.best_time[t];
     long prev_career = g_prof.career, prev_hwy = 0;
     for (i = 0; i < TRACK_COUNT; i++) if (g_prof.best_score[i] > prev_hwy) prev_hwy = g_prof.best_score[i];
+    if (!seat_mine()) return;                              /* title_loop says so */
 
     g_prof.races++;
     g_prof.raced |= 1u << t;
@@ -708,6 +711,8 @@ static void after_race(int t, int mode, const RaceResult *r)
     profile_save(&g_prof);
     if (g_prof.career > prev_career) ibbs_queue(g_prof.name, g_prof.career, IBBS_CAREER);
     if (mode == MODE_HIGHWAY && r->finished && r->score > prev_hwy) ibbs_queue(g_prof.name, r->score, IBBS_HIGHWAY);
+
+    if (!show) return;
 
     /* the screen */
     frame(g_mode_name[mode]);
@@ -833,11 +838,12 @@ static void race_menu(int t, int force_mode)
         else if (k == '2' && ti->kind == KIND_CIRCUIT) mode = MODE_TT;
         else if ((k == KEY_ENTER || k == ' ') && open) {
             RaceResult r;
-            if (!race_run(t, mode, &g_prof, &r)) return;          /* hung up */
+            s_track = t; s_mode = mode;
+            if (!race_run(t, mode, &g_prof, &r)) { if (r.finished) after_race(t, mode, &r, 0); return; }      /* hung up */
             scr_invalidate();
             if (r.quit && r.time_ms < 3000) continue;              /* backed out on the grid */
             snd_music(MUS_RESULTS);
-            after_race(t, mode, &r);
+            after_race(t, mode, &r, 1);
             return;
         }
     }
@@ -896,7 +902,7 @@ static void show_options(void)
         scr_printf(30, 12, ATTR(DGRAY, BLACK), "(%s)", snd_describe());
         scr_put(5, 16, "Colors: Auto uses the most your terminal says it can show.", ATTR(DGRAY, BLACK));
         scr_put(5, 17, "256 and 24-bit give smooth skies, real fog and distance haze;", ATTR(DGRAY, BLACK));
-        scr_put(5, 18, "HD (SyncTERM 2.0) makes every car a detailed pixel sprite.", ATTR(DGRAY, BLACK));
+        scr_put(5, 18, "HD (SyncTERM 1.10+) makes every car a detailed pixel sprite.", ATTR(DGRAY, BLACK));
         scr_put(5, 19, "V switches 16 / 256 / 24-bit / HD on the title screen and in a race.", ATTR(DGRAY, BLACK));
         scr_put(5, 21, "On a slow connection, LOW detail and 16 colors send the least.", ATTR(DGRAY, BLACK));
         footer("[D] detail   [C] colors   [S] sound   [E] engine   [M] music   [Q] back");
@@ -922,11 +928,24 @@ static void show_options(void)
 /* ------------------------------------------------------------------ */
 /*  Main loop                                                          */
 /* ------------------------------------------------------------------ */
+/* this caller came in again and the newer session has the progress: 1, and this one is over */
+static int elsewhere(void)
+{
+    if (seat_mine()) return 0;
+    frame("On another node");
+    scr_center(10, "You came in again, so this visit ends here.", ATTR(YELLOW, BLACK));
+    scr_center(12, "Nothing is lost: go on in your newer call.", ATTR(GRAY, BLACK));
+    footer("Any key");
+    scr_flush();
+    (void)wait_key(15000);
+    return 1;
+}
 static void title_loop(void)
 {
     int sel = 0;
     for (;;) {
         int k, pick = -1;
+        if (elsewhere()) return;
         snd_music(MUS_TITLE);
         draw_title(sel);
         scr_flush();
@@ -955,6 +974,7 @@ static void title_loop(void)
         }
         if (pick < 0) continue;
         sel = pick;
+        if (pick != M_QUIT && elsewhere()) return;
         switch (pick) {
             case M_RACE: {
                 int t, last = 0;
@@ -990,6 +1010,8 @@ static void goodbye(void)
 /* OpenDoors calls this on every exit, a dropped line included */
 static void before_exit(void)
 {
+    RaceResult r;
+    if (race_cut(&r)) after_race(s_track, s_mode, &r, 0);      /* gone while rolling to a stop: it still counts */
     if (g_have_prof) profile_save(&g_prof);
     ibbs_spawn_sync();                      /* send this visit's scores */
     pad_stop();

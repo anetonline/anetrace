@@ -7,12 +7,12 @@ Unpack the archive for your system into a folder of its own, for example
 
 | Archive | Use on |
 |---|---|
-| `anetrace_v2.4.1_linux-x64-static.tar.gz` | 64-bit Linux (any distribution - no libraries needed) |
-| `anetrace_v2.4.1_linux-arm64-pi.tar.gz` | Raspberry Pi 3 or newer running 64-bit Raspberry Pi OS, other ARM64 Linux |
-| `anetrace_v2.4.1_freebsd-x64.tar.gz` | 64-bit FreeBSD 14 or newer (no libraries needed) |
-| `anetrace_v2.4.1_macos.tar.gz` | macOS 11 or newer, Apple silicon or Intel |
-| `anetrace_v2.4.1_win64.zip` | 64-bit Windows |
-| `anetrace_v2.4.1_win32.zip` | 32-bit Windows, or if the 64-bit one won't start |
+| `anetrace_v2.4.2_linux-x64-static.tar.gz` | 64-bit Linux (any distribution - no libraries needed) |
+| `anetrace_v2.4.2_linux-arm64-pi.tar.gz` | Raspberry Pi 3 or newer running 64-bit Raspberry Pi OS, other ARM64 Linux |
+| `anetrace_v2.4.2_freebsd-x64.tar.gz` | 64-bit FreeBSD 14 or newer (no libraries needed) |
+| `anetrace_v2.4.2_macos.tar.gz` | macOS 11 or newer, Apple silicon or Intel |
+| `anetrace_v2.4.2_win64.zip` | 64-bit Windows |
+| `anetrace_v2.4.2_win32.zip` | 32-bit Windows, or if the 64-bit one won't start |
 
 On Linux, FreeBSD and macOS, make sure the program is executable:
 `chmod +x anetrace`.
@@ -187,8 +187,8 @@ Once everyone has come over you can delete `anetrace_data/`.
 - Callers need an ANSI terminal of at least 80x24 with the CP437 character
   set (SyncTERM, NetRunner, Mystic/ENiGMA web clients, PuTTY with CP437...).
   Callers without ANSI are told so and can still choose to try.
-- SyncTERM callers get more: HD graphics and music on SyncTERM 2.0, sound
-  effects on 1.x. The door asks the terminal what it can do and sends these
+- SyncTERM callers get more: HD graphics and sound effects from 1.10a on,
+  and music on 2.0. RGTerm gets all three. The door asks the terminal what it can do and sends these
   only to a terminal that says yes; every other terminal gets plain ANSI and
   nothing else. HD art and music go into SyncTERM's cache for your BBS (the
   first visit sends about 260 KB of art and 16 KB of music), so they are

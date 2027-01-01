@@ -1442,13 +1442,32 @@ static void frame_wait(uint64_t *next)
     else if (now - *next > 500) *next = now;          /* fell far behind: don't sprint */
 }
 
+static RaceResult *s_res;                                /* the race being driven */
+static void tally(RaceResult *res, int quit)
+{
+    res->quit = quit;
+    res->finished = R.finished && !quit;
+    res->time_ms = R.time_ms;
+    res->best_lap_ms = R.best_lap;
+    res->position = R.mode == MODE_GP ? (R.finished ? R.finish_pos : gp_position()) : 1;
+    res->distance_m = (long)(R.dist / SEG_LEN * 5);
+    if (R.mode == MODE_HIGHWAY) res->score = R.score;
+    else res->score = (long)res->passes * 0 + res->hits * 50 + res->pickups * 100;
+}
+int race_cut(RaceResult *res)
+{
+    if (!s_res || !R.finished) return 0;
+    *res = *s_res; tally(res, 0);
+    s_res = NULL;
+    return 1;
+}
 int race_run(int track, int mode, Profile *p, RaceResult *res)
 {
     uint64_t next;
     int i, quit = 0;
     double after = 0;
 
-    memset(res, 0, sizeof *res);
+    memset(res, 0, sizeof *res); s_res = res;
     g_low_detail = p && !p->detail;
     setup(track, mode, p, res);
     res->cars = mode == MODE_GP ? 8 : 1;
@@ -1524,14 +1543,8 @@ done:
     pad_mode(PAD_MENU);
     snd_engine(-1);
     snd_music_volume(100);
-    res->quit = quit;
-    res->finished = R.finished && !quit && !res->hungup;
-    res->time_ms = R.time_ms;
-    res->best_lap_ms = R.best_lap;
-    res->position = R.mode == MODE_GP ? (R.finished ? R.finish_pos : gp_position()) : 1;
-    res->distance_m = (long)(R.dist / SEG_LEN * 5);
-    if (R.mode == MODE_HIGHWAY) res->score = R.score;
-    else res->score = (long)res->passes * 0 + res->hits * 50 + res->pickups * 100;
+    tally(res, quit && !R.finished);                       /* Q after the line is only impatience */
+    s_res = NULL;
     if (mode == MODE_TT && res->finished && R.r_dist && R.r_n > 0) {
         if (!p->best_time[track] || res->time_ms < p->best_time[track])
             ghost_save(track, p->name, R.r_dist, R.r_x, R.r_n);

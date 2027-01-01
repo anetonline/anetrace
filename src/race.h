@@ -21,6 +21,7 @@ typedef struct {
 
 /* Runs one race.  Returns 0 if the caller hung up. */
 int race_run(int track, int mode, Profile *p, RaceResult *r);
+int race_cut(RaceResult *res);                       /* the line dropped after the finish: 1, and how it went */
 
 /* one still frame of a track for menus (title screen, track picker) */
 void race_preview(int track, double z, int with_cars);

@@ -13,7 +13,7 @@ DOOR32.SYS (or another standard drop file), on Linux, Raspberry Pi and Windows.
 
 - A real behind-the-car road: bends, hills, rumble strips, scenery, sunsets,
   skylines, fog and rain, drawn in CP437 half-blocks at 12.5 frames a second,
-  in 16, 256 or 24-bit color, and in **HD** on SyncTERM 2.0: real
+  in 16, 256 or 24-bit color, and in **HD** on SyncTERM 1.10a or newer and RGTerm: real
   pixel-art cars, effects and a showroom garage.
 - Sound effects, an engine note that follows your speed, and four original
   music tracks, on SyncTERM.
@@ -46,6 +46,17 @@ The third-party code in `third_party/` keeps its own licenses.
 
 ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
 `docs/OPENDOORS-LICENSE.txt` in the release archives.
+
+## What's new in 2.4.2
+
+- HD now works in RGTerm too. In SyncTERM 1.10a you can turn it on yourself; Auto
+  stays with 24-bit color there, because moving pictures flicker in HD. SyncTERM 2.0
+  is as it was.
+- A finished race counts, even if the line drops right after the finish.
+- Fixes for a player who is on two nodes at once: the newest call carries on, and the
+  older one says so and stops. Nobody gets locked out.
+- On a slow line a caller no longer misses out on HD, sound and music because the
+  terminal's answer came late.
 
 ## What's new in 2.4.1
 
@@ -104,7 +115,7 @@ ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
 
 ## What's new in 2.3.0
 
-- **HD graphics** on SyncTERM 2.0 (Colors: HD, or V to cycle). Every car is
+- **HD graphics** on SyncTERM 1.10a or newer and RGTerm (Colors: HD, or V to cycle). Every car is
   real pixel art: your five cars each have their own body, lean into turns,
   light up when you brake, spit nitro flames, smoke when badly damaged and
   burn out when wrecked. Rivals, traffic and trucks are drawn at every
@@ -118,7 +129,7 @@ ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
   grass; an engine note that climbs with your speed and higher still on
   nitro; win and lose jingles. SyncTERM versions without the audio commands
   get the old ANSI-music beeps.
-- **Music** on SyncTERM 2.0: four original tracks, for the menus, two for
+- **Music** on SyncTERM 2.0 and RGTerm: four original tracks, for the menus, two for
   racing (alternating by track) and one for the results. It loops without
   a gap and plays quieter under the engine.
 - **Options** is on the title menu (O), with Sound, Engine and Music

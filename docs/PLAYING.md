@@ -115,7 +115,7 @@ terminal and what it can show.
   ahead into the distance. *Auto* uses the most your terminal says it can
   show: 24-bit for SyncTERM in its graphical modes and terminals known for
   it, 256 for other modern terminals, 16 for everything else.
-- **HD** (SyncTERM 2.0 running in a window): the 24-bit
+- **HD** (SyncTERM 1.10a or newer running in a window, or RGTerm): the 24-bit
   world with real pixel-art cars, effects and a showroom garage. The first
   time, the game sends the art (about 260 KB; a few seconds) and SyncTERM
   keeps it, so later visits start at once. It works in SyncTERM's PC screen
@@ -125,7 +125,7 @@ terminal and what it can show.
   Screen Mode there. Where HD isn't possible, Options says what to change.
 - **Sound**, **Engine** and **Music** (SyncTERM): effects, the engine note,
   and the music. Any of them can be switched off; your choices are kept.
-  SyncTERM 2.0 plays everything; older SyncTERMs play the effects (or simple
+  SyncTERM 2.0 and RGTerm play everything; older SyncTERMs play the effects (or simple
   beeps), without music. Other terminals get no sound.
 
 Press **V** on the title screen or during a race to switch between 16, 256,
@@ -136,3 +136,8 @@ Press **V** on the title screen or during a race to switch between 16, 256,
 Choose LOW detail and 16 colors. 24-bit color sends about twice as much as
 16 colors during a race; HD sends about as much as 24-bit once the art has
 been sent the first time.
+
+## HD in SyncTERM 1.10
+
+In SyncTERM 1.10 moving pictures flicker in HD, so Auto stays with 24-bit color
+there. You can still pick HD yourself. SyncTERM 2.0 and RGTerm show it smoothly.
