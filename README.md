@@ -57,6 +57,8 @@ ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
   older one says so and stops. Nobody gets locked out.
 - On a slow line a caller no longer misses out on HD, sound and music because the
   terminal's answer came late.
+- On FreeBSD and macOS the game now keeps its players and sends its scores from its own
+  folder, however the BBS starts it. Linux and Windows always did.
 
 ## What's new in 2.4.1
 
