@@ -1064,7 +1064,7 @@ int main(int argc, char *argv[])
         if ((od_get_key(TRUE) | 0x20) != 'c') od_exit(0, FALSE);
     }
 
-    profile_load(name, (long)od_control.user_num, &g_prof);
+    if (!profile_load(name, (long)od_control.user_num, &g_prof)) { od_disp_str("\r\nYour racer can't be opened right now; it's safe. Please try again in a moment.\r\n"); od_exit(0, FALSE); return 0; }
     g_have_prof = 1;
     ibbs_spawn_sync();                      /* fresh InterBBS boards for this visit */
     term_init();

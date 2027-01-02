@@ -5,6 +5,7 @@
 #include "profile.h"
 #include "race.h"
 #include "seat.h"
+#include "files.h"
 #include "term.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -13,8 +14,11 @@
 #include <time.h>
 #ifdef _WIN32
 #include <direct.h>
+#include <process.h>
+#define getpid _getpid
 #define MKDIR(p) _mkdir(p)
 #else
+#include <unistd.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #define MKDIR(p) mkdir((p), 0755)
@@ -82,16 +86,13 @@ static void ensure_dirs(void)
 /* write via a temp file, so a dropped call can't leave half a file */
 static FILE *open_tmp(const char *path, char *tmp, size_t n)
 {
-    snprintf(tmp, n, "%s.tmp", path);
+    snprintf(tmp, n, "%s.%d.tmp", path, (int)getpid());
     return fopen(tmp, "w");
 }
 static void commit_tmp(FILE *f, const char *tmp, const char *path)
 {
     if (fclose(f) != 0) { remove(tmp); return; }
-#ifdef _WIN32
-    remove(path);
-#endif
-    if (rename(tmp, path) != 0) remove(tmp);
+    replace_file(tmp, path);
 }
 
 static void player_path(const char *name, char *out, size_t n)
@@ -139,8 +140,9 @@ static int json_str(const char *buf, const char *key, char *out, size_t n)
 }
 
 /* anetrace_data/players/player-<user number>.json, if the alias matches */
-static int import_js(Profile *p, long user_num)
+static int import_js(Profile *p, long user_num)              /* -1: there but unreadable */
 {
+    int bad;
     static const char *const PERK_KEYS[PERK_COUNT] = {
         "reinforcedTires", "turboBoost", "quickRepair", "luckyPass", "steadyHands", "weaponUpgrade"
     };
@@ -150,8 +152,8 @@ static int import_js(Profile *p, long user_num)
     int i;
     if (user_num <= 0) return 0;
     snprintf(path, sizeof path, "anetrace_data/players/player-%ld.json", user_num);
-    f = fopen(path, "rb");
-    if (!f) return 0;
+    f = open_kept_as(path, "rb", &bad);
+    if (!f) return bad ? -1 : 0;
     fseek(f, 0, SEEK_END);
     len = ftell(f);
     fseek(f, 0, SEEK_SET);
@@ -187,8 +189,9 @@ static int import_js(Profile *p, long user_num)
 /* ------------------------------------------------------------------ */
 /*  Profiles                                                           */
 /* ------------------------------------------------------------------ */
-void profile_load(const char *name, long user_num, Profile *p)
+int profile_load(const char *name, long user_num, Profile *p)      /* 0: there but unreadable */
 {
+    int bad;
     char path[96], line[256];
     FILE *f;
     memset(p, 0, sizeof *p);
@@ -200,11 +203,11 @@ void profile_load(const char *name, long user_num, Profile *p)
     ensure_dirs();
     player_path(name, path, sizeof path);
     seat_take(path);
-    f = fopen(path, "r");
+    f = open_kept(path, &bad);
     if (!f) {
-        import_js(p, user_num);
+        if (bad || import_js(p, user_num) < 0) return 0;
         profile_save(p);
-        return;
+        return 1;
     }
     while (fgets(line, sizeof line, f)) {
         char *eq = strchr(line, '='), *v;
@@ -251,6 +254,7 @@ void profile_load(const char *name, long user_num, Profile *p)
         int i;
         for (i = 0; i < PERK_COUNT; i++) if (p->perks[i] < 0 || p->perks[i] > PERK_MAX) p->perks[i] = 0;
     }
+    return 1;
 }
 
 void profile_save(const Profile *p)
@@ -370,9 +374,9 @@ int board_load(int track, BoardEntry *e)
 {
     char path[96], line[160];
     FILE *f;
-    int n = 0;
+    int n = 0, bad;
     board_path(track, path, sizeof path);
-    f = fopen(path, "r");
+    f = open_kept(path, &bad);
     if (!f) return 0;
     while (n < BOARD_MAX && fgets(line, sizeof line, f)) {
         char *a = strtok(line, "|"), *b = strtok(NULL, "|"), *c = strtok(NULL, "|"), *d = strtok(NULL, "\r\n");
@@ -393,27 +397,27 @@ static int better(int track, long a, long b) { return is_lower_better(track) ? a
 int board_submit(int track, const char *name, long value, int car)
 {
     BoardEntry e[BOARD_MAX + 1];
+    void *lock = (ensure_dirs(), lock_file("data/boards.lock"));      /* two racers finishing at once both get their line */
     int n = board_load(track, e), i, j, rank = 0;
     char path[96], tmp[112];
     FILE *f;
     for (i = 0; i < n; i++)                                /* one line per racer: their best */
         if (!strcmp(e[i].name, name)) {
-            if (!better(track, value, e[i].value)) return 0;
+            if (!better(track, value, e[i].value)) { unlock_file(lock); return 0; }
             for (j = i; j < n - 1; j++) e[j] = e[j + 1];
             n--;
             break;
         }
     for (i = 0; i < n && !better(track, value, e[i].value); i++) ;
-    if (i >= BOARD_MAX) return 0;
+    if (i >= BOARD_MAX) { unlock_file(lock); return 0; }
     for (j = n; j > i; j--) e[j] = e[j - 1];
     snprintf(e[i].name, sizeof e[i].name, "%s", name);
     e[i].value = value; e[i].car = car; e[i].date = today();
     rank = i + 1;
     if (++n > BOARD_MAX) n = BOARD_MAX;
-    ensure_dirs();
     board_path(track, path, sizeof path);
-    f = open_tmp(path, tmp, sizeof tmp);
-    if (!f) return 0;
+    f = file_unread(path) ? NULL : open_tmp(path, tmp, sizeof tmp);      /* never over what can't be read */
+    if (!f) { unlock_file(lock); return 0; }
     for (i = 0; i < n; i++) {
         char safe[40];
         size_t k;
@@ -423,6 +427,7 @@ int board_submit(int track, const char *name, long value, int car)
     }
     commit_tmp(f, tmp, path);
     board_write_bulletin();
+    unlock_file(lock);
     return rank;
 }
 

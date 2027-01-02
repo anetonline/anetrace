@@ -47,6 +47,15 @@ The third-party code in `third_party/` keeps its own licenses.
 ANetRACE uses OpenDoors (https://github.com/RealDeuce/OpenDoors); see
 `docs/OPENDOORS-LICENSE.txt` in the release archives.
 
+## What's new in 2.4.3
+
+- Two players who finish at the same moment both get their line on the board.
+- A file that can't be read for a moment (a backup, a virus scanner, another node)
+  is tried again, and never replaced by an empty one. Players, scores and settings
+  stay as they were.
+- The package now lists the licenses of the libraries built into the program, in
+  `THIRD-PARTY.txt`.
+
 ## What's new in 2.4.2
 
 - HD now works in RGTerm too. In SyncTERM 1.10a you can turn it on yourself; Auto

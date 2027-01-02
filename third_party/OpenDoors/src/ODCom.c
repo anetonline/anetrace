@@ -51,6 +51,8 @@
  *              Aug 22, 2002  6.22  MD   Modified socket functions for non-blocking use.
  *              Sep 18, 2002  6.22  MD   Fixed bugs in ODComWaitEvent for non-blocking sockets.
  *              Aug 10, 2003  6.23  SH   *nix support
+ *              Dec 2026      6.50  JR   Changed for A-Net doors by Jerry Reed: a stalled
+ *                                       socket gets 30 seconds, not 1, to take more.
  */
 
 /* Expose the per-send MSG_DONTWAIT socket flag. */

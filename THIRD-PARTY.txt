@@ -1,0 +1,72 @@
+Third-party code in ANetRACE
+============================
+
+ANetRACE itself is under the MIT license: see LICENSE.
+
+OpenDoors
+---------
+The door library, OpenDoors 6.5.0: (C) 1991-2001 Brian Pirie, with work by Rob
+Swindell, Stephen Hurd and others. GNU Lesser General Public License, version
+2 or later. Its license is in docs/OPENDOORS-LICENSE.txt, and its full source
+is in third_party/OpenDoors of this game's source, which comes with the same
+release. One file was changed, src/ODCom.c: a stalled connection gets 30
+seconds instead of 1. The change is also there by itself, in the patches
+folder.
+
+OpenDoors is built into the program. You may change it and build the game with
+your version: docs/BUILDING.md in the source says how. Nothing in the game's
+license forbids changing it for your own use, or reverse engineering to find
+faults in such changes.
+
+Built into the Linux programs
+-----------------------------
+GNU C Library (glibc): (C) Free Software Foundation, Inc. and others. GNU
+Lesser General Public License 2.1 or later, the same text as
+docs/OPENDOORS-LICENSE.txt. You may build the game with another version, as
+above. Source: https://www.gnu.org/software/libc/
+
+Built into the programs by the compiler
+---------------------------------------
+libgcc: (C) Free Software Foundation, Inc. GNU General Public License 3 with
+the GCC Runtime Library Exception, which allows it in programs under any
+license.
+
+Built into the Windows programs
+-------------------------------
+mingw-w64 runtime: (C) 2009-2016 the mingw-w64 project, and others.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+   1. Redistributions in source code must retain the accompanying
+      copyright notice, this list of conditions, and the following
+      disclaimer.
+   2. Redistributions in binary form must reproduce the accompanying
+      copyright notice, this list of conditions, and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+   3. Names of the copyright holders must not be used to endorse or
+      promote products derived from this software without prior
+      written permission from the copyright holders.
+   4. The right to distribute this software or to use it for any
+      purpose does not give you the right to use Servicemarks (sm) or
+      Trademarks (tm) of the copyright holders.  Use of them is
+      covered by separate agreement with the copyright holders.
+   5. If any files are modified, you must cause the modified files to
+      carry prominent notices stating that you changed the files and
+      the date of any change.
+
+Disclaimer
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS ``AS IS'' AND ANY
+EXPRESSED OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
+EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

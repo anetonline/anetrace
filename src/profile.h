@@ -46,7 +46,7 @@ typedef struct {
     int   imported;                     /* came over from the JavaScript game */
 } Profile;
 
-void profile_load(const char *name, long user_num, Profile *p);   /* creates one if needed */
+int  profile_load(const char *name, long user_num, Profile *p);   /* creates one if needed; 0: there but unreadable */
 void profile_save(const Profile *p);
 long xp_for_level(int level);                       /* the JS game's curve */
 int  award_xp(Profile *p, long xp);                 /* returns levels gained */
